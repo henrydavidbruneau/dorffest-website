@@ -63,6 +63,29 @@ services:
       EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
 
+  bank:
+    # Bank-Dienst (FinTS, Sparkasse) für die Kasse im Vereinsheim – optional, siehe bank/README.md.
+    # Nur im internen Netz (keine Ports): holt Aufträge aus Directus ab und trägt Ergebnisse ein.
+    # Startet erst mit `docker compose --profile bank up -d` (bzw. nach der Einrichtung).
+    build: ./bank
+    profiles: ["bank"]
+    restart: unless-stopped
+    depends_on:
+      - directus
+    volumes:
+      - ./data/bank:/data
+    environment:
+      BANK_DIRECTUS_URL: http://directus:8055
+      BANK_DIRECTUS_TOKEN: ${BANK_DIRECTUS_TOKEN:-}
+      BANK_PRODUKT_ID: ${BANK_PRODUKT_ID:-}
+      BANK_BLZ: ${BANK_BLZ:-}
+      BANK_FINTS_URL: ${BANK_FINTS_URL:-}
+      BANK_NUTZER: ${BANK_NUTZER:-}
+      BANK_PIN: ${BANK_PIN:-}
+      BANK_IBAN: ${BANK_IBAN:-}
+      BANK_KONTOINHABER: ${BANK_KONTOINHABER:-Koenigsdorf rueckt zusammen e.V.}
+      BANK_ABRUF_STUNDEN: ${BANK_ABRUF_STUNDEN:-6}
+
   caddy:
     # Reverse-Proxy mit automatischem HTTPS (Let's Encrypt).
     image: caddy:2-alpine
