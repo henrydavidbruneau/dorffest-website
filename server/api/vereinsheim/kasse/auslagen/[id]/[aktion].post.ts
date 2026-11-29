@@ -1,5 +1,6 @@
 // POST /api/vereinsheim/kasse/auslagen/:id/genehmigen|ablehnen|ausgezahlt|gespendet (nur Vorstand)
-// genehmigen { kategorie, bereich? } – ab `kasse.freigabe_ab` nicht durch die einreichende Person
+// genehmigen { kategorie, bereich?, projekt? } – ab `kasse.freigabe_ab` nicht durch die einreichende Person;
+//   projekt = Projekt-ID oder null (Verein allgemein), fehlt es, bleibt die Zuordnung wie eingereicht
 // ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (z.B. per GiroCode überwiesen oder bar)
 // gespendet { datum? } – Aufwandsspende: Ausgabe + Spende ohne Geldfluss
 // Die einreichende Person bekommt jeweils eine Push-Nachricht.
@@ -14,8 +15,8 @@ export default defineEventHandler(async (event) => {
   const kasse = await ladeKasse(event)
   const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${id}`, { query: { fields: AUSLAGE_FELDER } })
   const betrag = Number(a.betrag)
-  // Mitglied: Push aufs Handy · Projekt-Einreichung: Ping an das System des Projekts
-  const push = (titel: string, text: string) => (a.projekt ? projektPing(a.id) : pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` }))
+  // Mitglied: Push aufs Handy · über die Projekt-Schnittstelle eingereicht: Ping an das System des Projekts
+  const push = (titel: string, text: string) => (a.einreicher_name ? projektPing(a.id) : pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` }))
 
   if (aktion === 'genehmigen') {
     if (a.status !== 'eingereicht') throw fail(409, 'status', 'Diese Auslage ist schon bearbeitet.')
@@ -25,7 +26,17 @@ export default defineEventHandler(async (event) => {
     if (!(bereich in BEREICHE)) throw fail(400, 'bereich', 'Bitte einen Bereich wählen.')
     const grenze = freigabeGrenze(kasse)
     if (a.user_created === person.id && betrag >= grenze) throw fail(409, 'vier_augen', `Ab ${euroText(grenze)} muss jemand anderes aus dem Vorstand deine eigene Auslage genehmigen.`)
-    await directusPerson(event, `/items/auslagen/${id}`, { method: 'PATCH', body: { status: 'genehmigt', kategorie, bereich, genehmigt_von: person.id, genehmigt_am: new Date().toISOString() } })
+    // Projekt beim Prüfen setzen/korrigieren (z.B. vergessen beim Einreichen)
+    let projekt: number | null | undefined
+    if ('projekt' in body) {
+      projekt = body.projekt === null || body.projekt === '' ? null : Number(body.projekt)
+      if (projekt !== null && !(Number.isInteger(projekt) && projekt > 0)) throw fail(400, 'projekt', 'Unbekanntes Projekt.')
+      if (projekt !== null && projekt !== a.projekt) {
+        const p = await directusPerson<{ status: string }>(event, `/items/projekte/${projekt}`, { query: { fields: 'status' } })
+        if (p.status !== 'aktiv') throw fail(409, 'projekt', 'Dieses Projekt ist beendet.')
+      }
+    }
+    await directusPerson(event, `/items/auslagen/${id}`, { method: 'PATCH', body: { status: 'genehmigt', kategorie, bereich, ...(projekt !== undefined ? { projekt } : {}), genehmigt_von: person.id, genehmigt_am: new Date().toISOString() } })
     await push('Auslage genehmigt', a.als_spende ? `„${a.titel}“ ist genehmigt – danke für deine Spende!` : `„${a.titel}“ (${euroText(betrag)}) ist genehmigt und wird bald überwiesen.`)
     return { ok: true }
   }

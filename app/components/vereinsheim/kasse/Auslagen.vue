@@ -20,13 +20,13 @@ const ausgaben = kategorienFuer('ausgabe')
 
 // welche Auslage gerade aufgeklappt ist und was dort passiert
 const aktiv = ref<{ id: number, schritt: 'genehmigen' | 'auszahlen' | 'ablehnen' } | null>(null)
-const wahl = reactive({ kategorie: 'sonstige_ausgabe', bereich: '', grund: '', datum: '' })
+const wahl = reactive({ kategorie: 'sonstige_ausgabe', bereich: '', grund: '', datum: '', projekt: '' })
 const arbeitet = ref(false)
 const markiert = ref<Set<number>>(new Set())
 
 function oeffne(a: KasseAuslage, schritt: 'genehmigen' | 'auszahlen' | 'ablehnen') {
   aktiv.value = aktiv.value?.id === a.id && aktiv.value.schritt === schritt ? null : { id: a.id, schritt }
-  Object.assign(wahl, { kategorie: a.kategorie ?? 'sonstige_ausgabe', bereich: '', grund: '', datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) })
+  Object.assign(wahl, { kategorie: a.kategorie ?? 'sonstige_ausgabe', bereich: '', grund: '', datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }), projekt: a.projekt ? String(a.projekt) : '' })
 }
 
 async function aktion(a: KasseAuslage, was: 'genehmigen' | 'ablehnen' | 'ausgezahlt' | 'gespendet', extra: Record<string, unknown> = {}) {
@@ -127,9 +127,10 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
         </div>
 
         <!-- Genehmigen: Kategorie wählen -->
-        <form v-if="aktiv?.id === a.id && aktiv.schritt === 'genehmigen'" class="auslage__schritt" @submit.prevent="aktion(a, 'genehmigen', { kategorie: wahl.kategorie, bereich: wahl.bereich || undefined })">
+        <form v-if="aktiv?.id === a.id && aktiv.schritt === 'genehmigen'" class="auslage__schritt" @submit.prevent="aktion(a, 'genehmigen', { kategorie: wahl.kategorie, bereich: wahl.bereich || undefined, ...(hatProjekte ? { projekt: wahl.projekt ? Number(wahl.projekt) : null } : {}) })">
           <BasisFeld v-model="wahl.kategorie" label="Kategorie" name="kategorie" :optionen="ausgaben" />
           <BasisFeld v-model="wahl.bereich" label="Bereich" name="bereich" :optionen="{ '': `wie Kategorie (${BEREICHE[KATEGORIEN[wahl.kategorie]?.bereich ?? 'ideell']})`, ...BEREICHE }" />
+          <BasisFeld v-if="hatProjekte" v-model="wahl.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" :hinweis="a.einreicher_name ? 'über die Projekt-Schnittstelle eingereicht' : 'beim Einreichen vergessen? Hier korrigieren'" />
           <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus dem Vorstand genehmigen.</p>
           <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
         </form>
