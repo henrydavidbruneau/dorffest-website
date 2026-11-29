@@ -266,6 +266,20 @@ export async function ladeAnhang(ordner: Ordner, uid: number, nr: number) {
   }))
 }
 
+/** mehrere Anhänge einer Mail auf einmal (zum Weiterleiten) */
+export async function ladeAnhaenge(ordner: Ordner, uid: number, nrs: number[]) {
+  return verbinden(imap => mitOrdner(imap, ordner, false, async () => {
+    const n = await imap.fetchOne(String(uid), { uid: true, source: true }, { uid: true })
+    if (!n || !n.source) throw fail(404, 'mail', 'Diese Mail gibt es nicht (mehr).')
+    const m = await simpleParser(n.source, { skipImageLinks: true, skipTextToHtml: true })
+    return nrs.map((nr) => {
+      const a = m.attachments[nr]
+      if (!a) throw fail(404, 'anhang', 'Ein Anhang der Originalmail ist nicht mehr da.')
+      return { name: a.filename ?? `anhang-${nr + 1}`, typ: a.contentType || 'application/octet-stream', inhalt: a.content }
+    })
+  }))
+}
+
 export async function ladeMail(ordner: Ordner, uid: number): Promise<PostMail> {
   const schluessel = `${ordner}:${uid}`
   const gemerkt = mailSpeicher.get(schluessel)
@@ -344,7 +358,12 @@ export interface NeueMail {
   text: string
   /** UID der Mail im Eingang, auf die geantwortet wird */
   antwortAuf?: number
+  /** Dateien, die mitgehen (hochgeladen oder aus einer weitergeleiteten Mail) */
+  anhaenge?: { name: string, typ: string, inhalt: Buffer }[]
 }
+
+/** Summe aller Anhänge einer neuen Mail (IONOS nimmt mehr, aber Brevo und die Function-Grenze nicht) */
+export const SENDE_ANHANG_GRENZE = 10_000_000
 
 /** Mail verschicken (IONOS-SMTP, sonst Brevo), Kopie in „Gesendet“, Original als beantwortet markieren */
 export async function sendePost(neu: NeueMail): Promise<{ weg: 'postfach' | 'brevo' }> {
@@ -362,6 +381,7 @@ export async function sendePost(neu: NeueMail): Promise<{ weg: 'postfach' | 'bre
     text: neu.text,
     date: new Date(),
     ...(original?.messageId ? { inReplyTo: original.messageId, references: kette } : {}),
+    ...(neu.anhaenge?.length ? { attachments: neu.anhaenge.map(a => ({ filename: a.name, contentType: a.typ, content: a.inhalt })) } : {}),
   }
 
   // 1. über das Postfach selbst
@@ -378,7 +398,7 @@ export async function sendePost(neu: NeueMail): Promise<{ weg: 'postfach' | 'bre
     await $fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': brevoApiKey, 'accept': 'application/json' },
-      body: { sender: { email: mailVon, name: mailVonName }, to: neu.an.map(email => ({ email })), ...(neu.cc?.length ? { cc: neu.cc.map(email => ({ email })) } : {}), subject: neu.betreff, textContent: neu.text, tags: ['vereinsheim-post'] },
+      body: { sender: { email: mailVon, name: mailVonName }, to: neu.an.map(email => ({ email })), ...(neu.cc?.length ? { cc: neu.cc.map(email => ({ email })) } : {}), subject: neu.betreff, textContent: neu.text, tags: ['vereinsheim-post'], ...(neu.anhaenge?.length ? { attachment: neu.anhaenge.map(a => ({ name: a.name, content: a.inhalt.toString('base64') })) } : {}) },
     }).catch((err) => {
       console.error('[postfach] Brevo:', err?.data ?? err)
       throw fail(502, 'senden', 'Die Mail konnte gerade nicht verschickt werden.')

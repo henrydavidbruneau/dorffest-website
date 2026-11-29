@@ -133,7 +133,34 @@ async function markierungOeffnen(m: PostMarkierung) {
 }
 
 // ---------- Schreiben ----------
-interface Entwurf { an: string, cc: string, betreff: string, text: string, antwortAuf?: number }
+interface Entwurf {
+  an: string, cc: string, betreff: string, text: string, antwortAuf?: number
+  /** neu hochgeladene Dateien */
+  dateien: File[]
+  /** Anhänge der weitergeleiteten Mail (holt der Server aus dem Postfach) */
+  weiter?: { ordner: PostOrdner, uid: number, anhaenge: PostAnhang[] }
+}
+// Netlify nimmt je Anfrage höchstens ~6 MB – hochgeladene Anhänge zusammen bis ca. 4 MB
+const HOCHLADEN_GRENZE = 4_200_000
+const anhangGroesse = computed(() => entwurf.value?.dateien.reduce((s, d) => s + d.size, 0) ?? 0)
+const groesse = (b: number) => b > 1_000_000 ? `${(b / 1_000_000).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1000))} KB`
+
+function anhaengeGewaehlt(e: Event) {
+  const feld = e.target as HTMLInputElement
+  if (entwurf.value) {
+    const neu = [...(feld.files ?? [])]
+    const summe = anhangGroesse.value + neu.reduce((s, d) => s + d.size, 0)
+    if (summe > HOCHLADEN_GRENZE) zeige(`Zusammen ${groesse(summe)} – das ist zu viel (höchstens ca. 4 MB). Größere Dateien bitte übers Webmail.`, 'fehler')
+    else entwurf.value.dateien = [...entwurf.value.dateien, ...neu].slice(0, 10)
+  }
+  feld.value = ''
+}
+function anhangWeg(i: number) {
+  entwurf.value?.dateien.splice(i, 1)
+}
+function weiterAnhangWeg(nr: number) {
+  if (entwurf.value?.weiter) entwurf.value.weiter.anhaenge = entwurf.value.weiter.anhaenge.filter(a => a.nr !== nr)
+}
 const entwurf = ref<Entwurf | null>(null)
 // Text beim Öffnen – nur wer etwas geändert hat, wird beim Verwerfen gefragt
 let entwurfAnfang = ''
@@ -143,7 +170,7 @@ const gruss = computed(() => `\n\nViele Grüße\n${ich.value?.first_name ?? ''}\
 
 function neueMail() {
   offen.value = null
-  entwurf.value = { an: '', cc: '', betreff: '', text: gruss.value }
+  entwurf.value = { an: '', cc: '', betreff: '', text: gruss.value, dateien: [] }
   entwurfAnfang = gruss.value
 }
 
@@ -167,18 +194,22 @@ function antworten(m: PostMail, alle = false) {
       ? `Hallo,\n\n${gruss.value}\n\nAm ${datumLang(m.datum)} schrieben wir:\n${zitat}`
       : `Hallo ${m.von.split(' ')[0]},\n\n${gruss.value}\n\nAm ${datumLang(m.datum)} schrieb ${m.von}:\n${zitat}`,
     antwortAuf: gesendet ? undefined : m.uid,
+    dateien: [],
   }
   entwurfAnfang = entwurf.value.text
 }
 
 function weiterleiten(m: PostMail) {
   const kopf = [`Von: ${m.von} <${m.vonAdresse}>`, `Datum: ${datumLang(m.datum)}, ${uhrzeit(m.datum)} Uhr`, `Betreff: ${m.betreff}`, `An: ${m.an}`, ...(m.cc ? [`Kopie: ${m.cc}`] : [])].join('\n')
-  const anhaenge = m.anhaenge.length ? `\n\n(Anhänge nicht mit weitergeleitet: ${m.anhaenge.map(a => a.name).join(', ')} – dafür das Webmail nehmen)` : ''
+  // Anhänge gehen mit (der Server holt sie selbst), nur eingebettete Bilder aus dem HTML nicht
+  const anhaenge = m.anhaenge.filter(a => !a.imText)
   entwurf.value = {
     an: '',
     cc: '',
     betreff: /^(fwd?|wg):/i.test(m.betreff) ? m.betreff : `Fwd: ${m.betreff}`,
-    text: `${gruss.value}\n\n---------- Weitergeleitete Nachricht ----------\n${kopf}\n\n${m.text}${anhaenge}`,
+    text: `${gruss.value}\n\n---------- Weitergeleitete Nachricht ----------\n${kopf}\n\n${m.text}`,
+    dateien: [],
+    weiter: anhaenge.length ? { ordner: offenOrdner.value, uid: m.uid, anhaenge } : undefined,
   }
   entwurfAnfang = entwurf.value.text
 }
@@ -187,8 +218,19 @@ async function senden() {
   if (!entwurf.value) return
   sendet.value = true
   try {
-    const cc = entwurf.value.cc.split(/[,;\s]+/).filter(Boolean)
-    const r = await $fetch<{ weg: 'postfach' | 'brevo' }>('/api/vereinsheim/post/senden', { method: 'POST', body: { ...entwurf.value, cc } })
+    const { dateien, weiter, ...rest } = entwurf.value
+    const daten = {
+      ...rest,
+      cc: rest.cc.split(/[,;\s]+/).filter(Boolean),
+      ...(weiter?.anhaenge.length ? { weiterleitenVon: { ordner: weiter.ordner, uid: weiter.uid, anhaenge: weiter.anhaenge.map(a => a.nr) } } : {}),
+    }
+    let body: FormData | typeof daten = daten
+    if (dateien.length) {
+      body = new FormData()
+      body.append('daten', JSON.stringify(daten))
+      for (const d of dateien) body.append('anhang', d, d.name)
+    }
+    const r = await $fetch<{ weg: 'postfach' | 'brevo' }>('/api/vereinsheim/post/senden', { method: 'POST', body })
     zeige(r.weg === 'postfach' ? 'Ab in die Post!' : 'Ab in die Post! (über Brevo verschickt)')
     if (offen.value && entwurf.value.antwortAuf) offen.value = { ...offen.value, beantwortet: true }
     entwurf.value = null
@@ -401,6 +443,23 @@ function wann(iso: string) {
             <BasisFeld v-model="entwurf.cc" label="Kopie an" name="cc" />
             <BasisFeld v-model="entwurf.betreff" label="Betreff" name="betreff" required :maxlength="200" />
             <BasisFeld v-model="entwurf.text" label="Text" name="text" mehrzeilig :zeilen="16" required />
+            <div class="anhaenge">
+              <ul v-if="entwurf.dateien.length || entwurf.weiter?.anhaenge.length" class="anhaenge__liste">
+                <li v-for="a in entwurf.weiter?.anhaenge ?? []" :key="`w${a.nr}`">
+                  📎 {{ a.name }} <span class="anhaenge__klein">{{ groesse(a.groesse) }}</span>
+                  <button type="button" class="anhaenge__weg" :aria-label="`${a.name} entfernen`" @click="weiterAnhangWeg(a.nr)">×</button>
+                </li>
+                <li v-for="(d, i) in entwurf.dateien" :key="`d${i}${d.name}`">
+                  📎 {{ d.name }} <span class="anhaenge__klein">{{ groesse(d.size) }}</span>
+                  <button type="button" class="anhaenge__weg" :aria-label="`${d.name} entfernen`" @click="anhangWeg(i)">×</button>
+                </li>
+              </ul>
+              <label class="anhaenge__knopf">
+                <input type="file" multiple class="anhaenge__datei" @change="anhaengeGewaehlt">
+                📎 Anhang hinzufügen
+              </label>
+              <span class="anhaenge__klein">bis ca. 4 MB zusammen</span>
+            </div>
             <div class="schreiben__knoepfe">
               <BasisKnopf type="submit" :disabled="sendet">{{ sendet ? 'Wird gesendet …' : 'Senden' }}</BasisKnopf>
               <button type="button" class="schreiben__weg" @click="verwerfen">Verwerfen</button>
@@ -761,6 +820,64 @@ function wann(iso: string) {
 .schreiben__von {
   margin: 0;
   font-size: var(--groesse-xs);
+}
+
+.anhaenge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2xs) var(--abstand-s);
+}
+
+.anhaenge__liste {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anhaenge__liste li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2xs);
+  padding: 0.15rem 0;
+}
+
+.anhaenge__klein {
+  color: var(--vh-gedaempft);
+  font-size: var(--groesse-xs);
+}
+
+.anhaenge__weg {
+  padding: 0 0.4rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.2em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.anhaenge__knopf {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.8rem;
+  border: 1.5px dashed var(--farbe-schwarz);
+  border-radius: var(--radius-m);
+  background: var(--farbe-weiss);
+  cursor: pointer;
+}
+
+.anhaenge__knopf:focus-within {
+  outline: 2px solid var(--farbe-lila);
+  outline-offset: 2px;
+}
+
+.anhaenge__datei {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
 .schreiben__knoepfe {
