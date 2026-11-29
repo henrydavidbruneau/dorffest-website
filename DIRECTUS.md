@@ -38,7 +38,8 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 |---|---|---|
 | `Server` | Server-User (Token auf Netlify) | liest Veröffentlichtes, legt Einreichungen an |
 | `Mitglied` | alle Vereinsmitglieder mit Vereinsheim-Zugang | Inhalte pflegen, Anmeldungen sehen, eigene Auslagen |
-| `Vorstand` | Vorstand (zusätzlich zu `Mitglied`) | Mitgliedsanträge, Mitgliederliste, alle Auslagen |
+| `Vorstand` | Vorstand (zusätzlich zu `Mitglied`) | Mitgliedsanträge, Mitgliederliste, alle Auslagen, Kasse |
+| `Bank` | User `bank-dienst` (Token im Bank-Dienst auf Hetzner, `hetzner/bank/`) | Bank-Aufträge abholen, Kontoumsätze anlegen, Kontostand eintragen |
 
 ## Collections im Überblick
 
@@ -68,6 +69,10 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `mitgliedsantraege` | Anträge von `/mitglied-werden` | create | – | alles |
 | `mitglieder` | Mitgliederliste | – | – | alles |
 | `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen einreichen | – | create, read/update **eigene** | alles |
+| `kasse` (Singleton) | Kassen-Einstellungen, Kontostand, Bank-Status | – | – | alles (Bank: Kontostand/Status schreiben) |
+| `buchungen` (+ `buchungen_belege`) | Kassenbuch | – | – | create, read; update nur Belege/Notiz/Kontoumsatz/storniert; **kein delete** |
+| `bank_umsaetze` | Kontoumsätze (CSV-Import / Bank-Dienst) | – | – | create, read, update (Bank: create, read) |
+| `bank_auftraege` | Aufträge an den Bank-Dienst (Abruf, Überweisung) | – | – | create, read, update (Bank: read, Status setzen) |
 | `verein` (Singleton) | Kontakt, Konto, Infochannel-Link | read | read | alles |
 
 Dateien (`directus_files`): Ordner `termine`, `artikel`, `gastbeitraege`, `stimmen`, `belege` (Belege nur
@@ -347,6 +352,46 @@ Stammdaten wie oben, `mitglied_seit`, `austritt_zum`, `beitrag_jahr`,
 | `notiz` | Text | |
 | `user_created` | Systemfeld | Mitglieder sehen nur ihre eigenen |
 
+Neue Felder (Kasse): `als_spende` (Aufwandsspende statt Erstattung, setzt die einreichende Person),
+`kategorie` + `bereich` (beim Genehmigen), `genehmigt_von`/`genehmigt_am`, `ausgezahlt_von`/
+`ausgezahlt_am`, `grund` (Ablehnung), `buchung` (M2O → `buchungen`), `bank_auftrag` (M2O →
+`bank_auftraege`). Status zusätzlich `gespendet`. Ab `kasse.freigabe_ab` darf niemand die eigene
+Auslage genehmigen (Vier-Augen-Prinzip, geprüft in `/api/vereinsheim/kasse/auslagen/:id/genehmigen`).
+`directus_users` bekommt `kontoinhaber_in` + `iban` (eigene ändern, Vorstand liest).
+
+### `kasse` (Singleton, nur Vorstand)
+`freigabe_ab` (€, Standard 100), `gesperrt_bis` (Datum: Jahresabschluss, davor keine Buchungen),
+`kontostand`, `kontostand_am`, `bank_status` (`nicht_eingerichtet` · `ok` · `tan_noetig` · `fehler`),
+`bank_meldung`, `bank_lebenszeichen` – die letzten fünf schreibt der Bank-Dienst.
+
+### `buchungen` (Kassenbuch, nur Vorstand)
+
+| Feld | Typ | Hinweis |
+|---|---|---|
+| `belegnummer` | Text, eindeutig | `JJJJ-NNNN`, fortlaufend je Jahr (vergibt der Server) |
+| `datum` | Datum | |
+| `betrag` | Dezimal (€) | Einnahme positiv, Ausgabe negativ |
+| `konto` | `bank` · `bar` · `ohne` | `ohne` = ohne Geldfluss (Aufwandsspende) |
+| `kategorie` | Auswahl | Liste in `shared/utils/kasse.ts` (`KATEGORIEN`, gleiche Schlüssel im Setup) |
+| `bereich` | `ideell` · `vermoegen` · `zweckbetrieb` · `wirtschaftlich` · `neutral` | steuerlicher Bereich (`neutral` = Anfangsbestand/Umbuchung) |
+| `text`, `gegenpartei`, `notiz` | Text | |
+| `termin`, `auslage`, `mitglied` | M2O | `mitglied` bei Beiträgen → `beitrag_bezahlt_bis` wird nachgetragen |
+| `bank_umsatz` | M2O → `bank_umsaetze` | abgeglichener Kontoumsatz |
+| `storno_von` | M2O → `buchungen` | Gegenbuchung zu … |
+| `storniert` | Boolean | durch Gegenbuchung aufgehoben |
+| `belege` | Dateien (M2M über `buchungen_belege`, Ordner `belege`) | |
+
+### `bank_umsaetze`
+`schluessel` (eindeutig: sha1 aus Datum, Cent, IBAN, Zweck, laufende Nr. – `umsatzRoh()` in
+`shared/utils/kasse.ts`, gleiche Formel im Bank-Dienst), `datum`, `betrag`, `gegenpartei`,
+`gegen_iban`, `verwendungszweck`, `buchungstext`, `quelle` (`csv` · `bank`), `buchung` (M2O),
+`ignoriert`.
+
+### `bank_auftraege`
+`art` (`abruf` · `ueberweisung`), `status` (`offen` · `laeuft` · `tan` · `erledigt` · `fehler`),
+`posten` (JSON: `[{ auslage, name, iban, betrag, zweck }]`), `summe`, `meldung`, `erledigt_am`,
+`verbucht` (Überweisung ins Kassenbuch übernommen – macht `/api/vereinsheim/kasse/stand`).
+
 ### `verein` (Singleton)
 `kontakt_email`, `kontoinhaber`, `iban`, `infochannel_url`, `naechstes_dorffest` (Datum).
 Ersetzt `shared/utils/kontakt.ts` und `app/navigation.ts` (`links.infochannel`).
@@ -462,7 +507,11 @@ Flow „Push: Post-Benachrichtigungen bei Rollenwechsel aus“ (mit Test-User ge
   `eingereicht`. Dateien: alles außer fremden Belegen lesen/bearbeiten, hochladen (nicht
   löschen). Ordner lesen. User: `id`, Name, `email`, `avatar`, `benutzername` aller lesen; eigenes
   Konto (Name, E-Mail, Passwort, Avatar) bearbeiten.
-- **`Vorstand`:** alles auf allen Collections und Dateien, User lesen. Vorstandsleute bekommen
+- **`Vorstand`:** alles auf allen Collections und Dateien, User lesen (auch `iban`/`kontoinhaber_in`
+  für Erstattungen). **Ausnahme Kassenbuch:** `buchungen` werden nie geändert oder gelöscht, nur
+  storniert (Gegenbuchung); ändern lassen sich nur Belege, Notiz, Kontoumsatz und `storniert`.
+- **`Bank`:** nur `bank_auftraege` (lesen, `status`/`meldung`/`erledigt_am` setzen),
+  `bank_umsaetze` (anlegen, `schluessel` lesen), `kasse` (lesen, Kontostand/Bank-Status schreiben). Vorstandsleute bekommen
   **beide** Policies (`Mitglied` + `Vorstand`). User anlegen/Policies vergeben bleibt beim Admin
   im Studio (sonst könnte man sich selbst Admin-Rechte geben).
 

@@ -189,6 +189,8 @@ export async function ich(event: H3Event): Promise<VereinsheimIch> {
     avatar: user.avatar ?? null,
     tour_erledigt_am: user.tour_erledigt_am ?? null,
     app_hinweis_am: user.app_hinweis_am ?? null,
+    kontoinhaber_in: user.kontoinhaber_in ?? null,
+    iban: user.iban ?? null,
     vorstand,
   }
 }

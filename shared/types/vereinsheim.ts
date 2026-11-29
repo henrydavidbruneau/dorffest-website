@@ -11,6 +11,9 @@ export interface VereinsheimIch {
   tour_erledigt_am: string | null
   /** Popup „Vereinsheim aufs Handy“ gesehen (null = kommt nach der Tour) */
   app_hinweis_am: string | null
+  /** Bankverbindung für Erstattungen aus der Kasse (wird beim Einreichen vorausgefüllt) */
+  kontoinhaber_in: string | null
+  iban: string | null
   /** hat die Policy `Vorstand` (Mitglieder, Anträge, alle Auslagen) */
   vorstand: boolean
 }

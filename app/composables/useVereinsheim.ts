@@ -28,7 +28,7 @@ async function anfrage<T>(pfad: string, optionen: { method?: 'GET' | 'POST' | 'P
 /** Fehlermeldung aus einer Server-Antwort */
 export function vhFehlertext(e: unknown) {
   const err = e as { data?: { statusMessage?: string }, statusMessage?: string }
-  return err.data?.statusMessage || err.statusMessage || 'Das hat gerade nicht geklappt.'
+  return err.data?.statusMessage || err.statusMessage || (e instanceof Error && !('data' in e) ? e.message : '') || 'Das hat gerade nicht geklappt.'
 }
 
 const ordnerIds = new Map<string, string>()

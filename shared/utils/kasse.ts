@@ -1,0 +1,91 @@
+// Kasse: Kategorien, steuerliche Bereiche, IBAN-Prüfung, GiroCode und der Schlüssel gegen doppelt
+// importierte Kontoumsätze. Gilt für Server und Vereinsheim (und als Vorlage für directus-setup.mjs
+// und den Bank-Dienst in hetzner/bank/ – dort dieselben Listen bzw. dieselbe Schlüssel-Formel).
+
+/** Die vier Bereiche eines gemeinnützigen Vereins (Steuerrecht) + „neutral“ für Bestände/Umbuchungen */
+export const BEREICHE = {
+  ideell: 'Ideeller Bereich',
+  vermoegen: 'Vermögensverwaltung',
+  zweckbetrieb: 'Zweckbetrieb',
+  wirtschaftlich: 'Wirtschaftl. Geschäftsbetrieb',
+  neutral: 'Neutral (Bestand/Umbuchung)',
+} as const
+export type Bereich = keyof typeof BEREICHE
+
+export const BEREICH_ERKLAERT: Record<Bereich, string> = {
+  ideell: 'Beiträge, Spenden, Zuschüsse und alles, was direkt dem Vereinszweck dient. Steuerfrei.',
+  vermoegen: 'Zinsen, Vermietung. Steuerfrei.',
+  zweckbetrieb: 'Einnahmen, die selbst dem Zweck dienen, z.B. Eintritt zu Kulturveranstaltungen.',
+  wirtschaftlich: 'Verkauf von Essen und Getränken, Werbung. Steuerpflichtig erst über der Freigrenze, aber getrennt aufzeichnen.',
+  neutral: 'Anfangsbestand und Umbuchungen zwischen Bank und Barkasse – zählen nicht als Einnahme oder Ausgabe.',
+}
+
+export const KONTEN = { bank: 'Bankkonto', bar: 'Barkasse', ohne: 'Ohne Geldfluss' } as const
+export type Konto = keyof typeof KONTEN
+
+export interface Kategorie { text: string, art: 'einnahme' | 'ausgabe' | 'neutral', bereich: Bereich }
+
+export const KATEGORIEN: Record<string, Kategorie> = {
+  // Einnahmen
+  mitgliedsbeitrag: { text: 'Mitgliedsbeitrag', art: 'einnahme', bereich: 'ideell' },
+  spende: { text: 'Spende', art: 'einnahme', bereich: 'ideell' },
+  zuschuss: { text: 'Zuschuss / Fördermittel', art: 'einnahme', bereich: 'ideell' },
+  eintritt: { text: 'Eintritt / Teilnahmebeitrag', art: 'einnahme', bereich: 'zweckbetrieb' },
+  verkauf: { text: 'Verkauf Speisen & Getränke', art: 'einnahme', bereich: 'wirtschaftlich' },
+  zinsen: { text: 'Zinsen', art: 'einnahme', bereich: 'vermoegen' },
+  sonstige_einnahme: { text: 'Sonstige Einnahme', art: 'einnahme', bereich: 'ideell' },
+  // Ausgaben
+  veranstaltung: { text: 'Veranstaltung (Miete, Technik, Deko)', art: 'ausgabe', bereich: 'ideell' },
+  material: { text: 'Material', art: 'ausgabe', bereich: 'ideell' },
+  einkauf: { text: 'Einkauf Speisen & Getränke', art: 'ausgabe', bereich: 'wirtschaftlich' },
+  honorar: { text: 'Honorar / Gage', art: 'ausgabe', bereich: 'ideell' },
+  ehrenamtspauschale: { text: 'Ehrenamts-/Übungsleiterpauschale', art: 'ausgabe', bereich: 'ideell' },
+  werbung: { text: 'Öffentlichkeitsarbeit / Druck', art: 'ausgabe', bereich: 'ideell' },
+  verwaltung: { text: 'Verwaltung (Konto, Porto, Website)', art: 'ausgabe', bereich: 'ideell' },
+  versicherung: { text: 'Versicherung', art: 'ausgabe', bereich: 'ideell' },
+  gebuehren: { text: 'Gebühren / Abgaben (GEMA, Register)', art: 'ausgabe', bereich: 'ideell' },
+  sonstige_ausgabe: { text: 'Sonstige Ausgabe', art: 'ausgabe', bereich: 'ideell' },
+  // ohne Einfluss aufs Ergebnis
+  anfangsbestand: { text: 'Anfangsbestand', art: 'neutral', bereich: 'neutral' },
+  umbuchung: { text: 'Umbuchung Bank ↔ Bar', art: 'neutral', bereich: 'neutral' },
+}
+
+export const kategorienFuer = (art: Kategorie['art']) => Object.fromEntries(Object.entries(KATEGORIEN).filter(([, k]) => k.art === art).map(([key, k]) => [key, k.text]))
+
+/** IBAN ohne Leerzeichen, groß */
+export const ibanNormal = (iban: string | null | undefined) => (iban ?? '').replace(/\s+/g, '').toUpperCase()
+
+/** IBAN-Prüfsumme (Modulo 97) */
+export function ibanGueltig(iban: string | null | undefined): boolean {
+  const i = ibanNormal(iban)
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(i)) return false
+  const umgestellt = (i.slice(4) + i.slice(0, 4)).replace(/[A-Z]/g, b => String(b.charCodeAt(0) - 55))
+  let rest = 0
+  for (const ziffer of umgestellt) rest = (rest * 10 + Number(ziffer)) % 97
+  return rest === 1
+}
+
+/** IBAN in Vierergruppen zum Lesen */
+export const ibanLesbar = (iban: string | null | undefined) => ibanNormal(iban).replace(/(.{4})/g, '$1 ').trim()
+
+/**
+ * GiroCode (EPC-QR, Version 002 ohne BIC): mit der Banking-App scannen → Überweisung ist ausgefüllt.
+ * Name max. 70, Verwendungszweck max. 140 Zeichen.
+ */
+export function girocode({ name, iban, betrag, zweck }: { name: string, iban: string, betrag: number, zweck: string }): string {
+  const sauber = (t: string, max: number) => t.replace(/[\r\n]+/g, ' ').trim().slice(0, max)
+  return ['BCD', '002', '1', 'SCT', '', sauber(name, 70), ibanNormal(iban), `EUR${betrag.toFixed(2)}`, '', '', sauber(zweck, 140), ''].join('\n')
+}
+
+/**
+ * Schlüssel eines Kontoumsatzes gegen doppelten Import (CSV und Bank-Dienst rechnen gleich):
+ * sha1(„JJJJ-MM-TT|Cent|IBAN|Zweck|n“), n = wievielter gleicher Umsatz am selben Tag.
+ * Hier nur der Text – gehasht wird auf dem Server (node:crypto) bzw. im Bank-Dienst (hashlib).
+ */
+export function umsatzRoh(u: { datum: string, betrag: number, gegen_iban?: string | null, verwendungszweck?: string | null }, n: number): string {
+  const zweck = (u.verwendungszweck ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+  return [u.datum, Math.round(u.betrag * 100), ibanNormal(u.gegen_iban), zweck, n].join('|')
+}
+
+/** Belegnummer „2026-0007“ */
+export const belegnummer = (jahr: number, nr: number) => `${jahr}-${String(nr).padStart(4, '0')}`

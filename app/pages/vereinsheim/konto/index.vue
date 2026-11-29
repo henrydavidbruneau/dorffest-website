@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Mein Profil: Name, Profilbild, Passwort, Vereinsheim aufs Handy, Benachrichtigungen, die Tour zum Wiederholen und Abmelden
+// Mein Profil: Name, Profilbild, Bankverbindung (für Erstattungen aus der Kasse), Passwort, Vereinsheim aufs Handy, Benachrichtigungen, die Tour zum Wiederholen und Abmelden
 definePageMeta({ layout: 'vereinsheim', middleware: 'vereinsheim' })
 useSeoMeta({ title: 'Mein Profil · Vereinsheim', robots: 'noindex, nofollow' })
 
 const { ich, laden } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
 const name = reactive({ first_name: ich.value?.first_name ?? '', last_name: ich.value?.last_name ?? '' })
+const bank = reactive({ kontoinhaber_in: ich.value?.kontoinhaber_in ?? '', iban: ibanLesbar(ich.value?.iban) })
 const pw = reactive({ alt: '', neu: '', nochmal: '' })
 const sendet = ref(false)
 const tour = useVereinsheimTour()
@@ -47,6 +48,19 @@ async function nameSpeichern() {
     await $fetch('/api/vereinsheim/konto', { method: 'PATCH', body: { ...name } })
     await laden()
     zeige('Name gespeichert.')
+  }
+  catch (e) {
+    fehler(e)
+  }
+}
+
+async function bankSpeichern() {
+  if (bank.iban && !ibanGueltig(bank.iban)) return fehler({ statusMessage: 'Die IBAN stimmt nicht – bitte nochmal prüfen.' })
+  try {
+    await $fetch('/api/vereinsheim/konto', { method: 'PATCH', body: { kontoinhaber_in: bank.kontoinhaber_in, iban: bank.iban } })
+    await laden()
+    bank.iban = ibanLesbar(ich.value?.iban)
+    zeige('Bankverbindung gespeichert.')
   }
   catch (e) {
     fehler(e)
@@ -192,6 +206,16 @@ async function abmelden() {
             E-Mail: <strong>{{ echteMail(ich?.email) ?? 'keine (Anmeldung mit Benutzername)' }}</strong><br>
             <small>Benutzername oder E-Mail ändern? Sag dem Vorstand Bescheid.</small>
           </p>
+          <BasisKnopf type="submit" variante="outline">Speichern</BasisKnopf>
+        </form>
+      </div>
+
+      <div class="vh-karte konto__karte">
+        <h2>Bankverbindung</h2>
+        <form @submit.prevent="bankSpeichern">
+          <p class="konto__info">Für Erstattungen aus der Kasse – steht dann beim Einreichen schon drin. Sieht nur der Vorstand.</p>
+          <BasisFeld v-model="bank.kontoinhaber_in" label="Kontoinhaber*in" name="kontoinhaber_in" autocomplete="name" />
+          <BasisFeld v-model="bank.iban" label="IBAN" name="iban" autocomplete="off" placeholder="DE00 0000 0000 0000 0000 00" />
           <BasisKnopf type="submit" variante="outline">Speichern</BasisKnopf>
         </form>
       </div>

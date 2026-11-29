@@ -7,6 +7,7 @@
 //   • Policies `Server`, `Mitglied`, `Vorstand` (alle ohne App Access, siehe „Lizenz-Seats“)
 //     mit ihren Rechten
 //   • hängt `Server` an den User `website-server` (dessen Token liegt auf Netlify)
+//   • hängt `Bank` an den User `bank-dienst` (Token im Bank-Dienst auf Hetzner), falls es ihn gibt
 //   • Rollen `Mitglied` (Policy Mitglied) und `Vorstand` (Mitglied + Vorstand)
 //   • Flows: Kleinanzeigen max. 4, Abgelehntes nach 6 Monaten löschen
 //
@@ -27,6 +28,7 @@
 //       → zeigt Policies, Zuordnungen und Rechte je Policy
 //
 // --server-user: Name oder E-Mail des Server-Users (Standard: website-server)
+// --bank-user: Name oder E-Mail des Bank-Dienst-Users (Standard: bank-dienst)
 // Der Token braucht Admin-Rechte (Schema + Rechte ändern).
 //
 // Directus 12: neue Collections bekämen im Studio ein `archived`-Boolean statt `status` –
@@ -46,6 +48,7 @@ const BASE = (process.env.DIRECTUS_URL || 'https://api.xn--knigsdorf-rckt-zusamm
 const TOKEN = process.env.DIRECTUS_ADMIN_TOKEN || ''
 const DRY = flag('dry-run')
 const SERVER_USER = value('server-user', 'website-server')
+const BANK_USER = value('bank-user', 'bank-dienst')
 
 if (!TOKEN) {
   console.error('DIRECTUS_ADMIN_TOKEN muss gesetzt sein (siehe Kopf dieser Datei).')
@@ -189,6 +192,18 @@ const archive = { archive_field: 'status', archive_value: 'archived', unarchive_
 const DOT = 'Nur über den Server-Token anlegbar, nie öffentlich.'
 
 const FOLDERS = ['termine', 'artikel', 'gastbeitraege', 'stimmen', 'belege', 'profilbilder', 'rundbrief']
+
+// Kasse: Kategorien und steuerliche Bereiche (gleiche Liste wie shared/utils/kasse.ts)
+const BEREICHE = [['ideell', 'Ideeller Bereich'], ['vermoegen', 'Vermögensverwaltung'], ['zweckbetrieb', 'Zweckbetrieb'], ['wirtschaftlich', 'Wirtschaftl. Geschäftsbetrieb'], ['neutral', 'Neutral (Bestand/Umbuchung)']]
+const KATEGORIEN = [
+  ['mitgliedsbeitrag', 'Mitgliedsbeitrag'], ['spende', 'Spende'], ['zuschuss', 'Zuschuss / Fördermittel'], ['eintritt', 'Eintritt / Teilnahmebeitrag'],
+  ['verkauf', 'Verkauf Speisen & Getränke'], ['zinsen', 'Zinsen'], ['sonstige_einnahme', 'Sonstige Einnahme'],
+  ['veranstaltung', 'Veranstaltung'], ['material', 'Material'], ['einkauf', 'Einkauf Speisen & Getränke'], ['honorar', 'Honorar / Gage'],
+  ['ehrenamtspauschale', 'Ehrenamts-/Übungsleiterpauschale'], ['werbung', 'Öffentlichkeitsarbeit / Druck'], ['verwaltung', 'Verwaltung'],
+  ['versicherung', 'Versicherung'], ['gebuehren', 'Gebühren / Abgaben'], ['sonstige_ausgabe', 'Sonstige Ausgabe'],
+  ['anfangsbestand', 'Anfangsbestand'], ['umbuchung', 'Umbuchung Bank ↔ Bar'],
+]
+const KONTEN = [['bank', 'Bankkonto'], ['bar', 'Barkasse'], ['ohne', 'Ohne Geldfluss (Aufwandsspende)']]
 
 const COLLECTIONS = [
   /* Termine */
@@ -644,7 +659,7 @@ const COLLECTIONS = [
     meta: { icon: 'receipt_long', note: 'Auslagen einreichen. Mitglieder sehen nur ihre eigenen.', display_template: '{{titel}} · {{betrag}} €' },
     fields: [
       idField(),
-      statusField([['eingereicht', 'Eingereicht'], ['genehmigt', 'Genehmigt'], ['ausgezahlt', 'Ausgezahlt'], ['abgelehnt', 'Abgelehnt']], 'eingereicht'),
+      statusField([['eingereicht', 'Eingereicht'], ['genehmigt', 'Genehmigt'], ['ausgezahlt', 'Ausgezahlt'], ['gespendet', 'Gespendet (Aufwandsspende)'], ['abgelehnt', 'Abgelehnt']], 'eingereicht'),
       str('titel', { required: true, max: 160, note: 'Wofür' }),
       decimal('betrag', { required: true, note: '€' }),
       date('datum', { required: true, note: 'Datum der Ausgabe' }),
@@ -653,9 +668,26 @@ const COLLECTIONS = [
       str('kontoinhaber_in', { width: 'half', max: 120 }),
       str('iban', { width: 'half', max: 40 }),
       text('notiz'),
+      bool('als_spende', { note: 'Aufwandsspende: verzichtet auf die Erstattung, bekommt eine Zuwendungsbestätigung' }),
+      // ab hier setzt der Vorstand (Kasse im Vereinsheim)
+      select('kategorie', KATEGORIEN, { note: 'beim Genehmigen' }),
+      select('bereich', BEREICHE, { note: 'Steuerlicher Bereich, beim Genehmigen' }),
+      m2o('genehmigt_von', 'directus_users', { type: 'uuid', template: '{{first_name}} {{last_name}}' }),
+      timestamp('genehmigt_am'),
+      m2o('ausgezahlt_von', 'directus_users', { type: 'uuid', template: '{{first_name}} {{last_name}}' }),
+      date('ausgezahlt_am'),
+      text('grund', { note: 'Warum abgelehnt' }),
+      m2o('buchung', 'buchungen', { note: 'Buchung der Auszahlung', template: '{{belegnummer}}' }),
+      m2o('bank_auftrag', 'bank_auftraege', { note: 'Überweisung über die Bankanbindung' }),
       ...systemFields(),
     ],
-    relations: [{ field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } }],
+    relations: [
+      { field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } },
+      { field: 'genehmigt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
+      { field: 'ausgezahlt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
+      { field: 'buchung', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } },
+      { field: 'bank_auftrag', related_collection: 'bank_auftraege', schema: { on_delete: 'SET NULL' } },
+    ],
   },
   {
     // Junction für auslagen.belege (M2M zu directus_files)
@@ -684,6 +716,101 @@ const COLLECTIONS = [
       ...systemFields(),
     ],
   },
+
+  /* Kasse (nur Vorstand + Bank-Dienst) */
+  {
+    collection: 'kasse',
+    meta: { icon: 'account_balance', singleton: true, note: 'Einstellungen und Kontostand der Kasse – nur Vorstand. Kontostand/Bank-Status schreibt der Bank-Dienst.' },
+    fields: [
+      idField(),
+      decimal('freigabe_ab', { note: 'Ab diesem Betrag (€) muss jemand anderes als die einreichende Person genehmigen' }),
+      date('gesperrt_bis', { note: 'Jahresabschluss: bis hier keine neuen Buchungen' }),
+      decimal('kontostand', { note: 'laut Bank (Bank-Dienst)' }),
+      timestamp('kontostand_am'),
+      select('bank_status', [['nicht_eingerichtet', 'Nicht eingerichtet'], ['ok', 'Verbunden'], ['tan_noetig', 'Freigabe per pushTAN nötig'], ['fehler', 'Fehler']], { def: 'nicht_eingerichtet' }),
+      text('bank_meldung'),
+      timestamp('bank_lebenszeichen', { note: 'Bank-Dienst zuletzt gelaufen' }),
+      ...systemFields(),
+    ],
+  },
+  {
+    collection: 'buchungen',
+    meta: { icon: 'menu_book', note: 'Kassenbuch: jede Geldbewegung mit Beleg. Nicht ändern, sondern stornieren (Gegenbuchung).', display_template: '{{belegnummer}} · {{text}} · {{betrag}} €', sort_field: null },
+    fields: [
+      idField(),
+      str('belegnummer', { required: true, unique: true, width: 'half', max: 20, note: 'JJJJ-NNNN, fortlaufend' }),
+      date('datum', { required: true }),
+      decimal('betrag', { required: true, note: '€, Einnahme positiv, Ausgabe negativ' }),
+      select('konto', KONTEN, { required: true, def: 'bank' }),
+      select('kategorie', KATEGORIEN, { required: true }),
+      select('bereich', BEREICHE, { required: true }),
+      str('text', { required: true, max: 200, note: 'Buchungstext' }),
+      str('gegenpartei', { width: 'half', max: 120 }),
+      m2o('termin', 'termine', { template: '{{titel}}' }),
+      m2o('auslage', 'auslagen', { template: '{{titel}}' }),
+      m2o('mitglied', 'mitglieder', { template: '{{vorname}} {{nachname}}' }),
+      m2o('bank_umsatz', 'bank_umsaetze', { note: 'zugeordneter Kontoumsatz' }),
+      m2o('storno_von', 'buchungen', { note: 'Diese Buchung storniert …', template: '{{belegnummer}}' }),
+      bool('storniert', { note: 'durch eine Gegenbuchung aufgehoben' }),
+      { field: 'belege', type: 'alias', meta: { interface: 'files', special: ['files'], note: 'Rechnung, Bon, Quittung', options: { folder: '$folder:belege' } }, schema: null, alias: true },
+      text('notiz'),
+      ...systemFields(),
+    ],
+    relations: [
+      { field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } },
+      { field: 'auslage', related_collection: 'auslagen', schema: { on_delete: 'SET NULL' } },
+      { field: 'mitglied', related_collection: 'mitglieder', schema: { on_delete: 'SET NULL' } },
+      { field: 'bank_umsatz', related_collection: 'bank_umsaetze', schema: { on_delete: 'SET NULL' } },
+      { field: 'storno_von', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } },
+    ],
+  },
+  {
+    collection: 'buchungen_belege',
+    meta: { icon: 'import_export', hidden: true, note: 'Verknüpfung Buchung ↔ Beleg-Dateien' },
+    fields: [
+      idField(),
+      { field: 'buchungen_id', type: 'integer', meta: { hidden: true }, schema: {} },
+      { field: 'directus_files_id', type: 'uuid', meta: { hidden: true }, schema: {} },
+    ],
+    relations: [
+      { field: 'buchungen_id', related_collection: 'buchungen', meta: { one_field: 'belege', junction_field: 'directus_files_id', sort_field: null }, schema: { on_delete: 'CASCADE' } },
+      { field: 'directus_files_id', related_collection: 'directus_files', meta: { junction_field: 'buchungen_id' }, schema: { on_delete: 'SET NULL' } },
+    ],
+  },
+  {
+    collection: 'bank_umsaetze',
+    meta: { icon: 'account_balance_wallet', note: 'Kontoumsätze (CSV-Import oder Bank-Dienst). Jeder Umsatz bekommt eine Buchung oder wird ignoriert.', display_template: '{{datum}} · {{gegenpartei}} · {{betrag}} €' },
+    fields: [
+      idField(),
+      str('schluessel', { required: true, unique: true, max: 64, note: 'gegen doppelten Import (shared/utils/kasse.ts)' }),
+      date('datum', { required: true, note: 'Buchungstag' }),
+      decimal('betrag', { required: true }),
+      str('gegenpartei', { width: 'half', max: 200 }),
+      str('gegen_iban', { width: 'half', max: 40 }),
+      text('verwendungszweck'),
+      str('buchungstext', { width: 'half', max: 120, note: 'z.B. Gutschrift, Lastschrift' }),
+      select('quelle', [['csv', 'CSV-Import'], ['bank', 'Bank-Dienst']]),
+      m2o('buchung', 'buchungen', { template: '{{belegnummer}}' }),
+      bool('ignoriert', { note: 'braucht keine Buchung (z.B. schon anders gebucht)' }),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'buchung', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } }],
+  },
+  {
+    collection: 'bank_auftraege',
+    meta: { icon: 'swap_horiz', note: 'Aufträge an den Bank-Dienst: Abruf (Kontostand + Umsätze) oder Überweisung. Der Dienst holt sie alle paar Sekunden ab.' },
+    fields: [
+      idField(),
+      select('art', [['abruf', 'Kontostand + Umsätze abrufen'], ['ueberweisung', 'Überweisung']], { required: true }),
+      select('status', [['offen', 'Offen'], ['laeuft', 'Läuft'], ['tan', 'Wartet auf pushTAN'], ['erledigt', 'Erledigt'], ['fehler', 'Fehler']], { required: true, def: 'offen' }),
+      { field: 'posten', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Überweisung: [{ auslage, name, iban, betrag, zweck }]' }, schema: {} },
+      decimal('summe'),
+      text('meldung', { note: 'vom Bank-Dienst, z.B. „Bitte in der S-pushTAN-App freigeben“' }),
+      timestamp('erledigt_am'),
+      bool('verbucht', { note: 'Überweisung im Kassenbuch gebucht' }),
+      ...systemFields(),
+    ],
+  },
 ]
 
 // user_created/user_updated an jeder Collection mit Systemfeldern verknüpfen
@@ -705,6 +832,9 @@ const SYSTEM_FIELDS = {
     timestamp('tour_erledigt_am', { note: 'Vereinsheim-Tour gemacht oder abgelehnt' }),
     // Popup „Vereinsheim aufs Handy“ (nach der Tour) gesehen → kommt nicht wieder
     timestamp('app_hinweis_am', { note: 'Popup „Vereinsheim aufs Handy“ gesehen' }),
+    // Kasse: Bankverbindung für Erstattungen (nur die Person selbst und der Vorstand sehen sie)
+    str('kontoinhaber_in', { width: 'half', max: 120, note: 'Für Erstattungen aus der Kasse' }),
+    str('iban', { width: 'half', max: 40, note: 'Für Erstattungen aus der Kasse' }),
   ],
 }
 
@@ -781,7 +911,8 @@ const FLOWS = [
 const POLICIES = {
   Server: { icon: 'dns', description: 'Website (Netlify): liest Veröffentlichtes, legt Einreichungen an. Token: NUXT_DIRECTUS_TOKEN.' },
   Mitglied: { icon: 'groups', description: 'Vereinsmitglieder im Vereinsheim: Inhalte pflegen, Anmeldungen sehen, eigene Auslagen.' },
-  Vorstand: { icon: 'workspace_premium', description: 'Vorstand (zusätzlich zu Mitglied): Mitgliedsanträge, Mitgliederliste, alle Auslagen.' },
+  Vorstand: { icon: 'workspace_premium', description: 'Vorstand (zusätzlich zu Mitglied): Mitgliedsanträge, Mitgliederliste, alle Auslagen, Kasse.' },
+  Bank: { icon: 'account_balance', description: 'Bank-Dienst (Hetzner, FinTS): Aufträge abholen, Kontostand und Umsätze eintragen. Token: BANK_DIRECTUS_TOKEN.' },
 }
 
 // Rollen bündeln Policies: beim User nur die Rolle wählen. Ohne App Access → kein Lizenz-Seat.
@@ -794,6 +925,8 @@ const PUBLISHED = { status: { _eq: 'published' } }
 const OWN = { user_created: { _eq: '$CURRENT_USER' } }
 const CRUD = ['create', 'read', 'update', 'delete']
 const all = (collection, actions = CRUD) => actions.map((action) => ({ collection, action, fields: ['*'] }))
+// Kassenbuch-Collections mit eigenen (engeren) Vorstands-Rechten
+const KASSENBUCH = new Set(['buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege'])
 
 // Ordner-IDs werden zur Laufzeit eingesetzt ($folder:name)
 const PERMISSIONS = {
@@ -867,9 +1000,9 @@ const PERMISSIONS = {
     ...all('plenum_erinnerungen', ['read', 'delete']),
     // Erinnerungen verschicken: „nur das nächste“ danach abmelden, Versand vermerken
     { collection: 'plenum_erinnerungen', action: 'update', fields: ['abgemeldet_am', 'zuletzt_erinnert_am'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz'] },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende'] },
     { collection: 'auslagen', action: 'read', fields: ['*'], permissions: OWN },
-    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
+    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
     { collection: 'auslagen_belege', action: 'read', fields: ['*'], permissions: { auslagen_id: OWN } },
     { collection: 'auslagen_belege', action: 'update', fields: ['*'], permissions: { auslagen_id: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } } },
@@ -885,15 +1018,34 @@ const PERMISSIONS = {
     { collection: 'directus_folders', action: 'read', fields: ['*'] },
     // Namen anderer (wer hat angelegt/geprüft), eigenes Konto bearbeiten (Name, Passwort, Profilbild, Tour)
     { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'tour_erledigt_am', 'app_hinweis_am'] },
-    { collection: 'directus_users', action: 'update', fields: ['first_name', 'last_name', 'email', 'password', 'avatar', 'tour_erledigt_am', 'app_hinweis_am'], permissions: { id: { _eq: '$CURRENT_USER' } } },
+    { collection: 'directus_users', action: 'update', fields: ['first_name', 'last_name', 'email', 'password', 'avatar', 'tour_erledigt_am', 'app_hinweis_am', 'kontoinhaber_in', 'iban'], permissions: { id: { _eq: '$CURRENT_USER' } } },
   ],
   // Vorstand bekommt zusätzlich zu Mitglied alles (Policies addieren sich)
   Vorstand: [
-    ...COLLECTIONS.flatMap((c) => all(c.collection)),
+    ...COLLECTIONS.filter((c) => !KASSENBUCH.has(c.collection)).flatMap((c) => all(c.collection)),
+    // Kassenbuch: Buchungen werden nie geändert oder gelöscht, nur storniert (Gegenbuchung).
+    // Ändern dürfen nur Belege, Notiz, Kontoumsatz und das Storno-Häkchen; Löschen nur Admins.
+    ...all('buchungen', ['create', 'read']),
+    { collection: 'buchungen', action: 'update', fields: ['belege', 'notiz', 'bank_umsatz', 'storniert'] },
+    ...all('buchungen_belege', ['create', 'read']),
+    ...all('bank_umsaetze', ['create', 'read', 'update']),
+    ...all('bank_auftraege', ['create', 'read', 'update']),
+    // Bankverbindung der Mitglieder für Erstattungen
+    { collection: 'directus_users', action: 'read', fields: ['kontoinhaber_in', 'iban'] },
     ...all('directus_files'),
     { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role'] },
     // Post markieren: nur Personen mit Rolle Vorstand zur Auswahl (sie sehen das Postfach)
     { collection: 'directus_roles', action: 'read', fields: ['id', 'name'] },
+  ],
+  // Bank-Dienst: nur Aufträge, Kontoumsätze und Kontostand – keine Mitglieder, keine Buchungen
+  Bank: [
+    { collection: 'bank_auftraege', action: 'read', fields: ['*'] },
+    { collection: 'bank_auftraege', action: 'update', fields: ['status', 'meldung', 'erledigt_am'] },
+    { collection: 'bank_auftraege', action: 'create', fields: ['art', 'status'], validation: { art: { _eq: 'abruf' } } },
+    { collection: 'bank_umsaetze', action: 'create', fields: ['schluessel', 'datum', 'betrag', 'gegenpartei', 'gegen_iban', 'verwendungszweck', 'buchungstext', 'quelle'] },
+    { collection: 'bank_umsaetze', action: 'read', fields: ['id', 'schluessel', 'datum'] },
+    { collection: 'kasse', action: 'read', fields: ['*'] },
+    { collection: 'kasse', action: 'update', fields: ['kontostand', 'kontostand_am', 'bank_status', 'bank_meldung', 'bank_lebenszeichen'] },
   ],
 }
 
@@ -1045,6 +1197,15 @@ async function main() {
     const access = policyIds.Server.startsWith('<neu') ? [] : await api('GET', `/access?filter[user][_eq]=${serverUser[0].id}&filter[policy][_eq]=${policyIds.Server}&fields=id`)
     if (access.length) skipped.push(`Policy Server → User ${SERVER_USER} – schon zugeordnet`)
     else await step(`Policy Server → User ${SERVER_USER}`, () => api('POST', '/access', { user: serverUser[0].id, policy: policyIds.Server, role: null }))
+  }
+  // Bank-Dienst: optional – erst nötig, wenn die Bankanbindung eingerichtet wird (hetzner/bank/README.md)
+  const bankUser = users.filter((u) => u.first_name === BANK_USER || u.email === BANK_USER)
+  if (bankUser.length > 1) failed.push(`User „${BANK_USER}“ mehrfach gefunden – Policy Bank nicht zugeordnet`)
+  else if (!bankUser.length) skipped.push(`User „${BANK_USER}“ gibt es (noch) nicht – Policy Bank nicht zugeordnet (erst für die Bankanbindung nötig)`)
+  else if (policyIds.Bank) {
+    const access = policyIds.Bank.startsWith('<neu') ? [] : await api('GET', `/access?filter[user][_eq]=${bankUser[0].id}&filter[policy][_eq]=${policyIds.Bank}&fields=id`)
+    if (access.length) skipped.push(`Policy Bank → User ${BANK_USER} – schon zugeordnet`)
+    else await step(`Policy Bank → User ${BANK_USER}`, () => api('POST', '/access', { user: bankUser[0].id, policy: policyIds.Bank, role: null }))
   }
 
   // 7. Rollen mit ihren Policies

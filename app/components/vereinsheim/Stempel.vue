@@ -14,6 +14,7 @@ const STEMPEL: Record<string, { text: string, farbe: string }> = {
   abgelehnt: { text: 'abgelehnt', farbe: '#a1260d' },
   genehmigt: { text: 'genehmigt', farbe: '#1f5f9a' },
   ausgezahlt: { text: 'ausgezahlt', farbe: '#1f7a3a' },
+  gespendet: { text: 'gespendet ♥', farbe: '#7a2a7e' },
   offen: { text: 'offen', farbe: '#1f5f9a' },
   widerrufen: { text: 'widerrufen', farbe: '#a1260d' },
   neu: { text: 'neu', farbe: '#a45c08' },

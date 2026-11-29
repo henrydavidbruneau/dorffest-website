@@ -1,0 +1,225 @@
+// Kasse im Vereinsheim (nur Vorstand): Buchungen anlegen, Auslagen verbuchen, Kontoumsätze.
+// Alles läuft mit dem Token der angemeldeten Person – Directus prüft die Rechte und vermerkt, wer
+// gebucht hat. Buchungen werden nie geändert, nur storniert (Gegenbuchung, siehe DIRECTUS.md).
+import { createHash } from 'node:crypto'
+import type { H3Event } from 'h3'
+import type { PushAbo, PushNachricht } from './push'
+import { belegnummer, KATEGORIEN, KONTEN, BEREICHE, type Bereich, type Konto } from '#shared/utils/kasse'
+
+export interface KasseStand {
+  freigabe_ab: number | string | null
+  gesperrt_bis: string | null
+  kontostand: number | string | null
+  kontostand_am: string | null
+  bank_status: 'nicht_eingerichtet' | 'ok' | 'tan_noetig' | 'fehler' | null
+  bank_meldung: string | null
+  bank_lebenszeichen: string | null
+}
+
+export interface AuslageRoh {
+  id: number
+  status: string
+  titel: string
+  betrag: string | number
+  datum: string
+  termin: number | null
+  kontoinhaber_in: string | null
+  iban: string | null
+  als_spende: boolean | null
+  kategorie: string | null
+  bereich: Bereich | null
+  bank_auftrag: number | null
+  belege: { directus_files_id: string | null }[]
+  user_created: string | null
+}
+
+export interface NeueBuchung {
+  datum: string
+  betrag: number
+  konto: Konto
+  kategorie: string
+  bereich: Bereich
+  text: string
+  gegenpartei?: string | null
+  termin?: number | null
+  auslage?: number | null
+  mitglied?: number | null
+  bank_umsatz?: number | null
+  storno_von?: number | null
+  belege?: string[]
+  notiz?: string | null
+}
+
+export const heute = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
+
+/** Nur Vorstand; gibt die Person zurück */
+export async function nurVorstand(event: H3Event) {
+  const person = await ich(event)
+  if (!person.vorstand) throw fail(403, 'rechte', 'Das darf nur der Vorstand.')
+  return person
+}
+
+export async function ladeKasse(event: H3Event): Promise<KasseStand> {
+  const k = await directusPerson<Partial<KasseStand> | null>(event, '/items/kasse').catch(() => null)
+  return {
+    freigabe_ab: k?.freigabe_ab ?? 100,
+    gesperrt_bis: k?.gesperrt_bis ?? null,
+    kontostand: k?.kontostand ?? null,
+    kontostand_am: k?.kontostand_am ?? null,
+    bank_status: k?.bank_status ?? 'nicht_eingerichtet',
+    bank_meldung: k?.bank_meldung ?? null,
+    bank_lebenszeichen: k?.bank_lebenszeichen ?? null,
+  }
+}
+
+export const freigabeGrenze = (k: KasseStand) => Number(k.freigabe_ab ?? 100) || 0
+
+function pruefeSperre(k: KasseStand, datum: string) {
+  if (k.gesperrt_bis && datum <= k.gesperrt_bis) {
+    throw fail(409, 'gesperrt', `Bis ${datumLang(k.gesperrt_bis)} ist abgeschlossen – bitte ein späteres Datum nehmen (z.B. heute).`)
+  }
+}
+
+/** Eingaben einer Buchung prüfen und vereinheitlichen */
+export function leseBuchung(body: Record<string, unknown>): NeueBuchung {
+  const datum = typeof body.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.datum) ? body.datum : ''
+  const betrag = Math.round(Number(body.betrag) * 100) / 100
+  const konto = String(body.konto ?? '') as Konto
+  const kategorie = String(body.kategorie ?? '')
+  const bereich = String(body.bereich || KATEGORIEN[kategorie]?.bereich || '') as Bereich
+  const buchungstext = text(body.text, 200)
+  if (!datum) throw fail(400, 'datum', 'Bitte ein Datum angeben.')
+  if (!Number.isFinite(betrag) || betrag === 0) throw fail(400, 'betrag', 'Bitte einen Betrag angeben.')
+  if (Math.abs(betrag) > 1_000_000) throw fail(400, 'betrag', 'Der Betrag ist unrealistisch hoch.')
+  if (!(konto in KONTEN)) throw fail(400, 'konto', 'Bitte Bank oder Bar wählen.')
+  if (!KATEGORIEN[kategorie]) throw fail(400, 'kategorie', 'Bitte eine Kategorie wählen.')
+  if (!(bereich in BEREICHE)) throw fail(400, 'bereich', 'Bitte einen Bereich wählen.')
+  if (!buchungstext) throw fail(400, 'text', 'Bitte einen Buchungstext eingeben.')
+  const id = (wert: unknown) => (Number.isInteger(Number(wert)) && Number(wert) > 0 ? Number(wert) : null)
+  const belege = Array.isArray(body.belege) ? body.belege.filter((b): b is string => typeof b === 'string' && /^[0-9a-f-]{36}$/.test(b)).slice(0, 10) : []
+  return {
+    datum, betrag, konto, kategorie, bereich, text: buchungstext,
+    gegenpartei: text(body.gegenpartei, 120) || null,
+    termin: id(body.termin), mitglied: id(body.mitglied), bank_umsatz: id(body.bank_umsatz),
+    belege, notiz: typeof body.notiz === 'string' ? body.notiz.trim().slice(0, 2000) || null : null,
+  }
+}
+
+async function naechsteNummer(event: H3Event, datum: string): Promise<string> {
+  const jahr = Number(datum.slice(0, 4))
+  const [letzte] = await directusPerson<{ belegnummer: string }[]>(event, '/items/buchungen', {
+    query: { fields: 'belegnummer', filter: JSON.stringify({ belegnummer: { _starts_with: `${jahr}-` } }), sort: '-belegnummer', limit: 1 },
+  })
+  return belegnummer(jahr, (Number(letzte?.belegnummer.split('-')[1]) || 0) + 1)
+}
+
+/** Buchung anlegen (fortlaufende Belegnummer je Jahr); Kontoumsatz wird mit verknüpft */
+export async function bucheBuchung(event: H3Event, kasse: KasseStand, b: NeueBuchung): Promise<{ id: number, belegnummer: string }> {
+  pruefeSperre(kasse, b.datum)
+  if (b.bank_umsatz) {
+    const u = await directusPerson<{ id: number, buchung: number | null, ignoriert: boolean }>(event, `/items/bank_umsaetze/${b.bank_umsatz}`, { query: { fields: 'id,buchung,ignoriert' } })
+    if (u.buchung) throw fail(409, 'umsatz', 'Dieser Kontoumsatz ist schon gebucht.')
+  }
+  const { belege, ...rest } = b
+  let neu: { id: number, belegnummer: string } | null = null
+  // zwei gleichzeitige Buchungen könnten dieselbe Nummer ziehen → einmal neu versuchen
+  for (let versuch = 0; versuch < 3 && !neu; versuch++) {
+    const nummer = await naechsteNummer(event, b.datum)
+    neu = await directusPerson<{ id: number, belegnummer: string }>(event, '/items/buchungen', {
+      method: 'POST',
+      body: { ...rest, belegnummer: nummer, belege: (belege ?? []).map(id => ({ directus_files_id: id })) },
+    }).catch((e) => {
+      if (versuch < 2 && /unique/i.test(String((e as { statusMessage?: string })?.statusMessage ?? ''))) return null
+      throw e
+    })
+  }
+  if (!neu) throw fail(409, 'nummer', 'Belegnummer gerade vergeben – bitte nochmal.')
+  if (b.bank_umsatz) await directusPerson(event, `/items/bank_umsaetze/${b.bank_umsatz}`, { method: 'PATCH', body: { buchung: neu.id, ignoriert: false } })
+  if (b.kategorie === 'mitgliedsbeitrag' && b.mitglied && b.betrag > 0) await beitragNachtragen(event, b.mitglied, b.betrag, b.datum)
+  return neu
+}
+
+/**
+ * Mitgliedsbeitrag: „bezahlt bis“ um so viele Monate weiterschieben, wie der Betrag abdeckt
+ * (Jahresbeitrag / 12 je Monat). Ohne Jahresbeitrag bleibt es unverändert.
+ */
+async function beitragNachtragen(event: H3Event, mitgliedId: number, betrag: number, datum: string) {
+  const m = await directusPerson<{ beitrag_jahr: string | number | null, beitrag_bezahlt_bis: string | null }>(event, `/items/mitglieder/${mitgliedId}`, { query: { fields: 'beitrag_jahr,beitrag_bezahlt_bis' } }).catch(() => null)
+  const jahr = Number(m?.beitrag_jahr) || 0
+  if (!m || jahr <= 0) return
+  const monate = Math.round(betrag / (jahr / 12))
+  if (monate < 1) return
+  // ab dem bisherigen Stand, sonst ab dem Monatsende vor der Zahlung
+  const start = m.beitrag_bezahlt_bis && m.beitrag_bezahlt_bis >= datum.slice(0, 8) + '01' ? new Date(`${m.beitrag_bezahlt_bis}T12:00:00Z`) : new Date(Date.UTC(Number(datum.slice(0, 4)), Number(datum.slice(5, 7)) - 1, 0, 12))
+  const bis = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + monate + 1, 0, 12)).toISOString().slice(0, 10)
+  await directusPerson(event, `/items/mitglieder/${mitgliedId}`, { method: 'PATCH', body: { beitrag_bezahlt_bis: bis } }).catch(e => console.error('[kasse] Beitrag nachtragen', e?.data ?? e))
+}
+
+/** Buchungstext einer Auslage */
+const auslageText = (a: AuslageRoh, name: string | null) => `Auslage ${name ? `${name}: ` : ''}${a.titel}`.slice(0, 200)
+
+/**
+ * Ausgezahlte bzw. gespendete Auslage ins Kassenbuch: Ausgabe (Kategorie vom Genehmigen),
+ * bei Aufwandsspende zusätzlich die Spende als Einnahme – beides ohne Geldfluss.
+ */
+export async function verbucheAuslage(event: H3Event, kasse: KasseStand, a: AuslageRoh, { konto, datum, von }: { konto: Konto, datum: string, von: string }) {
+  const betrag = Math.abs(Number(a.betrag))
+  const kategorie = a.kategorie && KATEGORIEN[a.kategorie] ? a.kategorie : 'sonstige_ausgabe'
+  const bereich = a.bereich ?? KATEGORIEN[kategorie]!.bereich
+  const belege = a.belege.map(b => b.directus_files_id).filter((b): b is string => !!b)
+  const name = a.kontoinhaber_in
+  const ausgabe = await bucheBuchung(event, kasse, {
+    datum, betrag: -betrag, konto: a.als_spende ? 'ohne' : konto, kategorie, bereich, text: auslageText(a, name),
+    gegenpartei: name, termin: a.termin, auslage: a.id, belege,
+  })
+  if (a.als_spende) {
+    await bucheBuchung(event, kasse, {
+      datum, betrag, konto: 'ohne', kategorie: 'spende', bereich: 'ideell', text: `Aufwandsspende ${name ?? ''} (Verzicht auf Erstattung ${ausgabe.belegnummer})`.trim().slice(0, 200),
+      gegenpartei: name, termin: a.termin, auslage: a.id, notiz: 'Zuwendungsbestätigung (Aufwandsspende) ausstellen',
+    })
+  }
+  await directusPerson(event, `/items/auslagen/${a.id}`, {
+    method: 'PATCH',
+    body: { status: a.als_spende ? 'gespendet' : 'ausgezahlt', ausgezahlt_von: von, ausgezahlt_am: datum, buchung: ausgabe.id },
+  })
+  return ausgabe
+}
+
+export const AUSLAGE_FELDER = 'id,status,titel,betrag,datum,termin,kontoinhaber_in,iban,als_spende,kategorie,bereich,bank_auftrag,belege.directus_files_id,user_created'
+
+/** Push an alle Geräte einer Person (z.B. „Deine Auslage ist ausgezahlt“) – Fehler sind egal */
+export async function pushAn(userId: string | null, nachricht: PushNachricht) {
+  if (!userId) return
+  try {
+    const abos = await directusServer<PushAbo[]>('/items/push_abos', { query: { fields: 'id,endpoint,p256dh,auth', filter: { user_created: { _eq: userId } }, limit: -1 } })
+    if (abos.length) await sendePush(abos, nachricht)
+  }
+  catch (e) {
+    console.error('[kasse] Push', (e as { data?: unknown })?.data ?? e)
+  }
+}
+
+/** Überweisungs-Aufträge, die der Bank-Dienst erledigt hat, ins Kassenbuch übernehmen */
+export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: KasseStand, von: string) {
+  const auftraege = await directusPerson<{ id: number, posten: { auslage?: number }[] | null, erledigt_am: string | null }[]>(event, '/items/bank_auftraege', {
+    query: { fields: 'id,posten,erledigt_am', filter: JSON.stringify({ art: { _eq: 'ueberweisung' }, status: { _eq: 'erledigt' }, verbucht: { _neq: true } }), limit: 20 },
+  })
+  for (const auftrag of auftraege) {
+    const datum = auftrag.erledigt_am ? new Date(auftrag.erledigt_am).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : heute()
+    for (const p of auftrag.posten ?? []) {
+      if (!p.auslage) continue
+      const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${p.auslage}`, { query: { fields: AUSLAGE_FELDER } }).catch(() => null)
+      if (!a || a.status !== 'genehmigt') continue
+      await verbucheAuslage(event, kasse, a, { konto: 'bank', datum: datum > (kasse.gesperrt_bis ?? '') ? datum : heute(), von })
+      await pushAn(a.user_created, { titel: 'Geld ist unterwegs', text: `„${a.titel}“ (${euroText(a.betrag)}) wurde dir überwiesen.`, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
+    }
+    await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })
+  }
+  return auftraege.length
+}
+
+export const euroText = (wert: number | string | null | undefined) => `${Number(wert ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+
+/** Schlüssel eines Kontoumsatzes (siehe umsatzRoh in shared/utils/kasse.ts) */
+export const umsatzSchluessel = (roh: string) => createHash('sha1').update(roh, 'utf8').digest('hex')
+

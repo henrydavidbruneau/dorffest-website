@@ -1,0 +1,353 @@
+<script setup lang="ts">
+// Auslagen-Liste. Mitglieder: nur die eigenen mit Status. Vorstand: alle, mit den Schritten
+// Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
+// „gespendet“ bei Aufwandsspenden; Ablehnen mit Grund.
+import type { KasseAuslage } from '#shared/types/kasse'
+
+const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean }>()
+const emit = defineEmits<{ geaendert: [] }>()
+const { ich } = useVereinsheimIch()
+const { zeige, fehler } = useVereinsheimMeldung()
+
+const filter = ref<'offen' | 'alle'>('offen')
+const offen = (a: KasseAuslage) => a.status === 'eingereicht' || a.status === 'genehmigt'
+const liste = computed(() => filter.value === 'offen' ? props.auslagen.filter(offen) : props.auslagen)
+const summeOffen = computed(() => props.auslagen.filter(offen).reduce((s, a) => s + Number(a.betrag || 0), 0))
+const ausgaben = kategorienFuer('ausgabe')
+
+// welche Auslage gerade aufgeklappt ist und was dort passiert
+const aktiv = ref<{ id: number, schritt: 'genehmigen' | 'auszahlen' | 'ablehnen' } | null>(null)
+const wahl = reactive({ kategorie: 'sonstige_ausgabe', bereich: '', grund: '', datum: '' })
+const arbeitet = ref(false)
+const markiert = ref<Set<number>>(new Set())
+
+function oeffne(a: KasseAuslage, schritt: 'genehmigen' | 'auszahlen' | 'ablehnen') {
+  aktiv.value = aktiv.value?.id === a.id && aktiv.value.schritt === schritt ? null : { id: a.id, schritt }
+  Object.assign(wahl, { kategorie: a.kategorie ?? 'sonstige_ausgabe', bereich: '', grund: '', datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) })
+}
+
+async function aktion(a: KasseAuslage, was: 'genehmigen' | 'ablehnen' | 'ausgezahlt' | 'gespendet', extra: Record<string, unknown> = {}) {
+  arbeitet.value = true
+  try {
+    const r = await $fetch<{ belegnummer?: string }>(`/api/vereinsheim/kasse/auslagen/${a.id}/${was}`, { method: 'POST', body: extra })
+    zeige({ genehmigen: 'Genehmigt.', ablehnen: 'Abgelehnt.', ausgezahlt: `Ausgezahlt und gebucht${r.belegnummer ? ` (${r.belegnummer})` : ''}.`, gespendet: `Als Aufwandsspende gebucht${r.belegnummer ? ` (${r.belegnummer})` : ''}. Spendenquittung nicht vergessen!` }[was])
+    aktiv.value = null
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+  arbeitet.value = false
+}
+
+// Überweisung über die Bankanbindung (mehrere auf einmal = Sammelüberweisung, eine pushTAN)
+const ueberweisbar = (a: KasseAuslage) => a.status === 'genehmigt' && !a.als_spende && !a.bank_auftrag && !!a.iban && ibanGueltig(a.iban)
+const auswahlSumme = computed(() => props.auslagen.filter(a => markiert.value.has(a.id)).reduce((s, a) => s + Number(a.betrag), 0))
+function umschalten(id: number) {
+  const neu = new Set(markiert.value)
+  if (neu.has(id)) neu.delete(id)
+  else neu.add(id)
+  markiert.value = neu
+}
+async function ueberweisen() {
+  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in der S-pushTAN-App freigeben.`)) return
+  arbeitet.value = true
+  try {
+    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
+    zeige('Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
+    markiert.value = new Set()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+  arbeitet.value = false
+}
+
+const wer = (a: KasseAuslage) => [a.user_created?.first_name, a.user_created?.last_name].filter(Boolean).join(' ')
+const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
+</script>
+
+<template>
+  <div class="vh-karte auslagen">
+    <div class="auslagen__kopf">
+      <div class="auslagen__filter" role="group" aria-label="Welche Auslagen?">
+        <button type="button" :aria-pressed="filter === 'offen'" @click="filter = 'offen'">Offen</button>
+        <button type="button" :aria-pressed="filter === 'alle'" @click="filter = 'alle'">Alle</button>
+      </div>
+      <p class="auslagen__summe">Offen: <strong>{{ euro(summeOffen) }}</strong></p>
+    </div>
+
+    <div v-if="vorstand && markiert.size" class="auslagen__sammel">
+      <span>{{ markiert.size }} ausgewählt · {{ euro(auswahlSumme) }}</span>
+      <BasisKnopf groesse="klein" :disabled="arbeitet" @click="ueberweisen">Über die Bank überweisen</BasisKnopf>
+      <button type="button" class="auslagen__link" @click="markiert = new Set()">Auswahl aufheben</button>
+    </div>
+
+    <p v-if="!liste.length" class="auslagen__leer">{{ filter === 'offen' ? 'Keine offenen Auslagen. Die Kasse stimmt!' : 'Noch keine Auslagen.' }}</p>
+    <ul class="auslagen__zeilen">
+      <li v-for="a in liste" :key="a.id" class="auslage" :class="{ 'auslage--auf': aktiv?.id === a.id }">
+        <div class="auslage__zeile">
+          <span class="auslage__wahl-zelle">
+            <input v-if="vorstand && bankBereit && ueberweisbar(a)" type="checkbox" class="auslage__wahl" :checked="markiert.has(a.id)" :aria-label="`${a.titel} für die Überweisung auswählen`" @change="umschalten(a.id)">
+          </span>
+          <span class="auslage__datum">{{ datumLang(a.datum) }}</span>
+          <div class="auslage__text">
+            <strong>{{ a.titel }}</strong>
+            <span v-if="a.termin" class="auslage__klein"> · {{ a.termin.titel }}</span>
+            <span v-if="vorstand && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
+            <span v-if="a.als_spende" class="auslage__spende">Spende</span>
+            <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
+            <p v-if="a.status === 'abgelehnt' && a.grund" class="auslage__klein auslage__notiz">Grund: {{ a.grund }}</p>
+            <p v-if="vorstand && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
+            <p v-if="a.bank_auftrag && a.status === 'genehmigt'" class="auslage__klein auslage__bank">
+              🏦 Überweisung {{ { offen: 'beauftragt', laeuft: 'läuft', tan: 'wartet auf pushTAN', erledigt: 'erledigt', fehler: 'fehlgeschlagen' }[a.bank_auftrag.status] ?? a.bank_auftrag.status }}
+            </p>
+            <p class="auslage__belege">
+              <a v-for="b in a.belege.filter(x => x.directus_files_id)" :key="b.directus_files_id!.id" :href="vh.datei(b.directus_files_id!.id)" target="_blank" rel="noopener" class="auslage__bon">🧾 {{ b.directus_files_id!.filename_download }}</a>
+              <span v-if="vorstand && !a.belege.some(x => x.directus_files_id)" class="auslage__klein auslage__ohne">ohne Beleg</span>
+            </p>
+          </div>
+          <span class="auslage__betrag">{{ euro(a.betrag) }}</span>
+          <div class="auslage__status">
+            <VereinsheimStempel :status="a.status" />
+            <div v-if="vorstand" class="auslage__knoepfe">
+              <button v-if="a.status === 'eingereicht'" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'genehmigen')">Genehmigen</button>
+              <button v-if="a.status === 'genehmigt' && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
+              <button v-if="a.status === 'eingereicht' || (a.status === 'genehmigt' && !a.bank_auftrag)" type="button" class="auslage__knopf" @click="oeffne(a, 'ablehnen')">Ablehnen</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Genehmigen: Kategorie wählen -->
+        <form v-if="aktiv?.id === a.id && aktiv.schritt === 'genehmigen'" class="auslage__schritt" @submit.prevent="aktion(a, 'genehmigen', { kategorie: wahl.kategorie, bereich: wahl.bereich || undefined })">
+          <BasisFeld v-model="wahl.kategorie" label="Kategorie" name="kategorie" :optionen="ausgaben" />
+          <BasisFeld v-model="wahl.bereich" label="Bereich" name="bereich" :optionen="{ '': `wie Kategorie (${BEREICHE[KATEGORIEN[wahl.kategorie]?.bereich ?? 'ideell']})`, ...BEREICHE }" />
+          <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus dem Vorstand genehmigen.</p>
+          <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
+        </form>
+
+        <!-- Auszahlen -->
+        <div v-if="aktiv?.id === a.id && aktiv.schritt === 'auszahlen'" class="auslage__schritt">
+          <template v-if="a.als_spende">
+            <p>Aufwandsspende: {{ wer(a) || 'Die Person' }} verzichtet auf die Erstattung. Gebucht werden Ausgabe und Spende ohne Geldfluss. <strong>Danach eine Zuwendungsbestätigung ausstellen.</strong></p>
+            <BasisFeld v-model="wahl.datum" label="Datum" name="datum" type="date" />
+            <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'gespendet', { datum: wahl.datum })">Als Spende buchen</BasisKnopf>
+          </template>
+          <template v-else>
+            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="Number(a.betrag)" :zweck="`Erstattung Auslage ${a.titel}`" />
+            <p v-else class="auslage__ohne">Keine gültige IBAN angegeben – bitte bei {{ wer(a) || 'der Person' }} nachfragen oder bar erstatten.</p>
+            <BasisFeld v-model="wahl.datum" label="Ausgezahlt am" name="datum" type="date" />
+            <div class="auslage__knoepfe auslage__knoepfe--zeile">
+              <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>
+              <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">Bar erstattet ✓</BasisKnopf>
+            </div>
+            <p v-if="bankBereit && ueberweisbar(a)" class="auslage__klein">Oder links ankreuzen und „Über die Bank überweisen“ – dann kommt eine pushTAN.</p>
+          </template>
+        </div>
+
+        <!-- Ablehnen -->
+        <form v-if="aktiv?.id === a.id && aktiv.schritt === 'ablehnen'" class="auslage__schritt" @submit.prevent="aktion(a, 'ablehnen', { grund: wahl.grund })">
+          <BasisFeld v-model="wahl.grund" label="Warum? (bekommt die Person zu sehen)" name="grund" mehrzeilig :zeilen="2" />
+          <BasisKnopf type="submit" groesse="klein" variante="outline" :disabled="arbeitet">Ablehnen</BasisKnopf>
+        </form>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.auslagen__kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-s);
+  margin-bottom: var(--abstand-m);
+}
+
+.auslagen__filter button {
+  padding: 0.3rem 0.9rem;
+  border: 1.5px solid var(--farbe-schwarz);
+  background: var(--farbe-weiss);
+  font: inherit;
+  cursor: pointer;
+}
+
+.auslagen__filter button:first-child {
+  border-radius: var(--radius-m) 0 0 var(--radius-m);
+}
+
+.auslagen__filter button:last-child {
+  border-left: 0;
+  border-radius: 0 var(--radius-m) var(--radius-m) 0;
+}
+
+.auslagen__filter button[aria-pressed='true'] {
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+}
+
+.auslagen__summe {
+  margin: 0;
+  font-size: var(--groesse-l);
+}
+
+.auslagen__sammel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-s);
+  margin-bottom: var(--abstand-m);
+  padding: var(--abstand-s);
+  border-radius: var(--radius-m);
+  background: var(--farbe-gelb);
+}
+
+.auslagen__link {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auslagen__leer {
+  font-size: var(--groesse-m);
+}
+
+.auslagen__zeilen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auslage {
+  border-bottom: 1.5px solid var(--vh-rand);
+}
+
+.auslage__zeile {
+  display: grid;
+  grid-template-columns: auto 6.5rem 1fr auto 11rem;
+  align-items: start;
+  gap: var(--abstand-2xs) var(--abstand-m);
+  padding: var(--abstand-s) 0;
+}
+
+.auslage__wahl {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.2rem;
+  accent-color: var(--farbe-lila);
+}
+
+.auslage__datum,
+.auslage__klein {
+  font-size: var(--groesse-xs);
+}
+
+.auslage__notiz,
+.auslage__belege {
+  margin: 0.2rem 0 0;
+  font-size: var(--groesse-xs);
+}
+
+.auslage__text p {
+  margin: 0.2rem 0 0;
+}
+
+.auslage__spende {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--farbe-pfirsich);
+  font-size: var(--groesse-xs);
+  font-weight: 700;
+}
+
+.auslage__bank {
+  font-weight: 700;
+}
+
+.auslage__ohne {
+  color: #a1260d;
+}
+
+.auslage__bon {
+  display: inline-block;
+  margin-right: var(--abstand-s);
+  padding: 0.1rem 0.5rem;
+  border: 1px dashed var(--farbe-schwarz);
+  background: var(--farbe-weiss);
+  color: var(--farbe-schwarz);
+  text-decoration: none;
+}
+
+.auslage__betrag {
+  font-size: var(--groesse-s);
+  white-space: nowrap;
+}
+
+.auslage__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--abstand-2xs);
+}
+
+.auslage__knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.auslage__knoepfe--zeile {
+  gap: var(--abstand-s);
+}
+
+.auslage__knopf {
+  padding: 0.2rem 0.7rem;
+  border: 1.5px solid var(--farbe-schwarz);
+  border-radius: var(--radius-m);
+  background: var(--farbe-weiss);
+  font: inherit;
+  font-size: var(--groesse-xs);
+  cursor: pointer;
+}
+
+.auslage__knopf--haupt {
+  border-color: var(--farbe-lila);
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+}
+
+.auslage__schritt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--abstand-s);
+  margin: 0 0 var(--abstand-m);
+  padding: var(--abstand-m);
+  border-radius: var(--radius-m);
+  background: var(--farbe-creme);
+}
+
+.auslage__schritt p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .auslage__zeile {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .auslage__datum {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  .auslage__status {
+    grid-column: 1 / -1;
+  }
+}
+</style>

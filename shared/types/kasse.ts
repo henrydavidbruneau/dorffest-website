@@ -1,0 +1,86 @@
+// Kasse im Vereinsheim: Formen, wie die Seiten sie aus Directus bzw. /api/vereinsheim/kasse/* lesen
+export interface KasseAuslage {
+  id: number
+  status: 'eingereicht' | 'genehmigt' | 'ausgezahlt' | 'gespendet' | 'abgelehnt'
+  titel: string
+  betrag: string | number
+  datum: string
+  notiz: string | null
+  kontoinhaber_in: string | null
+  iban: string | null
+  als_spende: boolean | null
+  kategorie: string | null
+  bereich: string | null
+  grund: string | null
+  ausgezahlt_am: string | null
+  bank_auftrag: { id: number, status: string } | null
+  buchung: { belegnummer: string } | null
+  termin: { titel: string } | null
+  genehmigt_von: { first_name: string | null } | null
+  user_created: { id: string, first_name: string | null, last_name: string | null } | null
+  belege: { directus_files_id: { id: string, filename_download: string } | null }[]
+}
+
+export interface KasseBuchung {
+  id: number
+  belegnummer: string
+  datum: string
+  betrag: string | number
+  konto: 'bank' | 'bar' | 'ohne'
+  kategorie: string
+  bereich: string
+  text: string
+  gegenpartei: string | null
+  notiz: string | null
+  storniert: boolean | null
+  storno_von: { belegnummer: string } | null
+  bank_umsatz: number | null
+  termin: { titel: string } | null
+  auslage: number | null
+  user_created: { first_name: string | null } | null
+  belege: { directus_files_id: { id: string, filename_download: string } | null }[]
+}
+
+export interface KasseUmsatz {
+  id: number
+  datum: string
+  betrag: string | number
+  gegenpartei: string | null
+  gegen_iban: string | null
+  verwendungszweck: string | null
+  buchungstext: string | null
+  ignoriert: boolean | null
+  buchung: number | null
+}
+
+export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, date_created: string }
+
+export interface KasseUeberblick {
+  kasse: {
+    freigabe_ab: number | string | null
+    gesperrt_bis: string | null
+    kontostand: number | string | null
+    kontostand_am: string | null
+    bank_status: 'nicht_eingerichtet' | 'ok' | 'tan_noetig' | 'fehler' | null
+    bank_meldung: string | null
+    bank_lebenszeichen: string | null
+  }
+  bank: number
+  bar: number
+  offeneAuslagen: { anzahl: number, summe: number, zuGenehmigen: number }
+  umsaetzeOffen: number
+  auftraege: KasseAuftrag[]
+  uebernommen: number
+}
+
+/** Vorbelegung für eine neue Buchung (z.B. aus einem Kontoumsatz) */
+export interface BuchungVorlage {
+  datum?: string
+  betrag?: number
+  konto?: 'bank' | 'bar' | 'ohne'
+  text?: string
+  gegenpartei?: string | null
+  bank_umsatz?: number
+  kategorie?: string
+  mitglied?: number
+}
