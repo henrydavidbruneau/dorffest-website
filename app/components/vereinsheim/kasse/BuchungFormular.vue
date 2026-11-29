@@ -3,7 +3,7 @@
 // Belege (Kamera oder Datei). Mit `vorlage` vorausgefüllt, z.B. aus einem Kontoumsatz.
 import type { BuchungVorlage } from '#shared/types/kasse'
 
-const props = defineProps<{ vorlage?: BuchungVorlage, termine: Record<string, string>, mitglieder: Record<string, string> }>()
+const props = defineProps<{ vorlage?: BuchungVorlage, termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string> }>()
 const emit = defineEmits<{ fertig: [belegnummer: string], abbrechen: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
@@ -20,6 +20,7 @@ const b = reactive({
   gegenpartei: v.gegenpartei ?? '',
   termin: '',
   mitglied: v.mitglied ? String(v.mitglied) : '',
+  projekt: v.projekt ? String(v.projekt) : '',
   notiz: '',
   neutralMinus: (v.betrag ?? 0) < 0,
 })
@@ -46,7 +47,7 @@ async function buchen() {
       method: 'POST',
       body: {
         datum: b.datum, betrag: vorzeichen * betrag, konto: b.konto, kategorie: b.kategorie, bereich: b.bereich || undefined,
-        text: b.text, gegenpartei: b.gegenpartei || null, termin: b.termin || null, mitglied: b.mitglied || null,
+        text: b.text, gegenpartei: b.gegenpartei || null, termin: b.termin || null, mitglied: b.mitglied || null, projekt: b.projekt || null,
         notiz: b.notiz || null, belege: ids, bank_umsatz: v.bank_umsatz ?? null,
       },
     })
@@ -82,6 +83,7 @@ async function buchen() {
     <div class="buchung-neu__reihe">
       <BasisFeld v-model="b.gegenpartei" label="Von / an (optional)" name="gegenpartei" :maxlength="120" />
       <BasisFeld v-model="b.termin" label="Termin (optional)" name="termin" :optionen="{ '': '– keiner –', ...termine }" />
+      <BasisFeld v-if="projekte && Object.keys(projekte).length" v-model="b.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" />
       <BasisFeld v-if="b.kategorie === 'mitgliedsbeitrag'" v-model="b.mitglied" label="Mitglied" name="mitglied" :optionen="{ '': '– wählen –', ...mitglieder }" hinweis="„bezahlt bis“ wird nachgetragen" />
     </div>
     <VereinsheimBelegFeld v-model="belege" label="Belege" hinweis="Rechnung, Bon oder Quittung" />

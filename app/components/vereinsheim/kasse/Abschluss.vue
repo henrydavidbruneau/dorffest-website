@@ -3,20 +3,26 @@
 // für Kassenbericht und Steuererklärung), Export als CSV und Archiv (ZIP mit allen Belegen),
 // Jahr abschließen (danach keine Buchungen mehr mit Datum in diesem Jahr).
 import { zipSync, strToU8 } from 'fflate'
-import type { KasseBuchung } from '#shared/types/kasse'
+import type { KasseBuchung, KasseProjekt } from '#shared/types/kasse'
 
-const props = defineProps<{ gesperrtBis: string | null }>()
+const props = defineProps<{ gesperrtBis: string | null, projekte?: KasseProjekt[] }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
 const jahr = ref(new Date().getFullYear() - (new Date().getMonth() < 3 ? 1 : 0))
 const jahre = computed(() => Object.fromEntries(Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(j => [String(j), String(j)])))
 
-const { data } = useAsyncData('vh-kasse-abschluss', () => vh.liste<KasseBuchung>('buchungen', {
-  fields: 'id,belegnummer,datum,betrag,konto,kategorie,bereich,text,gegenpartei,notiz,storniert,storno_von.belegnummer,user_created.first_name,belege.directus_files_id.id,belege.directus_files_id.filename_download',
+// Projekt: '' = alles, 'verein' = ohne Projekt, sonst Projekt-ID (Projektabrechnung, z.B. für DPAT)
+const projekt = ref('')
+const projektOptionen = computed(() => ({ '': 'alles', verein: 'Verein allgemein', ...Object.fromEntries((props.projekte ?? []).map(p => [String(p.id), p.name])) }))
+const projektSlug = computed(() => projekt.value === 'verein' ? '-verein' : projekt.value ? `-${props.projekte?.find(p => String(p.id) === projekt.value)?.slug ?? projekt.value}` : '')
+
+const { data: alle } = useAsyncData('vh-kasse-abschluss', () => vh.liste<KasseBuchung>('buchungen', {
+  fields: 'id,belegnummer,datum,betrag,konto,kategorie,bereich,text,gegenpartei,notiz,storniert,storno_von.belegnummer,projekt,user_created.first_name,belege.directus_files_id.id,belege.directus_files_id.filename_download',
   filter: { datum: { _between: [`${jahr.value}-01-01`, `${jahr.value}-12-31`] } },
   sort: 'datum,belegnummer',
 }), { server: false, default: () => [], watch: [jahr] })
+const data = computed(() => alle.value.filter(b => !projekt.value || (projekt.value === 'verein' ? !b.projekt : String(b.projekt) === projekt.value)))
 
 interface Zeile { einnahmen: number, ausgaben: number }
 const auswertung = computed(() => {
@@ -49,7 +55,7 @@ const zeilen = () => data.value.map(b => [
 ])
 
 function csv() {
-  csvHerunterladen(`kassenbuch-${jahr.value}.csv`, kopf, zeilen())
+  csvHerunterladen(`kassenbuch-${jahr.value}${projektSlug.value}.csv`, kopf, zeilen())
 }
 
 // ZIP: Kassenbuch (CSV), Übersicht (Text) und alle Belege als <Belegnr>_<Dateiname>
@@ -59,8 +65,8 @@ async function archiv() {
   try {
     const zelle = (w: unknown) => `"${String(w ?? '').replace(/"/g, '""')}"`
     const dateien: Record<string, Uint8Array> = {
-      [`kassenbuch-${jahr.value}.csv`]: strToU8('\uFEFF' + [kopf, ...zeilen()].map(z => z.map(zelle).join(';')).join('\r\n')),
-      [`uebersicht-${jahr.value}.txt`]: strToU8(uebersichtText()),
+      [`kassenbuch-${jahr.value}${projektSlug.value}.csv`]: strToU8('\uFEFF' + [kopf, ...zeilen()].map(z => z.map(zelle).join(';')).join('\r\n')),
+      [`uebersicht-${jahr.value}${projektSlug.value}.txt`]: strToU8(uebersichtText()),
     }
     const belege = data.value.flatMap(b => b.belege.filter(x => x.directus_files_id).map(x => ({ nr: b.belegnummer, ...x.directus_files_id! })))
     let n = 0
@@ -72,7 +78,7 @@ async function archiv() {
     packt.value = 'Packt …'
     const zip = zipSync(dateien, { level: 0 })
     const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }))
-    Object.assign(document.createElement('a'), { href: url, download: `kasse-${jahr.value}.zip` }).click()
+    Object.assign(document.createElement('a'), { href: url, download: `kasse-${jahr.value}${projektSlug.value}.zip` }).click()
     URL.revokeObjectURL(url)
   }
   catch (e) {
@@ -83,7 +89,8 @@ async function archiv() {
 
 function uebersichtText() {
   const z = (w: number) => euro(w).padStart(14)
-  const teile = [`Kassenbericht ${jahr.value} – Königsdorf rückt zusammen e.V.`, `Stand: ${datumLang(new Date().toISOString())}`, '']
+  const teil = projekt.value ? ` – ${projektOptionen.value[projekt.value as keyof typeof projektOptionen.value] ?? ''}` : ''
+  const teile = [`Kassenbericht ${jahr.value}${teil} – Königsdorf rückt zusammen e.V.`, `Stand: ${datumLang(new Date().toISOString())}`, '']
   for (const b of auswertung.value) {
     teile.push(`${b.name}`, `  Einnahmen ${z(b.einnahmen)}`, `  Ausgaben  ${z(b.ausgaben)}`, `  Ergebnis  ${z(b.einnahmen - b.ausgaben)}`)
     for (const [k, w] of Object.entries(b.kategorien)) teile.push(`    ${(KATEGORIEN[k]?.text ?? k).padEnd(36)} ${z(w.einnahmen - w.ausgaben)}`)
@@ -112,14 +119,15 @@ async function abschliessen() {
   <div class="abschluss">
     <div class="abschluss__leiste">
       <BasisFeld :model-value="String(jahr)" label="Jahr" name="jahr-abschluss" :optionen="jahre" @update:model-value="jahr = Number($event)" />
+      <BasisFeld v-if="props.projekte?.length" v-model="projekt" label="Projekt" name="projekt-abschluss" :optionen="projektOptionen" />
       <BasisKnopf variante="outline" groesse="klein" @click="csv">Kassenbuch als CSV</BasisKnopf>
       <BasisKnopf variante="outline" groesse="klein" :disabled="!!packt" @click="archiv">{{ packt ?? 'Archiv (ZIP mit Belegen)' }}</BasisKnopf>
-      <BasisKnopf v-if="!abgeschlossen && jahr < new Date().getFullYear()" groesse="klein" @click="abschliessen">Jahr abschließen</BasisKnopf>
+      <BasisKnopf v-if="!abgeschlossen && !projekt && jahr < new Date().getFullYear()" groesse="klein" @click="abschliessen">Jahr abschließen</BasisKnopf>
       <span v-else-if="abgeschlossen" class="abschluss__zu">🔒 {{ jahr }} ist abgeschlossen</span>
     </div>
 
     <div class="vh-karte">
-      <h2>Einnahmen und Ausgaben {{ jahr }}</h2>
+      <h2>Einnahmen und Ausgaben {{ jahr }}<template v-if="projekt"> · {{ projektOptionen[projekt as keyof typeof projektOptionen] }}</template></h2>
       <p class="abschluss__klein">Nach den vier Bereichen des Steuerrechts – so braucht es die Steuererklärung (Anlage Gem) und der Kassenbericht für die Mitgliederversammlung. Anfangsbestände und Umbuchungen zählen nicht mit.</p>
       <div class="abschluss__tabelle-huelle">
         <table class="abschluss__tabelle">

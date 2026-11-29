@@ -2,7 +2,7 @@
 // Auslage einreichen (alle Mitglieder): Wofür, Betrag, Datum, Beleg (Kamera oder Datei),
 // Bankverbindung aus dem Profil vorausgefüllt (und dort gemerkt), optional „Ich spende den Betrag“.
 // Kassenzettel verloren? Dann entsteht aus ein paar Angaben ein Eigenbeleg (PDF, app/utils/eigenbeleg.ts).
-const props = defineProps<{ termine: Record<string, string> }>()
+const props = defineProps<{ termine: Record<string, string>, projekte?: Record<string, string> }>()
 const emit = defineEmits<{ fertig: [], abbrechen: [] }>()
 
 const { ich, laden } = useVereinsheimIch()
@@ -13,6 +13,7 @@ const leer = () => ({
   betrag: '' as string | number,
   datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }),
   termin: '',
+  projekt: '',
   kontoinhaber_in: ich.value?.kontoinhaber_in || [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' '),
   iban: ibanLesbar(ich.value?.iban),
   notiz: '',
@@ -54,6 +55,7 @@ async function einreichen() {
       betrag,
       datum: neu.datum,
       termin: neu.termin ? Number(neu.termin) : null,
+      ...(neu.projekt ? { projekt: Number(neu.projekt) } : {}),
       kontoinhaber_in: neu.kontoinhaber_in.trim() || null,
       iban: ibanNormal(neu.iban) || null,
       notiz: neu.notiz.trim() || null,
@@ -90,6 +92,7 @@ async function einreichen() {
         <BasisFeld v-model="neu.datum" label="Datum der Ausgabe" name="datum" type="date" required />
       </div>
       <BasisFeld v-model="neu.termin" label="Für welchen Termin? (optional)" name="termin" :optionen="terminOptionen" />
+      <BasisFeld v-if="projekte && Object.keys(projekte).length" v-model="neu.projekt" label="Für welches Projekt?" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" />
       <VereinsheimBelegFeld v-model="belege" :label="verloren ? 'Zahlungsnachweis (optional)' : 'Beleg'" :hinweis="verloren ? 'z.B. Screenshot der Kartenzahlung' : 'Foto vom Kassenbon oder PDF'" />
 
       <label class="auslage-neu__haken">

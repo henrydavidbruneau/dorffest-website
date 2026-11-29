@@ -70,6 +70,7 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `mitglieder` | Mitgliederliste | – | – | alles |
 | `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen einreichen | – | create, read/update **eigene** | alles |
 | `kasse` (Singleton) | Kassen-Einstellungen, Kontostand, Bank-Status | – | – | alles (Bank: Kontostand/Status schreiben) |
+| `projekte` | Projekte in Trägerschaft des Vereins (eigener Topf, z.B. DPAT) | read (Schlüssel-Hash, Webhook) | read (`id`, `name`, `slug`, `status`) | alles |
 | `buchungen` (+ `buchungen_belege`) | Kassenbuch | – | – | create, read; update nur Belege/Notiz/Kontoumsatz/storniert; **kein delete** |
 | `bank_umsaetze` | Kontoumsätze (CSV-Import / Bank-Dienst) | – | – | create, read, update (Bank: create, read) |
 | `bank_auftraege` | Aufträge an den Bank-Dienst (Abruf, Überweisung) | – | – | create, read, update (Bank: read, Status setzen) |
@@ -358,6 +359,19 @@ Neue Felder (Kasse): `als_spende` (Aufwandsspende statt Erstattung, setzt die ei
 `bank_auftraege`). Status zusätzlich `gespendet`. Ab `kasse.freigabe_ab` darf niemand die eigene
 Auslage genehmigen (Vier-Augen-Prinzip, geprüft in `/api/vereinsheim/kasse/auslagen/:id/genehmigen`).
 `directus_users` bekommt `kontoinhaber_in` + `iban` (eigene ändern, Vorstand liest).
+
+Projekt-Felder an `auslagen`: `projekt` (M2O → `projekte`), `einreicher_name`, `einreicher_email`,
+`extern_id`, `projekt_freigabe` – die letzten vier setzt die Projekt-Schnittstelle
+(`/api/projekte/auslagen`, Anleitung `docs/projekt-schnittstelle.md`). Der **Server** darf Auslagen
+nur **mit** Projekt anlegen und nur solche lesen (Status zurückmelden), Belege in den Ordner `belege`
+hochladen und Ordner lesen. Auch `buchungen` haben `projekt`.
+
+### `projekte`
+`status` (`aktiv` · `beendet`), `name`, `slug`, `beschreibung` (Zweck/Satzungsbezug aus dem
+Vorstandsbeschluss, Satzung § 8 Nr. 8), `budget`, `verantwortliche`, `beschluss_am`, `laeuft_bis`,
+`api_schluessel_hash` (sha256 des Projektschlüssels `rz_<slug>_…`; den Schlüssel zeigt das
+Vereinsheim nur einmal, `/api/vereinsheim/projekte/:id/schluessel`), `webhook_url` (Ping bei
+Statuswechsel, nur Kennungen).
 
 ### `kasse` (Singleton, nur Vorstand)
 `freigabe_ab` (€, Standard 100), `gesperrt_bis` (Datum: Jahresabschluss, davor keine Buchungen),

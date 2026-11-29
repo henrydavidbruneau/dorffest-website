@@ -679,10 +679,17 @@ const COLLECTIONS = [
       text('grund', { note: 'Warum abgelehnt' }),
       m2o('buchung', 'buchungen', { note: 'Buchung der Auszahlung', template: '{{belegnummer}}' }),
       m2o('bank_auftrag', 'bank_auftraege', { note: 'Überweisung über die Bankanbindung' }),
+      // Projekte (z.B. DPAT): Zuordnung und Einreichungen von außen über /api/projekte/auslagen
+      m2o('projekt', 'projekte', { note: 'Projekt/Topf (leer = Verein allgemein)', template: '{{name}}' }),
+      str('einreicher_name', { width: 'half', max: 120, note: 'bei Einreichung über eine Projekt-Schnittstelle' }),
+      email('einreicher_email', { note: 'bei Einreichung über eine Projekt-Schnittstelle' }),
+      str('extern_id', { width: 'half', max: 64, note: 'Kennung im System des Projekts (z.B. DPAT-Hinterzimmer)' }),
+      str('projekt_freigabe', { width: 'half', max: 160, note: 'vom Projekt inhaltlich freigegeben von …' }),
       ...systemFields(),
     ],
     relations: [
       { field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } },
+      { field: 'projekt', related_collection: 'projekte', schema: { on_delete: 'SET NULL' } },
       { field: 'genehmigt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
       { field: 'ausgezahlt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
       { field: 'buchung', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } },
@@ -713,6 +720,26 @@ const COLLECTIONS = [
       str('iban', { width: 'half', max: 40 }),
       str('infochannel_url', { max: 255, note: 'WhatsApp-Infochannel' }),
       date('naechstes_dorffest'),
+      ...systemFields(),
+    ],
+  },
+
+  /* Projekte in Trägerschaft des Vereins (eigene Töpfe in der Kasse, z.B. DPAT) */
+  {
+    collection: 'projekte',
+    meta: { icon: 'workspaces', note: 'Projekte/Arbeitsgruppen des Vereins (Satzung § 8 Nr. 8) mit eigenem Topf. Einreichen von außen mit Projektschlüssel.', display_template: '{{name}}' },
+    fields: [
+      idField(),
+      statusField([['aktiv', 'Aktiv'], ['beendet', 'Beendet']], 'aktiv'),
+      str('name', { required: true, width: 'half', max: 80 }),
+      slug('Kurzname, z.B. dpat'),
+      text('beschreibung', { note: 'Zweck und Bezug zur Satzung (aus dem Vorstandsbeschluss)' }),
+      decimal('budget', { note: '€ für die Laufzeit (leer = ohne Rahmen)' }),
+      str('verantwortliche', { max: 255, note: 'Projektverantwortliche laut Vorstandsbeschluss' }),
+      date('beschluss_am', { note: 'Datum des Vorstandsbeschlusses' }),
+      date('laeuft_bis'),
+      str('api_schluessel_hash', { max: 64, note: 'sha256 des Projektschlüssels – Schlüssel selbst wird nur einmal angezeigt' }),
+      str('webhook_url', { max: 255, note: 'optional: wird bei Statuswechsel angepingt (ohne Inhalte)' }),
       ...systemFields(),
     ],
   },
@@ -751,6 +778,7 @@ const COLLECTIONS = [
       m2o('mitglied', 'mitglieder', { template: '{{vorname}} {{nachname}}' }),
       m2o('bank_umsatz', 'bank_umsaetze', { note: 'zugeordneter Kontoumsatz' }),
       m2o('storno_von', 'buchungen', { note: 'Diese Buchung storniert …', template: '{{belegnummer}}' }),
+      m2o('projekt', 'projekte', { note: 'Projekt/Topf (leer = Verein allgemein)', template: '{{name}}' }),
       bool('storniert', { note: 'durch eine Gegenbuchung aufgehoben' }),
       { field: 'belege', type: 'alias', meta: { interface: 'files', special: ['files'], note: 'Rechnung, Bon, Quittung', options: { folder: '$folder:belege' } }, schema: null, alias: true },
       text('notiz'),
@@ -762,6 +790,7 @@ const COLLECTIONS = [
       { field: 'mitglied', related_collection: 'mitglieder', schema: { on_delete: 'SET NULL' } },
       { field: 'bank_umsatz', related_collection: 'bank_umsaetze', schema: { on_delete: 'SET NULL' } },
       { field: 'storno_von', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } },
+      { field: 'projekt', related_collection: 'projekte', schema: { on_delete: 'SET NULL' } },
     ],
   },
   {
@@ -965,6 +994,13 @@ const PERMISSIONS = {
     { collection: 'plenum_erinnerungen', action: 'update', fields: ['bestaetigt', 'abgemeldet_am', 'zuletzt_erinnert_am'] },
     { collection: 'mitgliedsantraege', action: 'create', fields: ['art', 'beitrag_stufe', 'beitrag_jahr', 'vorname', 'nachname', 'strasse', 'plz', 'ort', 'email', 'telefon', 'plenum_besucht', 'nachricht', 'satzung_anerkannt_am'] },
     { collection: 'verein', action: 'read', fields: ['*'] },
+    // Projekt-Schnittstelle (/api/projekte/auslagen): Projekt am Schlüssel erkennen, Auslagen anlegen
+    // und ihren Status zurückmelden – nur Auslagen mit Projekt, nur die nötigen Felder
+    { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status', 'api_schluessel_hash', 'webhook_url'] },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
+    { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created'], permissions: { projekt: { _nnull: true } } },
+    { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
+    { collection: 'directus_folders', action: 'read', fields: ['id', 'name', 'parent'] },
     // Push: neue Mail (Brevo-Eingang) an alle Post-Abos; Gerät neu zuordnen und Abgelaufenes löschen
     { collection: 'push_abos', action: 'read', fields: ['id', 'endpoint', 'p256dh', 'auth', 'post', 'user_created'] },
     { collection: 'push_abos', action: 'delete', fields: ['*'] },
@@ -975,7 +1011,8 @@ const PERMISSIONS = {
     // Dateien: Bilder veröffentlichter Inhalte lesen (Ordner termine/artikel/stimmen),
     // Fotos von Gastbeiträgen hochladen (nur in den Ordner gastbeitraege)
     { collection: 'directus_files', action: 'read', fields: ['*'], permissions: { folder: { name: { _in: ['termine', 'artikel', 'stimmen', 'rundbrief'] } } }, aktualisieren: true },
-    { collection: 'directus_files', action: 'create', fields: ['*'], presets: { folder: '$folder:gastbeitraege' }, validation: { folder: { _eq: '$folder:gastbeitraege' } } },
+    // Fotos von Gastbeiträgen (Ordner gastbeitraege) und Belege von Projekt-Einreichungen (Ordner belege)
+    { collection: 'directus_files', action: 'create', fields: ['*'], presets: { folder: '$folder:gastbeitraege' }, validation: { folder: { _in: ['$folder:gastbeitraege', '$folder:belege'] } }, aktualisieren: true },
   ],
   Mitglied: [
     ...all('termine'),
@@ -1000,13 +1037,14 @@ const PERMISSIONS = {
     ...all('plenum_erinnerungen', ['read', 'delete']),
     // Erinnerungen verschicken: „nur das nächste“ danach abmelden, Versand vermerken
     { collection: 'plenum_erinnerungen', action: 'update', fields: ['abgemeldet_am', 'zuletzt_erinnert_am'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende'] },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'projekt'] },
     { collection: 'auslagen', action: 'read', fields: ['*'], permissions: OWN },
-    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
+    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'projekt'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
     { collection: 'auslagen_belege', action: 'read', fields: ['*'], permissions: { auslagen_id: OWN } },
     { collection: 'auslagen_belege', action: 'update', fields: ['*'], permissions: { auslagen_id: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } } },
     ...all('verein', ['read']),
+    { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status'] },
     // Push auf den eigenen Geräten; `post` (Kontakt-Postfach) setzt nur der Vorstand
     { collection: 'push_abos', action: 'create', fields: ['endpoint', 'p256dh', 'auth', 'geraet'] },
     { collection: 'push_abos', action: 'read', fields: ['*'], permissions: OWN },
@@ -1172,9 +1210,10 @@ async function main() {
         }
         else skipped.push(`${label} – schon vorhanden`)
         const filterAnders = !sameJson(filterOrNull(have.permissions), filterOrNull(want.permissions))
+          || (want.aktualisieren && !sameJson(filterOrNull(have.validation), filterOrNull(want.validation)))
         // `aktualisieren: true` im Bauplan: Filter darf angeglichen werden (z.B. neuer Bild-Ordner)
         if (filterAnders && want.aktualisieren) {
-          await step(`${label} – Filter aktualisiert`, () => api('PATCH', `/permissions/${have.id}`, { permissions: want.permissions || null }))
+          await step(`${label} – Filter aktualisiert`, () => api('PATCH', `/permissions/${have.id}`, { permissions: want.permissions || null, validation: want.validation || null }))
           continue
         }
         const differs = !sameJson([...new Set([...hf, ...missing])].sort(), [...want.fields].sort()) || filterAnders

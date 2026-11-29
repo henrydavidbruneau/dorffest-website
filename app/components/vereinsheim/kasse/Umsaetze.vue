@@ -3,7 +3,7 @@
 // Buchung – neu buchen, einer vorhandenen Buchung zuordnen (z.B. ausgezahlte Auslage) oder ignorieren.
 import type { BuchungVorlage, KasseBuchung, KasseUmsatz } from '#shared/types/kasse'
 
-const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string> }>()
+const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string> }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
@@ -104,7 +104,7 @@ defineExpose({ refresh })
 
 <template>
   <div class="umsaetze">
-    <VereinsheimKasseBuchungFormular v-if="buchen" :key="buchen.bank_umsatz" :vorlage="buchen" :termine="props.termine" :mitglieder="props.mitglieder" @fertig="gebucht" @abbrechen="buchen = null" />
+    <VereinsheimKasseBuchungFormular v-if="buchen" :key="buchen.bank_umsatz" :vorlage="buchen" :termine="props.termine" :mitglieder="props.mitglieder" :projekte="props.projekte" @fertig="gebucht" @abbrechen="buchen = null" />
 
     <div class="vh-karte">
       <div class="umsaetze__kopf">

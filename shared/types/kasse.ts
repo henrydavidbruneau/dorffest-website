@@ -19,6 +19,27 @@ export interface KasseAuslage {
   genehmigt_von: { first_name: string | null } | null
   user_created: { id: string, first_name: string | null, last_name: string | null } | null
   belege: { directus_files_id: { id: string, filename_download: string } | null }[]
+  /** Projekt/Topf (leer = Verein allgemein) */
+  projekt: number | null
+  /** über die Projekt-Schnittstelle eingereicht (z.B. DPAT-Hinterzimmer) */
+  einreicher_name: string | null
+  einreicher_email: string | null
+  projekt_freigabe: string | null
+}
+
+/** Projekt in Trägerschaft des Vereins mit eigenem Topf (z.B. DPAT) */
+export interface KasseProjekt {
+  id: number
+  status: 'aktiv' | 'beendet'
+  name: string
+  slug: string
+  beschreibung?: string | null
+  budget?: string | number | null
+  verantwortliche?: string | null
+  beschluss_am?: string | null
+  laeuft_bis?: string | null
+  webhook_url?: string | null
+  api_schluessel_hash?: string | null
 }
 
 export interface KasseBuchung {
@@ -37,6 +58,7 @@ export interface KasseBuchung {
   bank_umsatz: number | null
   termin: { titel: string } | null
   auslage: number | null
+  projekt: number | null
   user_created: { first_name: string | null } | null
   belege: { directus_files_id: { id: string, filename_download: string } | null }[]
 }
@@ -83,4 +105,5 @@ export interface BuchungVorlage {
   bank_umsatz?: number
   kategorie?: string
   mitglied?: number
+  projekt?: number
 }

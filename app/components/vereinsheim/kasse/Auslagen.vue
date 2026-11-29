@@ -4,15 +4,18 @@
 // „gespendet“ bei Aufwandsspenden; Ablehnen mit Grund.
 import type { KasseAuslage } from '#shared/types/kasse'
 
-const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean }>()
+const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean, projekte?: Record<string, string> }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { ich } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
 
 const filter = ref<'offen' | 'alle'>('offen')
+const projektFilter = ref('')
 const offen = (a: KasseAuslage) => a.status === 'eingereicht' || a.status === 'genehmigt'
-const liste = computed(() => filter.value === 'offen' ? props.auslagen.filter(offen) : props.auslagen)
-const summeOffen = computed(() => props.auslagen.filter(offen).reduce((s, a) => s + Number(a.betrag || 0), 0))
+const imProjekt = (a: KasseAuslage) => !projektFilter.value || (projektFilter.value === 'verein' ? !a.projekt : String(a.projekt) === projektFilter.value)
+const liste = computed(() => props.auslagen.filter(a => imProjekt(a) && (filter.value === 'alle' || offen(a))))
+const summeOffen = computed(() => props.auslagen.filter(a => offen(a) && imProjekt(a)).reduce((s, a) => s + Number(a.betrag || 0), 0))
+const hatProjekte = computed(() => !!props.projekte && Object.keys(props.projekte).length > 0)
 const ausgaben = kategorienFuer('ausgabe')
 
 // welche Auslage gerade aufgeklappt ist und was dort passiert
@@ -64,7 +67,7 @@ async function ueberweisen() {
   arbeitet.value = false
 }
 
-const wer = (a: KasseAuslage) => [a.user_created?.first_name, a.user_created?.last_name].filter(Boolean).join(' ')
+const wer = (a: KasseAuslage) => a.einreicher_name || [a.user_created?.first_name, a.user_created?.last_name].filter(Boolean).join(' ')
 const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 </script>
 
@@ -75,6 +78,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
         <button type="button" :aria-pressed="filter === 'offen'" @click="filter = 'offen'">Offen</button>
         <button type="button" :aria-pressed="filter === 'alle'" @click="filter = 'alle'">Alle</button>
       </div>
+      <BasisFeld v-if="vorstand && hatProjekte" v-model="projektFilter" label="Projekt" name="projekt-filter" :optionen="{ '': 'alle', verein: 'Verein allgemein', ...projekte }" class="auslagen__projekt" />
       <p class="auslagen__summe">Offen: <strong>{{ euro(summeOffen) }}</strong></p>
     </div>
 
@@ -96,8 +100,10 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <strong>{{ a.titel }}</strong>
             <span v-if="a.termin" class="auslage__klein"> · {{ a.termin.titel }}</span>
             <span v-if="vorstand && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
+            <span v-if="a.projekt" class="auslage__spende auslage__projekt">{{ projekte?.[String(a.projekt)] ?? 'Projekt' }}</span>
             <span v-if="a.als_spende" class="auslage__spende">Spende</span>
             <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
+            <p v-if="vorstand && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
             <p v-if="a.status === 'abgelehnt' && a.grund" class="auslage__klein auslage__notiz">Grund: {{ a.grund }}</p>
             <p v-if="vorstand && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
@@ -264,6 +270,15 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
   background: var(--farbe-pfirsich);
   font-size: var(--groesse-xs);
   font-weight: 700;
+}
+
+.auslage__projekt {
+  background: var(--farbe-flieder);
+  color: var(--farbe-weiss);
+}
+
+.auslagen__projekt {
+  min-width: 12rem;
 }
 
 .auslage__eigen {

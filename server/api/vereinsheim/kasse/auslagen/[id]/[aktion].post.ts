@@ -14,7 +14,8 @@ export default defineEventHandler(async (event) => {
   const kasse = await ladeKasse(event)
   const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${id}`, { query: { fields: AUSLAGE_FELDER } })
   const betrag = Number(a.betrag)
-  const push = (titel: string, text: string) => pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
+  // Mitglied: Push aufs Handy · Projekt-Einreichung: Ping an das System des Projekts
+  const push = (titel: string, text: string) => (a.projekt ? projektPing(a.id) : pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` }))
 
   if (aktion === 'genehmigen') {
     if (a.status !== 'eingereicht') throw fail(409, 'status', 'Diese Auslage ist schon bearbeitet.')
