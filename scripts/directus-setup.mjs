@@ -1030,10 +1030,9 @@ const PERMISSIONS = {
     ...all('buchungen_belege', ['create', 'read']),
     ...all('bank_umsaetze', ['create', 'read', 'update']),
     ...all('bank_auftraege', ['create', 'read', 'update']),
-    // Bankverbindung der Mitglieder für Erstattungen
-    { collection: 'directus_users', action: 'read', fields: ['kontoinhaber_in', 'iban'] },
     ...all('directus_files'),
-    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role'] },
+    // inkl. Bankverbindung der Mitglieder für Erstattungen aus der Kasse
+    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role', 'kontoinhaber_in', 'iban'] },
     // Post markieren: nur Personen mit Rolle Vorstand zur Auswahl (sie sehen das Postfach)
     { collection: 'directus_roles', action: 'read', fields: ['id', 'name'] },
   ],
