@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Auslage einreichen (alle Mitglieder): Wofür, Betrag, Datum, Beleg (Kamera oder Datei),
 // Bankverbindung aus dem Profil vorausgefüllt (und dort gemerkt), optional „Ich spende den Betrag“.
+// Kassenzettel verloren? Dann entsteht aus ein paar Angaben ein Eigenbeleg (PDF, app/utils/eigenbeleg.ts).
 const props = defineProps<{ termine: Record<string, string> }>()
 const emit = defineEmits<{ fertig: [], abbrechen: [] }>()
 
@@ -20,6 +21,8 @@ const leer = () => ({
 const neu = reactive(leer())
 const belege = ref<File[]>([])
 const merken = ref(true)
+const verloren = ref(false)
+const eigen = reactive({ empfaenger: '', gegenstand: '', grund: 'Kassenzettel verloren', versichert: false })
 const sendet = ref(false)
 const terminOptionen = computed(() => ({ '': '– keiner –', ...props.termine }))
 const ibanFalsch = computed(() => !!neu.iban && !ibanGueltig(neu.iban))
@@ -28,10 +31,24 @@ async function einreichen() {
   const betrag = Number(String(neu.betrag).replace(',', '.'))
   if (!neu.titel.trim() || !(betrag > 0) || !neu.datum) return fehler({ statusMessage: 'Bitte ausfüllen: Wofür, Betrag und Datum.' })
   if (!neu.als_spende && (!neu.kontoinhaber_in.trim() || !ibanGueltig(neu.iban))) return fehler({ statusMessage: 'Für die Erstattung brauchen wir Kontoinhaber*in und eine gültige IBAN.' })
-  if (!belege.value.length && !window.confirm('Ohne Beleg einreichen? Der Vorstand braucht eigentlich ein Foto vom Kassenbon.')) return
+  if (verloren.value) {
+    if (!eigen.empfaenger.trim() || !eigen.gegenstand.trim() || !eigen.grund.trim()) return fehler({ statusMessage: 'Für den Eigenbeleg bitte ausfüllen: wo gekauft, was genau und warum es keinen Beleg gibt.' })
+    if (!eigen.versichert) return fehler({ statusMessage: 'Bitte bestätigen, dass die Angaben stimmen.' })
+  }
+  else if (!belege.value.length && !window.confirm('Ohne Beleg einreichen? Der Vorstand braucht eigentlich ein Foto vom Kassenbon. (Verloren? Dann unten „Kassenzettel verloren“ ankreuzen.)')) return
   sendet.value = true
   try {
-    const ids = await belegeHochladen(belege.value)
+    const dateien = [...belege.value]
+    if (verloren.value) {
+      const termin = neu.termin ? props.termine[neu.termin] : null
+      dateien.unshift(await eigenbelegPdf({
+        datum: neu.datum, betrag, empfaenger: eigen.empfaenger.trim(), gegenstand: eigen.gegenstand.trim(),
+        zweck: termin ? `${neu.titel.trim()} (${termin})` : neu.titel.trim(), grund: eigen.grund.trim(),
+        name: [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' ') || neu.kontoinhaber_in || 'unbekannt',
+        kennung: ich.value?.benutzername || echteMail(ich.value?.email) || ich.value?.id || '?',
+      }))
+    }
+    const ids = await belegeHochladen(dateien)
     await vh.anlegen('auslagen', {
       titel: neu.titel.trim(),
       betrag,
@@ -50,6 +67,8 @@ async function einreichen() {
     }
     zeige(neu.als_spende ? 'Eingereicht – danke für die Spende!' : 'Eingereicht! Der Vorstand kümmert sich.')
     Object.assign(neu, leer())
+    Object.assign(eigen, { empfaenger: '', gegenstand: '', grund: 'Kassenzettel verloren', versichert: false })
+    verloren.value = false
     belege.value = []
     emit('fertig')
   }
@@ -71,7 +90,25 @@ async function einreichen() {
         <BasisFeld v-model="neu.datum" label="Datum der Ausgabe" name="datum" type="date" required />
       </div>
       <BasisFeld v-model="neu.termin" label="Für welchen Termin? (optional)" name="termin" :optionen="terminOptionen" />
-      <VereinsheimBelegFeld v-model="belege" label="Beleg" hinweis="Foto vom Kassenbon oder PDF" />
+      <VereinsheimBelegFeld v-model="belege" :label="verloren ? 'Zahlungsnachweis (optional)' : 'Beleg'" :hinweis="verloren ? 'z.B. Screenshot der Kartenzahlung' : 'Foto vom Kassenbon oder PDF'" />
+
+      <label class="auslage-neu__haken">
+        <input v-model="verloren" type="checkbox">
+        <span><strong>Kassenzettel verloren?</strong> Dann füllen wir zusammen einen Eigenbeleg aus.</span>
+      </label>
+      <div v-if="verloren" class="auslage-neu__eigen">
+        <p class="auslage-neu__klein">
+          Tipp vorher: Mit Karte bezahlt? Dann lege oben einen Screenshot der Zahlung aus dem Online-Banking dazu. Viele Läden drucken den Bon auch nochmal aus.
+        </p>
+        <BasisFeld v-model="eigen.empfaenger" label="Wo gekauft / an wen bezahlt?" name="empfaenger" required :maxlength="120" placeholder="z.B. REWE Königsdorf" />
+        <BasisFeld v-model="eigen.gegenstand" label="Was genau?" name="gegenstand" mehrzeilig :zeilen="3" required placeholder="z.B. 3 Kisten Wasser, 2 Packungen Pappbecher" />
+        <BasisFeld v-model="eigen.grund" label="Warum gibt es keinen Beleg?" name="grund" required :maxlength="200" />
+        <label class="auslage-neu__haken">
+          <input v-model="eigen.versichert" type="checkbox">
+          <span>Ich versichere, dass ich das für den Verein bezahlt habe, die Angaben stimmen und ich es nirgendwo sonst abrechne.</span>
+        </label>
+        <p class="auslage-neu__klein">Daraus entsteht beim Einreichen ein Eigenbeleg (PDF) mit deinem Namen und deiner Anmeldung als Bestätigung – unterschreiben musst du nichts.</p>
+      </div>
 
       <label class="auslage-neu__spende">
         <input v-model="neu.als_spende" type="checkbox">
@@ -115,7 +152,8 @@ async function einreichen() {
 }
 
 .auslage-neu__spende,
-.auslage-neu__merken {
+.auslage-neu__merken,
+.auslage-neu__haken {
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
@@ -129,7 +167,8 @@ async function einreichen() {
 }
 
 .auslage-neu__spende input,
-.auslage-neu__merken input {
+.auslage-neu__merken input,
+.auslage-neu__haken input {
   width: 1.2rem;
   height: 1.2rem;
   margin-top: 0.15rem;
@@ -138,6 +177,21 @@ async function einreichen() {
 
 .auslage-neu__merken {
   margin-top: calc(-1 * var(--abstand-s));
+  font-size: var(--groesse-xs);
+}
+
+.auslage-neu__eigen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-m);
+  padding: var(--abstand-m);
+  border: 1.5px dashed var(--vh-rand-stark);
+  border-radius: var(--radius-m);
+}
+
+.auslage-neu__klein {
+  margin: 0;
+  color: var(--vh-gedaempft);
   font-size: var(--groesse-xs);
 }
 

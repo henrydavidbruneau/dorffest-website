@@ -97,6 +97,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <span v-if="a.termin" class="auslage__klein"> · {{ a.termin.titel }}</span>
             <span v-if="vorstand && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
             <span v-if="a.als_spende" class="auslage__spende">Spende</span>
+            <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
             <p v-if="a.status === 'abgelehnt' && a.grund" class="auslage__klein auslage__notiz">Grund: {{ a.grund }}</p>
             <p v-if="vorstand && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
@@ -263,6 +264,10 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
   background: var(--farbe-pfirsich);
   font-size: var(--groesse-xs);
   font-weight: 700;
+}
+
+.auslage__eigen {
+  background: var(--farbe-gelb);
 }
 
 .auslage__bank {
