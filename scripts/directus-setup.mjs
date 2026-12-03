@@ -1114,6 +1114,11 @@ const PERMISSIONS = {
   ],
 }
 
+// Singletons, die es als Eintrag geben muss (Startwerte), siehe Schritt 5b
+const SINGLETON_START = {
+  kasse: { freigabe_ab: 100, bank_status: 'nicht_eingerichtet' },
+}
+
 // Rechte, die gezielt weg sollen (Umzug in eine andere Policy). `aktionen`: diese Rechte löschen;
 // `nurFelder`: das Recht bleibt, aber nur noch mit diesen Feldern.
 const RECHTE_ENTFERNEN = [
@@ -1283,6 +1288,14 @@ async function main() {
         permissions: want.permissions || null, validation: want.validation || null, presets: want.presets || null,
       }))
     }
+  }
+
+  // 5b. Singletons einmal anlegen: Ohne Eintrag müsste beim ersten Speichern „anlegen“ erlaubt sein –
+  // das dürfen z.B. der Bank-Dienst und die Kasse nicht (nur lesen/ändern).
+  for (const [collection, start] of Object.entries(SINGLETON_START)) {
+    const da = DRY && !existing.has(collection) ? null : await api('GET', `/items/${collection}?fields=id`).catch(() => null)
+    if (da && da.id) { skipped.push(`Singleton ${collection} – Eintrag vorhanden`); continue }
+    await step(`Singleton ${collection}: Eintrag anlegen`, () => api('PATCH', `/items/${collection}`, start))
   }
 
   // 6. Server-Policy an den Server-User hängen
