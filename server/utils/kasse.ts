@@ -14,6 +14,8 @@ export interface KasseStand {
   bank_status: 'nicht_eingerichtet' | 'ok' | 'tan_noetig' | 'fehler' | null
   bank_meldung: string | null
   bank_lebenszeichen: string | null
+  /** Online-Banking-Zugänge laut Bank-Dienst – wessen S-pushTAN-App freigibt */
+  bank_zugaenge: { schluessel: string, name: string, eingerichtet: boolean }[]
 }
 
 export interface AuslageRoh {
@@ -72,6 +74,7 @@ export async function ladeKasse(event: H3Event): Promise<KasseStand> {
     bank_status: k?.bank_status ?? 'nicht_eingerichtet',
     bank_meldung: k?.bank_meldung ?? null,
     bank_lebenszeichen: k?.bank_lebenszeichen ?? null,
+    bank_zugaenge: Array.isArray(k?.bank_zugaenge) ? k.bank_zugaenge : [],
   }
 }
 
@@ -220,6 +223,15 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
     await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })
   }
   return auftraege.length
+}
+
+/** gewählten Zugang prüfen: leer/unbekannt → null (Bank-Dienst nimmt den ersten) */
+export function zugangAus(kasse: KasseStand, wert: unknown): string | null {
+  if (typeof wert !== 'string' || !wert) return null
+  const z = kasse.bank_zugaenge.find(x => x.schluessel === wert)
+  if (!z) throw fail(400, 'zugang', 'Diesen Online-Banking-Zugang kennt der Bank-Dienst nicht.')
+  if (!z.eingerichtet) throw fail(409, 'zugang', `Der Zugang „${z.name}“ ist noch nicht eingerichtet oder angehalten.`)
+  return z.schluessel
 }
 
 export const euroText = (wert: number | string | null | undefined) => `${Number(wert ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`

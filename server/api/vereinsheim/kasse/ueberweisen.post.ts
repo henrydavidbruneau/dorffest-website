@@ -1,4 +1,4 @@
-// POST /api/vereinsheim/kasse/ueberweisen { auslagen: [id…] } – genehmigte Auslagen über die
+// POST /api/vereinsheim/kasse/ueberweisen { auslagen: [id…], zugang? } – genehmigte Auslagen über die
 // Bankanbindung überweisen (nur Vorstand). Legt einen Auftrag für den Bank-Dienst an; der schickt
 // eine pushTAN an die Person mit dem Online-Banking-Zugang (bei mehreren: eine Sammelüberweisung).
 // Ist die Überweisung durch, übernimmt /api/vereinsheim/kasse/stand sie ins Kassenbuch.
@@ -21,7 +21,8 @@ export default defineEventHandler(async (event) => {
     return { auslage: a.id, name: a.kontoinhaber_in.slice(0, 70), iban: ibanNormal(a.iban), betrag: Math.round(Number(a.betrag) * 100) / 100, zweck: `Erstattung Auslage ${a.titel}`.slice(0, 140) }
   })
   const summe = Math.round(posten.reduce((s, p) => s + p.betrag, 0) * 100) / 100
-  const auftrag = await directusPerson<{ id: number }>(event, '/items/bank_auftraege', { method: 'POST', body: { art: 'ueberweisung', status: 'offen', posten, summe } })
+  const zugang = zugangAus(kasse, body.zugang)
+  const auftrag = await directusPerson<{ id: number }>(event, '/items/bank_auftraege', { method: 'POST', body: { art: 'ueberweisung', status: 'offen', posten, summe, zugang } })
   for (const p of posten) await directusPerson(event, `/items/auslagen/${p.auslage}`, { method: 'PATCH', body: { bank_auftrag: auftrag.id } })
   return { ok: true, auftrag: auftrag.id, summe }
 })

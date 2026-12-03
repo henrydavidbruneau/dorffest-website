@@ -75,7 +75,10 @@ export interface KasseUmsatz {
   buchung: number | null
 }
 
-export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, date_created: string }
+export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, zugang: string | null, date_created: string }
+
+/** Online-Banking-Zugang laut Bank-Dienst (wessen S-pushTAN-App freigibt) */
+export interface BankZugang { schluessel: string, name: string, eingerichtet: boolean }
 
 export interface KasseUeberblick {
   kasse: {
@@ -86,6 +89,7 @@ export interface KasseUeberblick {
     bank_status: 'nicht_eingerichtet' | 'ok' | 'tan_noetig' | 'fehler' | null
     bank_meldung: string | null
     bank_lebenszeichen: string | null
+    bank_zugaenge: BankZugang[]
   }
   bank: number
   bar: number

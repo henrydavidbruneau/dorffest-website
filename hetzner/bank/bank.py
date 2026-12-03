@@ -12,7 +12,13 @@ bestätigt, und schreibt solange „bitte freigeben“ in den Auftrag. Zusätzli
 BANK_ABRUF_STUNDEN selbst ab; verlangt die Bank dabei eine Freigabe, setzt er nur
 `kasse.bank_status = tan_noetig` und wartet auf einen Abruf aus dem Vereinsheim.
 
-Einmalig vorher: `python einrichten.py` (TAN-Verfahren wählen, Gerät freigeben), siehe README.md.
+Mehrere Online-Banking-Zugänge (z.B. Bruno und Schatzmeister*in, jede*r mit eigener
+S-pushTAN-App): BANK_ZUGAENGE=bruno,kasse und je Zugang BANK_BRUNO_NUTZER/_PIN/_NAME usw.
+Das Vereinsheim wählt pro Auftrag, über wen freigegeben wird (Feld `zugang`). Ohne
+BANK_ZUGAENGE gilt ein einzelner Zugang aus BANK_NUTZER/BANK_PIN.
+
+Einmalig vorher je Zugang: `python einrichten.py <zugang>` (TAN-Verfahren wählen, Gerät
+freigeben), siehe README.md.
 """
 
 import datetime as dt
@@ -41,19 +47,51 @@ log = logging.getLogger("bank")
 DIRECTUS = os.environ.get("BANK_DIRECTUS_URL", "http://directus:8055").rstrip("/")
 TOKEN = os.environ.get("BANK_DIRECTUS_TOKEN", "")
 BLZ = os.environ.get("BANK_BLZ", "")
-NUTZER = os.environ.get("BANK_NUTZER", "")  # Anmeldename / Legitimations-ID im Online-Banking
-PIN = os.environ.get("BANK_PIN", "")
 FINTS_URL = os.environ.get("BANK_FINTS_URL", "")
 IBAN = re.sub(r"\s+", "", os.environ.get("BANK_IBAN", "")).upper()
 KONTOINHABER = os.environ.get("BANK_KONTOINHABER", "Koenigsdorf rueckt zusammen e.V.")
 PRODUKT = os.environ.get("BANK_PRODUKT_ID", "")  # FinTS-Produktregistrierungsnummer
-ZUSTAND = os.environ.get("BANK_ZUSTAND", "/data/fints.bin")
+DATEN = os.environ.get("BANK_DATEN", "/data")
 ABRUF_STUNDEN = float(os.environ.get("BANK_ABRUF_STUNDEN", "6"))
 TAGE_ZURUECK = int(os.environ.get("BANK_TAGE_ZURUECK", "35"))
 TAN_WARTEN = int(os.environ.get("BANK_TAN_WARTEN_SEKUNDEN", "300"))
 TAKT = 10
 
 laeuft = True
+
+
+class Zugang:
+    """Ein Online-Banking-Zugang (Anmeldename + PIN) mit eigener S-pushTAN-App."""
+
+    def __init__(self, schluessel, nutzer, pin, name):
+        self.schluessel = schluessel
+        self.nutzer = nutzer  # Anmeldename / Legitimations-ID im Online-Banking
+        self.pin = pin
+        self.name = name  # wie er im Vereinsheim heißt, z.B. „Bruno“
+        self.gesperrt = False  # PIN abgelehnt → nicht mehr probieren (sonst sperrt die Bank)
+        # Einzelzugang behält den alten Dateinamen
+        self.zustand = os.path.join(DATEN, "fints.bin" if schluessel == "standard" else f"fints-{schluessel}.bin")
+
+
+def zugaenge_lesen():
+    liste = [z.strip().lower() for z in os.environ.get("BANK_ZUGAENGE", "").split(",") if z.strip()]
+    if not liste:
+        return [Zugang("standard", os.environ.get("BANK_NUTZER", ""), os.environ.get("BANK_PIN", ""), os.environ.get("BANK_NAME", "Online-Banking"))]
+    ergebnis = []
+    for z in liste:
+        if not re.fullmatch(r"[a-z0-9]{1,20}", z):
+            raise SystemExit(f"BANK_ZUGAENGE: „{z}“ – nur a–z und 0–9")
+        gross = z.upper()
+        ergebnis.append(Zugang(z, os.environ.get(f"BANK_{gross}_NUTZER", ""), os.environ.get(f"BANK_{gross}_PIN", ""), os.environ.get(f"BANK_{gross}_NAME", z.capitalize())))
+    return ergebnis
+
+
+ZUGAENGE = zugaenge_lesen()
+STANDARD = ZUGAENGE[0]  # für den automatischen Abruf
+
+
+def zugang_fuer(schluessel):
+    return next((z for z in ZUGAENGE if z.schluessel == schluessel), STANDARD)
 
 
 def beenden(*_):
@@ -96,33 +134,40 @@ def jetzt_iso():
 
 
 # ---------- FinTS ----------
-def zustand_laden():
+def zustand_laden(zugang):
     try:
-        with open(ZUSTAND, "rb") as f:
+        with open(zugang.zustand, "rb") as f:
             return f.read()
     except FileNotFoundError:
         return None
 
 
-def zustand_speichern(client):
-    tmp = ZUSTAND + ".neu"
+def zustand_speichern(zugang, client):
+    tmp = zugang.zustand + ".neu"
     with open(tmp, "wb") as f:
         f.write(client.deconstruct(including_private=True))
-    os.replace(tmp, ZUSTAND)
+    os.replace(tmp, zugang.zustand)
 
 
-def neuer_client():
-    zustand = zustand_laden()
+def neuer_client(zugang):
+    if zugang.gesperrt:
+        raise RuntimeError(f"Der Zugang „{zugang.name}“ ist angehalten (PIN wurde abgelehnt). Nach dem Korrigieren: docker compose restart bank")
+    zustand = zustand_laden(zugang)
     if not zustand:
-        raise RuntimeError("Noch nicht eingerichtet – einmal `python einrichten.py` ausführen (README).")
-    return FinTS3PinTanClient(BLZ, NUTZER, PIN, FINTS_URL, product_id=PRODUKT, from_data=zustand)
+        raise RuntimeError(f"Der Zugang „{zugang.name}“ ist noch nicht eingerichtet – einmal `python einrichten.py {zugang.schluessel}` ausführen (README).")
+    return FinTS3PinTanClient(BLZ, zugang.nutzer, zugang.pin, FINTS_URL, product_id=PRODUKT, from_data=zustand)
+
+
+def zugaenge_melden():
+    """Dem Vereinsheim sagen, welche Zugänge es gibt (Auswahl „Freigabe über …“)."""
+    kasse_setzen(bank_zugaenge=[{"schluessel": z.schluessel, "name": z.name, "eingerichtet": bool(zustand_laden(z)) and not z.gesperrt} for z in ZUGAENGE])
 
 
 class FreigabeNoetig(Exception):
     """Die Bank will eine pushTAN, aber es wartet niemand darauf (automatischer Abruf)."""
 
 
-def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App freigeben."):
+def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App freigeben.", wer=None):
     """NeedTANResponse abarbeiten: bei pushTAN warten, bis in der App bestätigt wurde."""
     start = time.monotonic()
     gemeldet = False
@@ -133,6 +178,8 @@ def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App
             raise RuntimeError("Die Bank verlangt eine TAN zum Eintippen – bitte in der Einrichtung pushTAN (Decoupled) wählen.")
         if not gemeldet:
             hinweis = (antwort.challenge or "").strip()
+            if wer:
+                text = text.replace("in der S-pushTAN-App", f"in der S-pushTAN-App ({wer})")
             auftrag_setzen(auftrag_id, status="tan", meldung=f"{text} {hinweis}".strip()[:1000])
             gemeldet = True
         if time.monotonic() - start > TAN_WARTEN:
@@ -144,8 +191,8 @@ def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App
     return antwort
 
 
-def konto_finden(client, auftrag_id):
-    konten = freigeben(client, client.get_sepa_accounts(), auftrag_id)
+def konto_finden(client, auftrag_id, wer=None):
+    konten = freigeben(client, client.get_sepa_accounts(), auftrag_id, wer=wer)
     for k in konten:
         if not IBAN or k.iban == IBAN:
             return k
@@ -209,16 +256,17 @@ def umsaetze_speichern(transaktionen):
     return len(anlegen)
 
 
-def abrufen(auftrag_id=None):
+def abrufen(zugang, auftrag_id=None):
     """Kontostand und Umsätze der letzten Wochen holen. Ohne auftrag_id = automatisch (ohne TAN)."""
-    client = neuer_client()
+    client = neuer_client(zugang)
+    wer = zugang.name
     with client:
-        freigeben(client, client.init_tan_response, auftrag_id, "Anmeldung: bitte in der S-pushTAN-App freigeben.")
-        konto = konto_finden(client, auftrag_id)
-        saldo = freigeben(client, client.get_balance(konto), auftrag_id)
+        freigeben(client, client.init_tan_response, auftrag_id, "Anmeldung: bitte in der S-pushTAN-App freigeben.", wer)
+        konto = konto_finden(client, auftrag_id, wer)
+        saldo = freigeben(client, client.get_balance(konto), auftrag_id, wer=wer)
         start = dt.date.today() - dt.timedelta(days=TAGE_ZURUECK)
-        transaktionen = freigeben(client, client.get_transactions(konto, start, dt.date.today()), auftrag_id, "Umsätze: bitte in der S-pushTAN-App freigeben.")
-    zustand_speichern(client)
+        transaktionen = freigeben(client, client.get_transactions(konto, start, dt.date.today()), auftrag_id, "Umsätze: bitte in der S-pushTAN-App freigeben.", wer)
+    zustand_speichern(zugang, client)
     neu = umsaetze_speichern(transaktionen or [])
     stand = betrag_von(saldo.amount) if saldo is not None else None
     kasse_setzen(kontostand=str(stand) if stand is not None else None, kontostand_am=jetzt_iso(), bank_status="ok", bank_meldung=None)
@@ -226,7 +274,7 @@ def abrufen(auftrag_id=None):
     return f"Kontostand {stand} €, {neu} neue Umsätze."
 
 
-def ueberweisen(auftrag):
+def ueberweisen(zugang, auftrag):
     posten = auftrag.get("posten") or []
     if not posten:
         raise RuntimeError("Der Auftrag enthält keine Überweisungen.")
@@ -249,10 +297,11 @@ def ueberweisen(auftrag):
         raise RuntimeError("Summe passt nicht zu den Posten – Auftrag nicht ausgeführt.")
     xml = sepa.export(validate=True).decode()
 
-    client = neuer_client()
+    client = neuer_client(zugang)
+    wer = zugang.name
     with client:
-        freigeben(client, client.init_tan_response, auftrag["id"], "Anmeldung: bitte in der S-pushTAN-App freigeben.")
-        konto = konto_finden(client, auftrag["id"])
+        freigeben(client, client.init_tan_response, auftrag["id"], "Anmeldung: bitte in der S-pushTAN-App freigeben.", wer)
+        konto = konto_finden(client, auftrag["id"], wer)
         antwort = client.sepa_transfer(konto, xml, multiple=len(posten) > 1, control_sum=summe if len(posten) > 1 else None)
         if isinstance(antwort, NeedVOPResponse):
             # Empfängerüberprüfung: Name passt nicht (genau) zur IBAN → nicht blind bestätigen
@@ -261,8 +310,8 @@ def ueberweisen(auftrag):
             name = getattr(ergebnis, "close_match_name", None) if ergebnis else None
             text = {"RVMC": f"Der Name passt nur ungefähr (Bank kennt: „{name}“).", "RVNM": "Der Name passt nicht zur IBAN.", "RVNA": "Die Bank konnte den Namen nicht prüfen."}.get(art, "Die Empfängerprüfung hat nicht bestätigt.")
             raise RuntimeError(f"{text} Nicht überwiesen – bitte Name/IBAN prüfen oder per GiroCode in der Banking-App überweisen.")
-        antwort = freigeben(client, antwort, auftrag["id"], f"Überweisung {summe} €: bitte in der S-pushTAN-App freigeben.")
-    zustand_speichern(client)
+        antwort = freigeben(client, antwort, auftrag["id"], f"Überweisung {summe} €: bitte in der S-pushTAN-App freigeben.", wer)
+    zustand_speichern(zugang, client)
     if not isinstance(antwort, TransactionResponse):
         raise RuntimeError(f"Unerwartete Antwort der Bank: {antwort!r}"[:500])
     meldungen = "; ".join(f"{r.code} {r.text}" for r in antwort.responses)
@@ -274,20 +323,27 @@ def ueberweisen(auftrag):
 
 # ---------- Schleife ----------
 def naechster_auftrag():
-    liste = directus("GET", "/items/bank_auftraege", query={"fields": "id,art,posten,summe", "filter": {"status": {"_eq": "offen"}}, "sort": "id", "limit": 1})
+    liste = directus("GET", "/items/bank_auftraege", query={"fields": "id,art,posten,summe,zugang", "filter": {"status": {"_eq": "offen"}}, "sort": "id", "limit": 1})
     return liste[0] if liste else None
 
 
+def pin_abgelehnt(zugang):
+    """Diesen Zugang nicht mehr benutzen – nach wenigen Fehlversuchen sperrt die Sparkasse ihn."""
+    log.error("PIN für Zugang %s abgelehnt – Zugang angehalten", zugang.schluessel)
+    zugang.gesperrt = True
+    zugaenge_melden()
+    kasse_setzen(bank_status="fehler", bank_meldung=f"PIN von „{zugang.name}“ abgelehnt – dieser Zugang ist angehalten. In hetzner/.env korrigieren, dann: docker compose up -d bank")
+
+
 def bearbeiten(auftrag):
-    auftrag_setzen(auftrag["id"], status="laeuft", meldung="Verbinde mit der Bank …")
+    zugang = zugang_fuer(auftrag.get("zugang"))
+    auftrag_setzen(auftrag["id"], status="laeuft", meldung=f"Verbinde mit der Bank ({zugang.name}) …")
     try:
-        meldung = ueberweisen(auftrag) if auftrag["art"] == "ueberweisung" else abrufen(auftrag["id"])
+        meldung = ueberweisen(zugang, auftrag) if auftrag["art"] == "ueberweisung" else abrufen(zugang, auftrag["id"])
         auftrag_setzen(auftrag["id"], status="erledigt", meldung=meldung, erledigt_am=jetzt_iso())
     except FinTSClientPINError:
-        log.error("PIN falsch")
-        auftrag_setzen(auftrag["id"], status="fehler", meldung="Die Bank hat die PIN abgelehnt. Bitte BANK_PIN prüfen – nach mehreren Fehlversuchen sperrt die Sparkasse den Zugang!")
-        kasse_setzen(bank_status="fehler", bank_meldung="PIN abgelehnt – Bank-Dienst angehalten, bis er neu gestartet wird.")
-        raise SystemExit(1)  # nicht weiter probieren, sonst sperrt die Bank
+        auftrag_setzen(auftrag["id"], status="fehler", meldung=f"Die Bank hat die PIN von „{zugang.name}“ abgelehnt. Bitte prüfen – nach mehreren Fehlversuchen sperrt die Sparkasse den Zugang!")
+        pin_abgelehnt(zugang)
     except (FinTSClientError, RuntimeError, ValueError, KeyError) as e:
         log.error("Auftrag %s: %s", auftrag["id"], e)
         auftrag_setzen(auftrag["id"], status="fehler", meldung=str(e)[:1000])
@@ -297,28 +353,37 @@ def bearbeiten(auftrag):
 
 
 def automatisch():
+    # über den ersten eingerichteten Zugang (STANDARD zuerst)
+    zugang = next((z for z in [STANDARD, *ZUGAENGE] if zustand_laden(z) and not z.gesperrt), None)
+    if not zugang:
+        return
     try:
-        abrufen()
+        abrufen(zugang)
     except FreigabeNoetig:
-        kasse_setzen(bank_status="tan_noetig", bank_meldung="Die Sparkasse möchte eine neue Freigabe. Im Vereinsheim „Kontostand + Umsätze jetzt abrufen“ und in der S-pushTAN-App bestätigen.")
+        kasse_setzen(bank_status="tan_noetig", bank_meldung=f"Die Sparkasse möchte eine neue Freigabe. Im Vereinsheim „Kontostand + Umsätze jetzt abrufen“ (über {zugang.name}) und in der S-pushTAN-App bestätigen.")
     except FinTSClientPINError:
-        kasse_setzen(bank_status="fehler", bank_meldung="PIN abgelehnt – Bank-Dienst angehalten.")
-        raise SystemExit(1)
+        pin_abgelehnt(zugang)
     except Exception as e:  # noqa: BLE001
         log.error("Automatischer Abruf: %s", e)
         kasse_setzen(bank_status="fehler", bank_meldung=f"Automatischer Abruf fehlgeschlagen: {e}"[:1000])
 
 
 def main():
-    fehlt = [n for n, w in {"BANK_DIRECTUS_TOKEN": TOKEN, "BANK_BLZ": BLZ, "BANK_NUTZER": NUTZER, "BANK_PIN": PIN, "BANK_FINTS_URL": FINTS_URL, "BANK_IBAN": IBAN, "BANK_PRODUKT_ID": PRODUKT}.items() if not w]
+    pflicht = {"BANK_DIRECTUS_TOKEN": TOKEN, "BANK_BLZ": BLZ, "BANK_FINTS_URL": FINTS_URL, "BANK_IBAN": IBAN, "BANK_PRODUKT_ID": PRODUKT}
+    for z in ZUGAENGE:
+        vorsilbe = "BANK" if z.schluessel == "standard" else f"BANK_{z.schluessel.upper()}"
+        pflicht[f"{vorsilbe}_NUTZER"] = z.nutzer
+        pflicht[f"{vorsilbe}_PIN"] = z.pin
+    fehlt = [n for n, w in pflicht.items() if not w]
     if fehlt:
         log.error("Es fehlen Einstellungen in hetzner/.env: %s – Dienst wartet.", ", ".join(fehlt))
         while laeuft:
             time.sleep(60)
         return
-    if not zustand_laden():
+    zugaenge_melden()
+    if not any(zustand_laden(z) for z in ZUGAENGE):
         kasse_setzen(bank_status="fehler", bank_meldung="Bank-Dienst läuft, ist aber noch nicht eingerichtet (einrichten.py).")
-    log.info("Bank-Dienst läuft (Konto %s…, Abruf alle %s h)", IBAN[:8], ABRUF_STUNDEN)
+    log.info("Bank-Dienst läuft (Konto %s…, Zugänge: %s, Abruf alle %s h)", IBAN[:8], ", ".join(z.name for z in ZUGAENGE), ABRUF_STUNDEN)
     naechster_abruf = 0.0
     lebenszeichen = 0.0
     while laeuft:
@@ -332,13 +397,11 @@ def main():
                 if auftrag["art"] == "abruf":
                     naechster_abruf = time.monotonic() + ABRUF_STUNDEN * 3600
                 continue
-            if ABRUF_STUNDEN > 0 and time.monotonic() >= naechster_abruf and zustand_laden():
+            if ABRUF_STUNDEN > 0 and time.monotonic() >= naechster_abruf:
                 stand = directus("GET", "/items/kasse", query={"fields": "bank_status"}) or {}
                 if stand.get("bank_status") != "tan_noetig":
                     automatisch()
                 naechster_abruf = time.monotonic() + ABRUF_STUNDEN * 3600
-        except SystemExit:
-            raise
         except Exception as e:  # noqa: BLE001 – Directus kurz weg o.ä.: weiter versuchen
             log.error("Schleife: %s", e)
             time.sleep(30)
@@ -346,12 +409,5 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except SystemExit as e:
-        # bei PIN-Fehler: nicht sofort neu starten (Docker restart) → lange warten
-        if e.code:
-            log.error("Angehalten. Nach dem Korrigieren: docker compose restart bank")
-            while laeuft:
-                time.sleep(3600)
-        sys.exit(0)
+    main()
+    sys.exit(0)

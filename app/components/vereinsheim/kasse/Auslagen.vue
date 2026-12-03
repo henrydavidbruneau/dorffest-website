@@ -2,9 +2,10 @@
 // Auslagen-Liste. Mitglieder: nur die eigenen mit Status. Vorstand: alle, mit den Schritten
 // Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
 // „gespendet“ bei Aufwandsspenden; Ablehnen mit Grund.
-import type { KasseAuslage } from '#shared/types/kasse'
+import type { BankZugang, KasseAuslage } from '#shared/types/kasse'
 
-const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean, projekte?: Record<string, string> }>()
+const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
+const bankZugang = useBankZugang(() => props.bankZugaenge)
 const emit = defineEmits<{ geaendert: [] }>()
 const { ich } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
@@ -53,10 +54,11 @@ function umschalten(id: number) {
   markiert.value = neu
 }
 async function ueberweisen() {
-  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in der S-pushTAN-App freigeben.`)) return
+  const wer = bankZugang.name(bankZugang.aktiv.value)
+  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in der S-pushTAN-App${wer ? ` von ${wer}` : ''} freigeben.`)) return
   arbeitet.value = true
   try {
-    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
+    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value], zugang: bankZugang.aktiv.value || undefined } })
     zeige('Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
     markiert.value = new Set()
     emit('geaendert')
@@ -84,6 +86,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 
     <div v-if="vorstand && markiert.size" class="auslagen__sammel">
       <span>{{ markiert.size }} ausgewählt · {{ euro(auswahlSumme) }}</span>
+      <BasisFeld v-if="bankZugang.mehrere.value" v-model="bankZugang.aktiv.value" label="Freigabe über" name="bank-zugang-auslagen" :optionen="bankZugang.optionen.value" />
       <BasisKnopf groesse="klein" :disabled="arbeitet" @click="ueberweisen">Über die Bank überweisen</BasisKnopf>
       <button type="button" class="auslagen__link" @click="markiert = new Set()">Auswahl aufheben</button>
     </div>
@@ -204,7 +207,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 .auslagen__sammel {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--abstand-s);
   margin-bottom: var(--abstand-m);
   padding: var(--abstand-s);

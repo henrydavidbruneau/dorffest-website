@@ -757,6 +757,7 @@ const COLLECTIONS = [
       select('bank_status', [['nicht_eingerichtet', 'Nicht eingerichtet'], ['ok', 'Verbunden'], ['tan_noetig', 'Freigabe per pushTAN nötig'], ['fehler', 'Fehler']], { def: 'nicht_eingerichtet' }),
       text('bank_meldung'),
       timestamp('bank_lebenszeichen', { note: 'Bank-Dienst zuletzt gelaufen' }),
+      { field: 'bank_zugaenge', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Online-Banking-Zugänge laut Bank-Dienst: [{ schluessel, name, eingerichtet }]' }, schema: {} },
       ...systemFields(),
     ],
   },
@@ -834,6 +835,7 @@ const COLLECTIONS = [
       select('status', [['offen', 'Offen'], ['laeuft', 'Läuft'], ['tan', 'Wartet auf pushTAN'], ['erledigt', 'Erledigt'], ['fehler', 'Fehler']], { required: true, def: 'offen' }),
       { field: 'posten', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Überweisung: [{ auslage, name, iban, betrag, zweck }]' }, schema: {} },
       decimal('summe'),
+      str('zugang', { width: 'half', max: 20, note: 'über welchen Online-Banking-Zugang (wessen pushTAN), leer = erster' }),
       text('meldung', { note: 'vom Bank-Dienst, z.B. „Bitte in der S-pushTAN-App freigeben“' }),
       timestamp('erledigt_am'),
       bool('verbucht', { note: 'Überweisung im Kassenbuch gebucht' }),
@@ -1082,7 +1084,7 @@ const PERMISSIONS = {
     { collection: 'bank_umsaetze', action: 'create', fields: ['schluessel', 'datum', 'betrag', 'gegenpartei', 'gegen_iban', 'verwendungszweck', 'buchungstext', 'quelle'] },
     { collection: 'bank_umsaetze', action: 'read', fields: ['id', 'schluessel', 'datum'] },
     { collection: 'kasse', action: 'read', fields: ['*'] },
-    { collection: 'kasse', action: 'update', fields: ['kontostand', 'kontostand_am', 'bank_status', 'bank_meldung', 'bank_lebenszeichen'] },
+    { collection: 'kasse', action: 'update', fields: ['kontostand', 'kontostand_am', 'bank_status', 'bank_meldung', 'bank_lebenszeichen', 'bank_zugaenge'] },
   ],
 }
 

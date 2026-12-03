@@ -376,7 +376,8 @@ Statuswechsel, nur Kennungen).
 ### `kasse` (Singleton, nur Vorstand)
 `freigabe_ab` (€, Standard 100), `gesperrt_bis` (Datum: Jahresabschluss, davor keine Buchungen),
 `kontostand`, `kontostand_am`, `bank_status` (`nicht_eingerichtet` · `ok` · `tan_noetig` · `fehler`),
-`bank_meldung`, `bank_lebenszeichen` – die letzten fünf schreibt der Bank-Dienst.
+`bank_meldung`, `bank_lebenszeichen`, `bank_zugaenge` (JSON `[{ schluessel, name, eingerichtet }]`:
+die Online-Banking-Zugänge, z.B. Bruno und Schatzmeister*in) – die letzten sechs schreibt der Bank-Dienst.
 
 ### `buchungen` (Kassenbuch, nur Vorstand)
 
@@ -403,7 +404,8 @@ Statuswechsel, nur Kennungen).
 
 ### `bank_auftraege`
 `art` (`abruf` · `ueberweisung`), `status` (`offen` · `laeuft` · `tan` · `erledigt` · `fehler`),
-`posten` (JSON: `[{ auslage, name, iban, betrag, zweck }]`), `summe`, `meldung`, `erledigt_am`,
+`posten` (JSON: `[{ auslage, name, iban, betrag, zweck }]`), `summe`, `zugang` (wessen
+Online-Banking-Zugang bzw. S-pushTAN-App, leer = erster), `meldung`, `erledigt_am`,
 `verbucht` (Überweisung ins Kassenbuch übernommen – macht `/api/vereinsheim/kasse/stand`).
 
 ### `verein` (Singleton)

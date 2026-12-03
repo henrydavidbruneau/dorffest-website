@@ -74,7 +74,7 @@ async function alles() {
     </nav>
 
     <VereinsheimKasseUebersicht v-if="ich?.vorstand && reiter === 'uebersicht'" :stand="stand" @geaendert="standNeu" @reiter="reiter = $event" />
-    <VereinsheimKasseAuslagen v-else-if="reiter === 'auslagen'" :auslagen="data.auslagen" :vorstand="!!ich?.vorstand" :bank-bereit="bankBereit" :projekte="data.projektNamen" @geaendert="alles" />
+    <VereinsheimKasseAuslagen v-else-if="reiter === 'auslagen'" :auslagen="data.auslagen" :vorstand="!!ich?.vorstand" :bank-bereit="bankBereit" :projekte="data.projektNamen" :bank-zugaenge="stand?.kasse.bank_zugaenge ?? []" @geaendert="alles" />
     <VereinsheimKasseBuchungen v-else-if="reiter === 'buchungen'" :termine="data.termine" :mitglieder="data.mitglieder" :projekte="data.projektNamen" :aktive-projekte="data.aktiveProjekte" @geaendert="standNeu" />
     <VereinsheimKasseUmsaetze v-else-if="reiter === 'umsaetze'" :termine="data.termine" :mitglieder="data.mitglieder" :projekte="data.aktiveProjekte" @geaendert="standNeu" />
     <VereinsheimKasseProjekte v-else-if="reiter === 'projekte'" :projekte="data.projekte" @geaendert="alles" />

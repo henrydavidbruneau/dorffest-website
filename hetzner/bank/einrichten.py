@@ -1,13 +1,15 @@
 """Bank-Dienst einmalig einrichten (im Terminal auf dem Server, siehe README.md):
 
-    docker compose run --rm bank python einrichten.py
+    docker compose run --rm bank python einrichten.py            (einziger Zugang)
+    docker compose run --rm bank python einrichten.py kasse      (Zugang „kasse“ aus BANK_ZUGAENGE)
 
 Fragt die Bank nach den TAN-Verfahren, lässt pushTAN wählen, meldet dieses „Gerät“ an (einmal in
 der S-pushTAN-App freigeben), zeigt die Konten und einen Probe-Kontostand. Der Zustand (System-ID,
-TAN-Verfahren, Bankparameter – keine PIN) landet in BANK_ZUSTAND, damit der Dienst später ohne
+TAN-Verfahren, Bankparameter – keine PIN) landet in data/bank/fints[-<zugang>].bin, damit der Dienst später ohne
 Rückfragen läuft. Kann jederzeit wiederholt werden (z.B. neues Handy für pushTAN).
 """
 
+import sys
 import time
 
 from fints.client import NeedTANResponse
@@ -21,18 +23,28 @@ def warten(client, antwort):
             tan = input(f"TAN eingeben ({antwort.challenge}): ").strip()
             antwort = client.send_tan(antwort, tan)
             continue
-        print("→ Bitte in der S-pushTAN-App freigeben … (wartet)")
+        print("→ Bitte in der S-pushTAN-App auf dem Handy dieses Zugangs freigeben … (wartet)")
         time.sleep(4)
         antwort = client.send_tan(antwort, "")
     return antwort
 
 
 def main():
-    fehlt = [n for n in ("BLZ", "NUTZER", "PIN", "FINTS_URL", "PRODUKT") if not getattr(bank, n)]
+    if len(sys.argv) > 1:
+        zugang = next((z for z in bank.ZUGAENGE if z.schluessel == sys.argv[1].lower()), None)
+        if not zugang:
+            raise SystemExit(f"Zugang „{sys.argv[1]}“ gibt es nicht. Vorhanden: {', '.join(z.schluessel for z in bank.ZUGAENGE)}")
+    elif len(bank.ZUGAENGE) == 1:
+        zugang = bank.ZUGAENGE[0]
+    else:
+        raise SystemExit(f"Welcher Zugang? python einrichten.py <{'|'.join(z.schluessel for z in bank.ZUGAENGE)}>")
+    vorsilbe = "BANK" if zugang.schluessel == "standard" else f"BANK_{zugang.schluessel.upper()}"
+    fehlt = [n for n, w in {"BANK_BLZ": bank.BLZ, "BANK_FINTS_URL": bank.FINTS_URL, "BANK_PRODUKT_ID": bank.PRODUKT, f"{vorsilbe}_NUTZER": zugang.nutzer, f"{vorsilbe}_PIN": zugang.pin}.items() if not w]
     if fehlt:
-        raise SystemExit(f"Erst in hetzner/.env eintragen: {', '.join('BANK_' + ('PRODUKT_ID' if n == 'PRODUKT' else n) for n in fehlt)}")
-    zustand = bank.zustand_laden()
-    client = bank.FinTS3PinTanClient(bank.BLZ, bank.NUTZER, bank.PIN, bank.FINTS_URL, product_id=bank.PRODUKT, from_data=zustand)
+        raise SystemExit(f"Erst in hetzner/.env eintragen: {', '.join(fehlt)}")
+    print(f"Richte Zugang „{zugang.name}“ ein (Anmeldename {zugang.nutzer[:3]}…).")
+    zustand = bank.zustand_laden(zugang)
+    client = bank.FinTS3PinTanClient(bank.BLZ, zugang.nutzer, zugang.pin, bank.FINTS_URL, product_id=bank.PRODUKT, from_data=zustand)
 
     # TAN-Verfahren: pushTAN (Decoupled) wird gebraucht, damit der Dienst ohne Eintippen auskommt
     if not client.get_current_tan_mechanism() or input("TAN-Verfahren neu wählen? [j/N] ").strip().lower() == "j":
@@ -68,8 +80,9 @@ def main():
             print(f"\nKontostand: {saldo.amount if saldo else '?'}")
         else:
             print(f"\n⚠ BANK_IBAN ({bank.IBAN or 'leer'}) ist nicht dabei – bitte in hetzner/.env korrigieren.")
-    bank.zustand_speichern(client)
-    print(f"\nGespeichert in {bank.ZUSTAND}. Jetzt: docker compose up -d bank")
+    bank.zustand_speichern(zugang, client)
+    print(f"\nGespeichert in {zugang.zustand}. Jetzt: docker compose up -d bank (bzw. restart)")
+    bank.zugaenge_melden()
     bank.kasse_setzen(bank_status="ok", bank_meldung=None)
 
 
