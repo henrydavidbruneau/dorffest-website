@@ -87,22 +87,21 @@ nano bank.env && chmod 600 bank.env
 ```
 
 Ausfüllen: Token aus Schritt 1, Produkt-ID, IBAN des Vereinskontos (BLZ und FinTS-Adresse der
-Kreissparkasse Köln stehen schon drin) und je Zugang Name, Anmeldename und PIN:
+Kreissparkasse Köln stehen schon drin) und je Zugang Vereinsheim-Benutzername, Anmeldename und PIN:
 
 ```
-BANK_ZUGAENGE=bruno,kasse
-BANK_BRUNO_NAME=Bruno
-BANK_BRUNO_VEREINSHEIM=…   (Benutzername oder E-Mail im Vereinsheim)
+BANK_ZUGAENGE=bruno,joachim
+BANK_BRUNO_VEREINSHEIM=…   (Benutzername oder E-Mail im Vereinsheim, steht unter „Mein Profil“)
 BANK_BRUNO_NUTZER=…        (Anmeldename oder Legitimations-ID)
 BANK_BRUNO_PIN=…           (Online-Banking-PIN, nicht die Karten-PIN)
-BANK_KASSE_NAME=Schatzmeister*in
-BANK_KASSE_VEREINSHEIM=…
-BANK_KASSE_NUTZER=…
-BANK_KASSE_PIN=…
+BANK_JOACHIM_VEREINSHEIM=…
+BANK_JOACHIM_NUTZER=…
+BANK_JOACHIM_PIN=…
 ```
 
 Zugänge lassen sich später ergänzen (neues Kürzel in `BANK_ZUGAENGE`, eigene Zeilen, dann
-`einrichten.py <kürzel>`). Der erste Zugang macht den automatischen Abruf.
+`einrichten.py <kürzel>`, dann `docker compose up -d --force-recreate bank`). Der erste Zugang
+macht den automatischen Abruf. Den Namen zeigt das Vereinsheim aus dem Profil der Person.
 
 Ordner für den gespeicherten Zustand anlegen (der Container läuft als User 10001):
 
@@ -130,7 +129,7 @@ docker compose run --rm bank python einrichten.py bruno
 ```
 
 ```bash
-docker compose run --rm bank python einrichten.py kasse
+docker compose run --rm bank python einrichten.py joachim
 ```
 
 Das Skript fragt nach dem TAN-Verfahren (pushTAN wählen), schickt eine Freigabe an die

@@ -13,7 +13,8 @@ BANK_ABRUF_STUNDEN selbst ab; verlangt die Bank dabei eine Freigabe, setzt er nu
 `kasse.bank_status = tan_noetig` und wartet auf einen Abruf aus dem Vereinsheim.
 
 Mehrere Online-Banking-Zugänge (z.B. Bruno und Schatzmeister*in, jede*r mit eigener
-S-pushTAN-App): BANK_ZUGAENGE=bruno,kasse und je Zugang BANK_BRUNO_NUTZER/_PIN/_NAME/_VEREINSHEIM.
+S-pushTAN-App): BANK_ZUGAENGE=bruno,joachim und je Zugang BANK_BRUNO_NUTZER/_PIN/_VEREINSHEIM.
+Den Namen zeigt das Vereinsheim aus dem Profil der zugeordneten Person; hier heißt der Zugang wie sein Kürzel.
 _VEREINSHEIM = Benutzername oder E-Mail im Vereinsheim: Wer dort angemeldet einen Abruf oder eine
 Überweisung startet, gibt automatisch über den eigenen Zugang frei (Feld `zugang` am Auftrag).
 Ohne BANK_ZUGAENGE gilt ein einzelner Zugang aus BANK_NUTZER/BANK_PIN (+ BANK_VEREINSHEIM).
@@ -70,7 +71,7 @@ class Zugang:
         self.vereinsheim = [v.strip().lower() for v in vereinsheim.split(",") if v.strip()]
         self.nutzer = nutzer  # Anmeldename / Legitimations-ID im Online-Banking
         self.pin = pin
-        self.name = name  # wie er im Vereinsheim heißt, z.B. „Bruno“
+        self.name = name  # für Meldungen/Logs: das Kürzel, z.B. „Bruno“ (im Vereinsheim steht der Profilname)
         self.gesperrt = False  # PIN abgelehnt → nicht mehr probieren (sonst sperrt die Bank)
         # Einzelzugang behält den alten Dateinamen
         self.zustand = os.path.join(DATEN, "fints.bin" if schluessel == "standard" else f"fints-{schluessel}.bin")
@@ -79,13 +80,13 @@ class Zugang:
 def zugaenge_lesen():
     liste = [z.strip().lower() for z in os.environ.get("BANK_ZUGAENGE", "").split(",") if z.strip()]
     if not liste:
-        return [Zugang("standard", os.environ.get("BANK_NUTZER", ""), os.environ.get("BANK_PIN", ""), os.environ.get("BANK_NAME", "Online-Banking"), os.environ.get("BANK_VEREINSHEIM", ""))]
+        return [Zugang("standard", os.environ.get("BANK_NUTZER", ""), os.environ.get("BANK_PIN", ""), "Online-Banking", os.environ.get("BANK_VEREINSHEIM", ""))]
     ergebnis = []
     for z in liste:
         if not re.fullmatch(r"[a-z0-9]{1,20}", z):
             raise SystemExit(f"BANK_ZUGAENGE: „{z}“ – nur a–z und 0–9")
         gross = z.upper()
-        ergebnis.append(Zugang(z, os.environ.get(f"BANK_{gross}_NUTZER", ""), os.environ.get(f"BANK_{gross}_PIN", ""), os.environ.get(f"BANK_{gross}_NAME", z.capitalize()), os.environ.get(f"BANK_{gross}_VEREINSHEIM", "")))
+        ergebnis.append(Zugang(z, os.environ.get(f"BANK_{gross}_NUTZER", ""), os.environ.get(f"BANK_{gross}_PIN", ""), z.capitalize(), os.environ.get(f"BANK_{gross}_VEREINSHEIM", "")))
     return ergebnis
 
 

@@ -72,11 +72,27 @@ const gehoertZu = (z: BankZugangRoh, p: { benutzername?: string | null, email?: 
   return (z.vereinsheim ?? []).some(v => kennungen.includes(v.toLowerCase()))
 }
 
-/** eigener Online-Banking-Zugang der angemeldeten Person (für „Mein Profil“ und die Kasse) */
-export async function eigenerBankZugang(event: H3Event, p: { benutzername?: string | null, email?: string | null }) {
+/** eigener Online-Banking-Zugang der angemeldeten Person (für „Mein Profil“ und die Kasse) – Name aus dem Profil */
+export async function eigenerBankZugang(event: H3Event, p: { benutzername?: string | null, email?: string | null, first_name?: string | null }) {
   const k = await directusPerson<{ bank_zugaenge: BankZugangRoh[] | null } | null>(event, '/items/kasse', { query: { fields: 'bank_zugaenge' } })
   const z = (k?.bank_zugaenge ?? []).find(x => gehoertZu(x, p))
-  return z ? { schluessel: z.schluessel, name: z.name, eingerichtet: z.eingerichtet } : null
+  return z ? { schluessel: z.schluessel, name: p.first_name || z.name, eingerichtet: z.eingerichtet } : null
+}
+
+/**
+ * Anzeigenamen der Bank-Zugänge aus den Profilen der zugeordneten Personen (Vorname, sonst das
+ * Kürzel aus bank.env). Braucht Leserecht auf User (Policy Kasse).
+ */
+export async function mitProfilnamen(event: H3Event, zugaenge: BankZugangRoh[]): Promise<BankZugangRoh[]> {
+  const kennungen = [...new Set(zugaenge.flatMap(z => z.vereinsheim ?? []))]
+  if (!kennungen.length) return zugaenge
+  const users = await directusPerson<{ first_name: string | null, benutzername: string | null, email: string | null }[]>(event, '/users', {
+    query: { fields: 'first_name,benutzername,email', filter: { _or: [{ benutzername: { _in: kennungen } }, { email: { _in: kennungen } }] }, limit: -1 },
+  }).catch(() => [])
+  return zugaenge.map((z) => {
+    const u = users.find(x => gehoertZu(z, x))
+    return u?.first_name ? { ...z, name: u.first_name } : z
+  })
 }
 
 /**

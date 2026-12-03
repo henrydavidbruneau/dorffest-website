@@ -16,6 +16,7 @@ export default defineEventHandler(async (event) => {
       query: { fields: 'id,art,status,meldung,summe,zugang,date_created', filter: { _or: [{ status: { _in: ['offen', 'laeuft', 'tan'] } }, { _and: [{ status: { _eq: 'fehler' } }, { date_created: { _gte: '$NOW(-1 day)' } }] }] }, sort: '-date_created', limit: 10 },
     }),
   ])
+  kasse.bank_zugaenge = await mitProfilnamen(event, kasse.bank_zugaenge)
   const saldo = (konto: string) => Math.round(buchungen.filter(b => b.konto === konto).reduce((s, b) => s + Number(b.betrag), 0) * 100) / 100
   return {
     kasse,
