@@ -282,27 +282,54 @@ def abrufen(zugang, auftrag_id=None):
     return f"Kontostand {stand} €, {neu} neue Umsätze."
 
 
+# Antwortcodes der Bank, die heißen: NICHT ausgeführt (auch wenn kein „Fehler“ gemeldet wird)
+#   3040 Auftrag nur teilweise ausgeführt · 3093 Namensabgleich noch in Bearbeitung
+#   3945 Freigabe kann nicht erteilt werden · 3956 Freigabe steht noch aus · 9xxx Fehler
+NICHT_AUSGEFUEHRT = {"3040", "3093", "3945", "3956"}
+
+
+def ausgefuehrt(antwort):
+    """Nur als erledigt werten, wenn die Bank ausdrücklich „ausgeführt/entgegengenommen“ meldet."""
+    codes = [r.code for r in antwort.responses]
+    if any(c.startswith("9") or c in NICHT_AUSGEFUEHRT for c in codes):
+        return False
+    return any(c in ("0010", "0020") for c in codes)
+
+
 def ueberweisen(zugang, auftrag):
+    """EINE Überweisung je Auftrag. Mehrere Posten (Auslagen derselben Person) gehen über den
+    Gesamtbetrag an dieselbe IBAN, alle Auslagen im Verwendungszweck. Keine SEPA-Sammelüberweisung –
+    die bleibt bei der Sparkasse an der Empfängerprüfung hängen (3093/3945)."""
     posten = auftrag.get("posten") or []
     if not posten:
-        raise RuntimeError("Der Auftrag enthält keine Überweisungen.")
-    sepa = SepaTransfer({"name": KONTOINHABER[:70], "IBAN": IBAN, "batch": len(posten) > 1, "currency": "EUR", "domestic": True}, clean=True)
-    summe = Decimal("0")
-    for i, p in enumerate(posten):
-        cent = int((Decimal(str(p["betrag"])) * 100).quantize(Decimal("1")))
-        if cent <= 0:
+        raise RuntimeError("Der Auftrag enthält keine Überweisung.")
+    ibans = {re.sub(r"\s+", "", str(x["iban"])).upper() for x in posten}
+    if len(ibans) != 1:
+        raise RuntimeError("Ein Auftrag darf nur an eine IBAN gehen – nichts überwiesen.")
+    p = posten[0]
+    cent = 0
+    for x in posten:
+        c = int((Decimal(str(x["betrag"])) * 100).quantize(Decimal("1")))
+        if c <= 0:
             raise RuntimeError("Ungültiger Betrag im Auftrag.")
-        summe += Decimal(cent) / 100
-        sepa.add_payment({
-            "name": str(p["name"])[:70],
-            "IBAN": re.sub(r"\s+", "", str(p["iban"])).upper(),
-            "amount": cent,
-            "execution_date": dt.date.today(),
-            "description": str(p["zweck"])[:140],
-            "endtoend_id": f"VH{auftrag['id']}X{i}"[:35],
-        })
+        cent += c
+    summe = Decimal(cent) / 100
+    if len(posten) > 1:
+        titel = ", ".join(re.sub(r"^Erstattung Auslage\s*", "", str(x["zweck"])) for x in posten)
+        zweck = f"Erstattung Auslagen: {titel}"
+    else:
+        zweck = str(p["zweck"])
     if auftrag.get("summe") is not None and abs(Decimal(str(auftrag["summe"])) - summe) > Decimal("0.005"):
         raise RuntimeError("Summe passt nicht zu den Posten – Auftrag nicht ausgeführt.")
+    sepa = SepaTransfer({"name": KONTOINHABER[:70], "IBAN": IBAN, "batch": False, "currency": "EUR", "domestic": True}, clean=True)
+    sepa.add_payment({
+        "name": str(p["name"])[:70],
+        "IBAN": re.sub(r"\s+", "", str(p["iban"])).upper(),
+        "amount": cent,
+        "execution_date": dt.date.today(),
+        "description": zweck[:140],
+        "endtoend_id": f"VH{auftrag['id']}"[:35],
+    })
     xml = sepa.export(validate=True).decode()
 
     client = neuer_client(zugang)
@@ -310,21 +337,25 @@ def ueberweisen(zugang, auftrag):
     with client:
         freigeben(client, client.init_tan_response, auftrag["id"], "Anmeldung: bitte in der S-pushTAN-App freigeben.", wer)
         konto = konto_finden(client, auftrag["id"], wer)
-        antwort = client.sepa_transfer(konto, xml, multiple=len(posten) > 1, control_sum=summe if len(posten) > 1 else None)
+        antwort = client.sepa_transfer(konto, xml)
         if isinstance(antwort, NeedVOPResponse):
-            # Empfängerüberprüfung: Name passt nicht (genau) zur IBAN → nicht blind bestätigen
             ergebnis = getattr(antwort.vop_result, "vop_single_result", None)
             art = getattr(ergebnis, "result", "") if ergebnis else ""
-            name = getattr(ergebnis, "close_match_name", None) if ergebnis else None
-            text = {"RVMC": f"Der Name passt nur ungefähr (Bank kennt: „{name}“).", "RVNM": "Der Name passt nicht zur IBAN.", "RVNA": "Die Bank konnte den Namen nicht prüfen."}.get(art, "Die Empfängerprüfung hat nicht bestätigt.")
-            raise RuntimeError(f"{text} Nicht überwiesen – bitte Name/IBAN prüfen oder per GiroCode in der Banking-App überweisen.")
-        antwort = freigeben(client, antwort, auftrag["id"], f"Überweisung {summe} €: bitte in der S-pushTAN-App freigeben.", wer)
+            if art == "RCVC":
+                # Name passt genau, die Bank will die Prüfung nur noch bestätigt haben → weiter zur pushTAN
+                antwort = client.approve_vop_response(antwort)
+            else:
+                # Name passt nicht (genau) zur IBAN → nicht blind bestätigen
+                name = getattr(ergebnis, "close_match_name", None) if ergebnis else None
+                text = {"RVMC": f"Der Name passt nur ungefähr (Bank kennt: „{name}“).", "RVNM": "Der Name passt nicht zur IBAN.", "RVNA": "Die Bank konnte den Namen nicht prüfen.", "PDNG": "Die Namensprüfung der Bank ist noch nicht fertig."}.get(art, "Die Empfängerprüfung hat nicht bestätigt.")
+                raise RuntimeError(f"{text} Nicht überwiesen – bitte Name/IBAN prüfen oder per GiroCode in der Banking-App überweisen.")
+        antwort = freigeben(client, antwort, auftrag["id"], f"Überweisung {summe} € an {str(p['name'])[:40]}: bitte in der S-pushTAN-App freigeben.", wer)
     zustand_speichern(zugang, client)
     if not isinstance(antwort, TransactionResponse):
-        raise RuntimeError(f"Unerwartete Antwort der Bank: {antwort!r}"[:500])
+        raise RuntimeError(f"Unerwartete Antwort der Bank – nichts als erledigt gewertet: {antwort!r}"[:500])
     meldungen = "; ".join(f"{r.code} {r.text}" for r in antwort.responses)
-    if str(antwort.status).endswith("ERROR"):
-        raise RuntimeError(f"Bank hat abgelehnt: {meldungen}"[:1000])
+    if not ausgefuehrt(antwort):
+        raise RuntimeError(f"Nicht ausgeführt laut Bank: {meldungen}"[:1000])
     log.info("Überweisung %s: %s € (%s)", auftrag["id"], summe, meldungen)
     return f"Überwiesen: {summe} €. {meldungen}"[:1000]
 

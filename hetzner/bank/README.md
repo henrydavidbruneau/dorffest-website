@@ -7,8 +7,10 @@ Kleiner Container neben Directus auf dem Hetzner-Server. Er verbindet die **Kass
   (Kasse → Übersicht → „Kontostand + Umsätze jetzt abrufen“). Neue Umsätze erscheinen unter
   „Kontoumsätze“ und werden dort gebucht.
 - **Überweisungen** genehmigter Auslagen (Kasse → Auslagen → ankreuzen → „Über die Bank
-  überweisen“). Jede Überweisung muss in der **S-pushTAN-App** freigegeben werden. Mehrere auf
-  einmal = Sammelüberweisung mit einer Freigabe.
+  überweisen“). Auslagen an dieselbe Person gehen als **eine** Überweisung über den Gesamtbetrag
+  raus (alle Auslagen im Verwendungszweck); je Empfänger*in eine Freigabe in der S-pushTAN-App.
+  Keine SEPA-Sammelüberweisung – die bleibt bei der Sparkasse an der Empfängerprüfung hängen.
+  Gebucht wird nur, was die Bank ausdrücklich als ausgeführt meldet.
 
 **Ohne den Dienst** funktioniert die Kasse trotzdem: Kontoauszug als CSV hochladen, Auslagen per
 GiroCode überweisen.

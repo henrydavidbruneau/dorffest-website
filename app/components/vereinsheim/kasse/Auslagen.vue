@@ -48,7 +48,7 @@ async function aktion(a: KasseAuslage, was: 'genehmigen' | 'ablehnen' | 'ausgeza
 }
 
 // Überweisung über die Bankanbindung (mehrere auf einmal = Sammelüberweisung, eine pushTAN)
-const ueberweisbar = (a: KasseAuslage) => a.status === 'genehmigt' && !a.als_spende && !a.bank_auftrag && !!a.iban && ibanGueltig(a.iban)
+const ueberweisbar = (a: KasseAuslage) => a.status === 'genehmigt' && !a.als_spende && (!a.bank_auftrag || a.bank_auftrag.status === 'fehler') && !!a.iban && ibanGueltig(a.iban)
 const auswahlSumme = computed(() => props.auslagen.filter(a => markiert.value.has(a.id)).reduce((s, a) => s + Number(a.betrag), 0))
 function umschalten(id: number) {
   const neu = new Set(markiert.value)
@@ -57,11 +57,15 @@ function umschalten(id: number) {
   markiert.value = neu
 }
 async function ueberweisen() {
-  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in deiner S-pushTAN-App freigeben.`)) return
+  const gewaehlt = props.auslagen.filter(x => markiert.value.has(x.id))
+  // Auslagen an dieselbe Person (IBAN) gehen als EINE Überweisung raus
+  const empfaenger = new Set(gewaehlt.map(x => ibanNormal(x.iban))).size
+  const freigaben = empfaenger > 1 ? `Du bekommst nacheinander ${empfaenger} pushTANs (eine je Empfänger*in)` : 'Danach'
+  if (!window.confirm(`${gewaehlt.length} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? ${freigaben} in deiner S-pushTAN-App freigeben.`)) return
   arbeitet.value = true
   try {
     await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
-    zeige('Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
+    zeige(empfaenger > 1 ? `${empfaenger} Überweisungen beauftragt – die pushTANs kommen nacheinander aufs Handy.` : 'Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
     markiert.value = new Set()
     emit('geaendert')
   }

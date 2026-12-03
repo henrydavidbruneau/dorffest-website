@@ -255,10 +255,16 @@ export async function pushAn(userId: string | null, nachricht: PushNachricht) {
 
 /** Überweisungs-Aufträge, die der Bank-Dienst erledigt hat, ins Kassenbuch übernehmen */
 export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: KasseStand, von: string) {
-  const auftraege = await directusPerson<{ id: number, posten: { auslage?: number }[] | null, erledigt_am: string | null }[]>(event, '/items/bank_auftraege', {
-    query: { fields: 'id,posten,erledigt_am', filter: JSON.stringify({ art: { _eq: 'ueberweisung' }, status: { _eq: 'erledigt' }, verbucht: { _neq: true } }), limit: 20 },
+  const auftraege = await directusPerson<{ id: number, posten: { auslage?: number }[] | null, erledigt_am: string | null, meldung: string | null }[]>(event, '/items/bank_auftraege', {
+    query: { fields: 'id,posten,erledigt_am,meldung', filter: JSON.stringify({ art: { _eq: 'ueberweisung' }, status: { _eq: 'erledigt' }, verbucht: { _neq: true } }), limit: 20 },
   })
   for (const auftrag of auftraege) {
+    // Sicherheitsnetz: Nur buchen, was die Bank wirklich ausgeführt hat. Ältere Bank-Dienst-Versionen
+    // haben z.B. „3945 Freigabe kann nicht erteilt werden“ als erledigt gemeldet.
+    if (!/^Überwiesen:/.test(auftrag.meldung ?? '') || /\b(3040|3093|3945|3956|9\d{3})\b/.test(auftrag.meldung ?? '')) {
+      await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { status: 'fehler', meldung: `Nicht ausgeführt – nichts gebucht. Bank: ${auftrag.meldung ?? '–'}`.slice(0, 1000) } })
+      continue
+    }
     const datum = auftrag.erledigt_am ? new Date(auftrag.erledigt_am).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : heute()
     for (const p of auftrag.posten ?? []) {
       if (!p.auslage) continue
