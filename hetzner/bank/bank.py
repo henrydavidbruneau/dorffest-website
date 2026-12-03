@@ -39,7 +39,6 @@ from decimal import Decimal
 
 from fints.client import FinTS3PinTanClient, NeedTANResponse, NeedVOPResponse, TransactionResponse
 from fints.exceptions import FinTSClientPINError, FinTSClientError
-from sepaxml import SepaTransfer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logging.getLogger("fints").setLevel(logging.WARNING)
@@ -345,23 +344,19 @@ def ueberweisen(zugang, auftrag):
         zweck = str(p["zweck"])
     if auftrag.get("summe") is not None and abs(Decimal(str(auftrag["summe"])) - summe) > Decimal("0.005"):
         raise RuntimeError("Summe passt nicht zu den Posten – Auftrag nicht ausgeführt.")
-    sepa = SepaTransfer({"name": KONTOINHABER[:70], "IBAN": IBAN, "batch": False, "currency": "EUR", "domestic": True}, clean=True)
-    sepa.add_payment({
-        "name": str(p["name"])[:70],
-        "IBAN": re.sub(r"\s+", "", str(p["iban"])).upper(),
-        "amount": cent,
-        "execution_date": dt.date.today(),
-        "description": zweck[:140],
-        "endtoend_id": f"VH{auftrag['id']}"[:35],
-    })
-    xml = sepa.export(validate=True).decode()
-
     client = neuer_client(zugang)
     wer = zugang.name
     with client:
         freigeben(client, client.init_tan_response, auftrag["id"], "Anmeldung: bitte in der S-pushTAN-App freigeben.", wer)
         konto = konto_finden(client, auftrag["id"], wer)
-        antwort = client.sepa_transfer(konto, xml)
+        # Weg der Bibliothek: SEPA-Format, das die Bank anbietet (pain.001.001.09 vor .03 – .03 ist
+        # seit 11/2025 abgekündigt), Ausführungsdatum 1999-01-01 = „sofort“ (DK-Konvention)
+        hispas = client.bpd.find_segment_first("HISPAS")
+        log.info("SEPA-Formate der Bank: %s", list(hispas.parameter.supported_sepa_formats) if hispas else "?")
+        antwort = client.simple_sepa_transfer(
+            konto, re.sub(r"\s+", "", str(p["iban"])).upper(), None, str(p["name"])[:70], summe,
+            KONTOINHABER[:70], zweck[:140], endtoend_id=f"VH{auftrag['id']}"[:35],
+        )
         if isinstance(antwort, NeedVOPResponse):
             ergebnis = getattr(antwort.vop_result, "vop_single_result", None)
             art = getattr(ergebnis, "result", "") if ergebnis else ""
