@@ -175,10 +175,26 @@ class FreigabeNoetig(Exception):
     """Die Bank will eine pushTAN, aber es wartet niemand darauf (automatischer Abruf)."""
 
 
+def abfrage_takt(client):
+    """Wartezeiten und Höchstzahl der Statusabfragen bei pushTAN, wie die Bank sie vorgibt (BPD)."""
+    try:
+        p = client.get_tan_mechanisms()[client.get_current_tan_mechanism()]
+    except Exception:  # noqa: BLE001
+        p = None
+    erste = getattr(p, "wait_before_first_poll", None) or 5
+    naechste = getattr(p, "wait_before_next_poll", None) or 3
+    hoechstens = getattr(p, "decoupled_max_poll_number", None) or 0
+    automatisch = getattr(p, "automated_polling_allowed", None)
+    return max(int(erste), 2), max(int(naechste), 2), int(hoechstens), automatisch
+
+
 def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App freigeben.", wer=None):
-    """NeedTANResponse abarbeiten: bei pushTAN warten, bis in der App bestätigt wurde."""
+    """NeedTANResponse abarbeiten: bei pushTAN warten, bis in der App bestätigt wurde.
+    Fragt im Takt der Bank nach (Wartezeit vor der ersten/nächsten Abfrage, Höchstzahl)."""
     start = time.monotonic()
     gemeldet = False
+    abfragen = 0
+    erste, naechste, hoechstens, automatisch = abfrage_takt(client)
     while isinstance(antwort, NeedTANResponse):
         if auftrag_id is None:
             raise FreigabeNoetig()
@@ -190,9 +206,17 @@ def freigeben(client, antwort, auftrag_id=None, text="Bitte in der S-pushTAN-App
                 text = text.replace("in der S-pushTAN-App", f"in der S-pushTAN-App ({wer})")
             auftrag_setzen(auftrag_id, status="tan", meldung=f"{text} {hinweis}".strip()[:1000])
             gemeldet = True
+            log.info("pushTAN: erste Abfrage nach %ss, dann alle %ss, höchstens %s, automatisch erlaubt: %s", erste, naechste, hoechstens or "∞", automatisch)
         if time.monotonic() - start > TAN_WARTEN:
             raise RuntimeError("Keine Freigabe in der S-pushTAN-App bekommen – bitte nochmal versuchen.")
-        time.sleep(3)
+        if hoechstens and abfragen >= hoechstens:
+            raise RuntimeError("Die Freigabe kam nicht rechtzeitig (Höchstzahl der Nachfragen bei der Bank erreicht) – bitte nochmal versuchen und zügig in der App freigeben.")
+        time.sleep(erste if abfragen == 0 else naechste)
+        abfragen += 1
+        # Die Empfängerprüfung ist an dieser Stelle schon erledigt (3091 „VOP-Ausführungsauftrag nicht
+        # benötigt“). python-fints würde bei jeder Nachfrage erneut einen VoP-Ausführungsauftrag (HKVPA)
+        # mitschicken – das lehnt die Sparkasse nach der Freigabe mit 9050/9010 ab.
+        antwort.vop_result = None
         antwort = client.send_tan(antwort, "")
     if gemeldet:
         auftrag_setzen(auftrag_id, status="laeuft", meldung="Freigegeben, läuft …")
