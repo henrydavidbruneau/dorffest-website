@@ -45,7 +45,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logging.getLogger("fints").setLevel(logging.WARNING)
 log = logging.getLogger("bank")
 
-# ---------- Einstellungen (hetzner/.env) ----------
+# ---------- Einstellungen (bank.env auf dem Server, Vorlage hetzner/bank.env.example) ----------
 DIRECTUS = os.environ.get("BANK_DIRECTUS_URL", "http://directus:8055").rstrip("/")
 TOKEN = os.environ.get("BANK_DIRECTUS_TOKEN", "")
 BLZ = os.environ.get("BANK_BLZ", "")
@@ -73,6 +73,7 @@ class Zugang:
         self.pin = pin
         self.name = name  # für Meldungen/Logs: das Kürzel, z.B. „Bruno“ (im Vereinsheim steht der Profilname)
         self.gesperrt = False  # PIN abgelehnt → nicht mehr probieren (sonst sperrt die Bank)
+        self.vollstaendig = bool(nutzer and pin)  # ohne Anmeldename/PIN wird der Zugang übersprungen
         # Einzelzugang behält den alten Dateinamen
         self.zustand = os.path.join(DATEN, "fints.bin" if schluessel == "standard" else f"fints-{schluessel}.bin")
 
@@ -91,11 +92,12 @@ def zugaenge_lesen():
 
 
 ZUGAENGE = zugaenge_lesen()
-STANDARD = ZUGAENGE[0]  # für den automatischen Abruf
+# für den automatischen Abruf und Aufträge ohne eigenen Zugang: der erste vollständige
+STANDARD = next((z for z in ZUGAENGE if z.vollstaendig), ZUGAENGE[0])
 
 
 def zugang_fuer(schluessel):
-    return next((z for z in ZUGAENGE if z.schluessel == schluessel), STANDARD)
+    return next((z for z in ZUGAENGE if z.schluessel == schluessel and z.vollstaendig), STANDARD)
 
 
 def beenden(*_):
@@ -154,6 +156,8 @@ def zustand_speichern(zugang, client):
 
 
 def neuer_client(zugang):
+    if not zugang.vollstaendig:
+        raise RuntimeError(f"Für den Zugang „{zugang.name}“ fehlen Anmeldename oder PIN in bank.env.")
     if zugang.gesperrt:
         raise RuntimeError(f"Der Zugang „{zugang.name}“ ist angehalten (PIN wurde abgelehnt). Nach dem Korrigieren: docker compose restart bank")
     zustand = zustand_laden(zugang)
@@ -164,7 +168,7 @@ def neuer_client(zugang):
 
 def zugaenge_melden():
     """Dem Vereinsheim sagen, welche Zugänge es gibt und wem sie gehören (keine PINs, keine Anmeldenamen)."""
-    kasse_setzen(bank_zugaenge=[{"schluessel": z.schluessel, "name": z.name, "eingerichtet": bool(zustand_laden(z)) and not z.gesperrt, "vereinsheim": z.vereinsheim} for z in ZUGAENGE])
+    kasse_setzen(bank_zugaenge=[{"schluessel": z.schluessel, "name": z.name, "eingerichtet": z.vollstaendig and bool(zustand_laden(z)) and not z.gesperrt, "vereinsheim": z.vereinsheim} for z in ZUGAENGE])
 
 
 class FreigabeNoetig(Exception):
@@ -336,7 +340,7 @@ def pin_abgelehnt(zugang):
     log.error("PIN für Zugang %s abgelehnt – Zugang angehalten", zugang.schluessel)
     zugang.gesperrt = True
     zugaenge_melden()
-    kasse_setzen(bank_status="fehler", bank_meldung=f"PIN von „{zugang.name}“ abgelehnt – dieser Zugang ist angehalten. In hetzner/.env korrigieren, dann: docker compose up -d bank")
+    kasse_setzen(bank_status="fehler", bank_meldung=f"PIN von „{zugang.name}“ abgelehnt – dieser Zugang ist angehalten. In bank.env korrigieren, dann: docker compose up -d bank")
 
 
 def bearbeiten(auftrag):
@@ -358,7 +362,7 @@ def bearbeiten(auftrag):
 
 def automatisch():
     # über den ersten eingerichteten Zugang (STANDARD zuerst)
-    zugang = next((z for z in [STANDARD, *ZUGAENGE] if zustand_laden(z) and not z.gesperrt), None)
+    zugang = next((z for z in [STANDARD, *ZUGAENGE] if z.vollstaendig and zustand_laden(z) and not z.gesperrt), None)
     if not zugang:
         return
     try:
@@ -374,20 +378,23 @@ def automatisch():
 
 def main():
     pflicht = {"BANK_DIRECTUS_TOKEN": TOKEN, "BANK_BLZ": BLZ, "BANK_FINTS_URL": FINTS_URL, "BANK_IBAN": IBAN, "BANK_PRODUKT_ID": PRODUKT}
-    for z in ZUGAENGE:
-        vorsilbe = "BANK" if z.schluessel == "standard" else f"BANK_{z.schluessel.upper()}"
-        pflicht[f"{vorsilbe}_NUTZER"] = z.nutzer
-        pflicht[f"{vorsilbe}_PIN"] = z.pin
     fehlt = [n for n, w in pflicht.items() if not w]
+    # Zugänge ohne Anmeldename/PIN (z.B. noch nicht ausgefüllt) überspringen statt alles anzuhalten
+    for z in ZUGAENGE:
+        if not z.vollstaendig:
+            vorsilbe = "BANK" if z.schluessel == "standard" else f"BANK_{z.schluessel.upper()}"
+            log.warning("Zugang „%s“ übersprungen: %s_NUTZER oder %s_PIN fehlt in bank.env", z.name, vorsilbe, vorsilbe)
+    if not any(z.vollstaendig for z in ZUGAENGE):
+        fehlt.append("mindestens ein Zugang mit …_NUTZER und …_PIN")
     if fehlt:
-        log.error("Es fehlen Einstellungen in hetzner/.env: %s – Dienst wartet.", ", ".join(fehlt))
+        log.error("Es fehlen Einstellungen in bank.env: %s – Dienst wartet.", ", ".join(fehlt))
         while laeuft:
             time.sleep(60)
         return
     zugaenge_melden()
-    if not any(zustand_laden(z) for z in ZUGAENGE):
+    if not any(z.vollstaendig and zustand_laden(z) for z in ZUGAENGE):
         kasse_setzen(bank_status="fehler", bank_meldung="Bank-Dienst läuft, ist aber noch nicht eingerichtet (einrichten.py).")
-    log.info("Bank-Dienst läuft (Konto %s…, Zugänge: %s, Abruf alle %s h)", IBAN[:8], ", ".join(z.name for z in ZUGAENGE), ABRUF_STUNDEN)
+    log.info("Bank-Dienst läuft (Konto %s…, Zugänge: %s, Abruf alle %s h)", IBAN[:8], ", ".join(z.name for z in ZUGAENGE if z.vollstaendig), ABRUF_STUNDEN)
     naechster_abruf = 0.0
     lebenszeichen = 0.0
     while laeuft:

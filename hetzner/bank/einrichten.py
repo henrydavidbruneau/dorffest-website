@@ -41,7 +41,7 @@ def main():
     vorsilbe = "BANK" if zugang.schluessel == "standard" else f"BANK_{zugang.schluessel.upper()}"
     fehlt = [n for n, w in {"BANK_BLZ": bank.BLZ, "BANK_FINTS_URL": bank.FINTS_URL, "BANK_PRODUKT_ID": bank.PRODUKT, f"{vorsilbe}_NUTZER": zugang.nutzer, f"{vorsilbe}_PIN": zugang.pin}.items() if not w]
     if fehlt:
-        raise SystemExit(f"Erst in hetzner/.env eintragen: {', '.join(fehlt)}")
+        raise SystemExit(f"Erst in bank.env eintragen: {', '.join(fehlt)}")
     print(f"Richte Zugang „{zugang.name}“ ein (Anmeldename {zugang.nutzer[:3]}…).")
     zustand = bank.zustand_laden(zugang)
     client = bank.FinTS3PinTanClient(bank.BLZ, zugang.nutzer, zugang.pin, bank.FINTS_URL, product_id=bank.PRODUKT, from_data=zustand)
@@ -79,7 +79,7 @@ def main():
             saldo = warten(client, client.get_balance(konto))
             print(f"\nKontostand: {saldo.amount if saldo else '?'}")
         else:
-            print(f"\n⚠ BANK_IBAN ({bank.IBAN or 'leer'}) ist nicht dabei – bitte in hetzner/.env korrigieren.")
+            print(f"\n⚠ BANK_IBAN ({bank.IBAN or 'leer'}) ist nicht dabei – bitte in bank.env korrigieren.")
     bank.zustand_speichern(zugang, client)
     print(f"\nGespeichert in {zugang.zustand}. Jetzt: docker compose up -d bank (bzw. restart)")
     bank.zugaenge_melden()
