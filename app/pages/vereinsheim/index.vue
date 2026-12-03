@@ -114,7 +114,7 @@ const kacheln = computed<Kachel[]>(() => {
     { titel: 'Dorfanzeiger', text: 'Artikel schreiben, Leserbriefe lesen, Gastbeiträge prüfen.', to: '/vereinsheim/dorfanzeiger', link: 'Zum Redaktionstisch', icon: 'dorfanzeiger', neu: !!(n?.gastbeitraege || n?.leserbriefe), tape: 'mitte', farbe: 'flieder' },
     { titel: 'Ideensammlung', text: 'Vorschläge von außen, die Ideenwand und das Plenum.', to: '/vereinsheim/ideensammlung', link: 'Ideen sortieren', icon: 'ideen', neu: !!(n?.vorschlaege || n?.ideen), tape: 'rechts', farbe: 'gelb' },
     { titel: 'Über uns', text: 'Stimmen aus dem Verein und die Fragen auf der Startseite.', to: '/vereinsheim/ueber-uns', link: 'Stimmen & Fragen', icon: 'ueber', neu: false, tape: 'links', farbe: 'flieder' },
-    { titel: 'Kasse', text: 'Etwas ausgelegt? Hier einreichen, wir zahlen es zurück.', to: '/vereinsheim/kassenbuch', link: 'Auslage einreichen', icon: 'kasse', neu: !!(ich.value?.vorstand && n?.kasse), tape: 'mitte', farbe: 'gelb' },
+    { titel: 'Kasse', text: 'Etwas ausgelegt? Hier einreichen, wir zahlen es zurück.', to: '/vereinsheim/kassenbuch', link: 'Auslage einreichen', icon: 'kasse', neu: !!(ich.value?.kasse && n?.kasse), tape: 'mitte', farbe: 'gelb' },
     ...(ich.value?.vorstand ? [{ titel: 'Mitglieder', text: 'Anträge entscheiden, Mitgliederliste und Vereinsdaten.', to: '/vereinsheim/mitglieder', link: 'Zur Mitgliederliste', icon: 'mitglieder' as const, neu: !!n?.antraege, tape: 'rechts' as const, farbe: 'flieder' as const }] : []),
   ]
 })

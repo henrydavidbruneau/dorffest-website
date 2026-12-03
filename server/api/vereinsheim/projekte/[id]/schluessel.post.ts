@@ -1,8 +1,8 @@
-// POST /api/vereinsheim/projekte/:id/schluessel – neuen Projektschlüssel erzeugen (nur Vorstand).
+// POST /api/vereinsheim/projekte/:id/schluessel – neuen Projektschlüssel erzeugen (nur Kasse).
 // Der Schlüssel wird genau einmal angezeigt; gespeichert wird nur sein Hash. Ein neuer Schlüssel
 // macht den alten sofort ungültig.
 export default defineEventHandler(async (event) => {
-  await nurVorstand(event)
+  await nurKasse(event)
   const id = Number(getRouterParam(event, 'id'))
   const projekt = await directusPerson<{ id: number, slug: string }>(event, `/items/projekte/${id}`, { query: { fields: 'id,slug' } })
   const schluessel = neuerSchluessel(projekt.slug)

@@ -13,9 +13,10 @@ BANK_ABRUF_STUNDEN selbst ab; verlangt die Bank dabei eine Freigabe, setzt er nu
 `kasse.bank_status = tan_noetig` und wartet auf einen Abruf aus dem Vereinsheim.
 
 Mehrere Online-Banking-Zugänge (z.B. Bruno und Schatzmeister*in, jede*r mit eigener
-S-pushTAN-App): BANK_ZUGAENGE=bruno,kasse und je Zugang BANK_BRUNO_NUTZER/_PIN/_NAME usw.
-Das Vereinsheim wählt pro Auftrag, über wen freigegeben wird (Feld `zugang`). Ohne
-BANK_ZUGAENGE gilt ein einzelner Zugang aus BANK_NUTZER/BANK_PIN.
+S-pushTAN-App): BANK_ZUGAENGE=bruno,kasse und je Zugang BANK_BRUNO_NUTZER/_PIN/_NAME/_VEREINSHEIM.
+_VEREINSHEIM = Benutzername oder E-Mail im Vereinsheim: Wer dort angemeldet einen Abruf oder eine
+Überweisung startet, gibt automatisch über den eigenen Zugang frei (Feld `zugang` am Auftrag).
+Ohne BANK_ZUGAENGE gilt ein einzelner Zugang aus BANK_NUTZER/BANK_PIN (+ BANK_VEREINSHEIM).
 
 Einmalig vorher je Zugang: `python einrichten.py <zugang>` (TAN-Verfahren wählen, Gerät
 freigeben), siehe README.md.
@@ -63,8 +64,10 @@ laeuft = True
 class Zugang:
     """Ein Online-Banking-Zugang (Anmeldename + PIN) mit eigener S-pushTAN-App."""
 
-    def __init__(self, schluessel, nutzer, pin, name):
+    def __init__(self, schluessel, nutzer, pin, name, vereinsheim=""):
         self.schluessel = schluessel
+        # Vereinsheim-Logins (Benutzername oder E-Mail, mehrere mit Komma), denen dieser Zugang gehört
+        self.vereinsheim = [v.strip().lower() for v in vereinsheim.split(",") if v.strip()]
         self.nutzer = nutzer  # Anmeldename / Legitimations-ID im Online-Banking
         self.pin = pin
         self.name = name  # wie er im Vereinsheim heißt, z.B. „Bruno“
@@ -76,13 +79,13 @@ class Zugang:
 def zugaenge_lesen():
     liste = [z.strip().lower() for z in os.environ.get("BANK_ZUGAENGE", "").split(",") if z.strip()]
     if not liste:
-        return [Zugang("standard", os.environ.get("BANK_NUTZER", ""), os.environ.get("BANK_PIN", ""), os.environ.get("BANK_NAME", "Online-Banking"))]
+        return [Zugang("standard", os.environ.get("BANK_NUTZER", ""), os.environ.get("BANK_PIN", ""), os.environ.get("BANK_NAME", "Online-Banking"), os.environ.get("BANK_VEREINSHEIM", ""))]
     ergebnis = []
     for z in liste:
         if not re.fullmatch(r"[a-z0-9]{1,20}", z):
             raise SystemExit(f"BANK_ZUGAENGE: „{z}“ – nur a–z und 0–9")
         gross = z.upper()
-        ergebnis.append(Zugang(z, os.environ.get(f"BANK_{gross}_NUTZER", ""), os.environ.get(f"BANK_{gross}_PIN", ""), os.environ.get(f"BANK_{gross}_NAME", z.capitalize())))
+        ergebnis.append(Zugang(z, os.environ.get(f"BANK_{gross}_NUTZER", ""), os.environ.get(f"BANK_{gross}_PIN", ""), os.environ.get(f"BANK_{gross}_NAME", z.capitalize()), os.environ.get(f"BANK_{gross}_VEREINSHEIM", "")))
     return ergebnis
 
 
@@ -159,8 +162,8 @@ def neuer_client(zugang):
 
 
 def zugaenge_melden():
-    """Dem Vereinsheim sagen, welche Zugänge es gibt (Auswahl „Freigabe über …“)."""
-    kasse_setzen(bank_zugaenge=[{"schluessel": z.schluessel, "name": z.name, "eingerichtet": bool(zustand_laden(z)) and not z.gesperrt} for z in ZUGAENGE])
+    """Dem Vereinsheim sagen, welche Zugänge es gibt und wem sie gehören (keine PINs, keine Anmeldenamen)."""
+    kasse_setzen(bank_zugaenge=[{"schluessel": z.schluessel, "name": z.name, "eingerichtet": bool(zustand_laden(z)) and not z.gesperrt, "vereinsheim": z.vereinsheim} for z in ZUGAENGE])
 
 
 class FreigabeNoetig(Exception):

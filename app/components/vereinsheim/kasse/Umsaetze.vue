@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kontoumsätze (Vorstand): kommen vom Bank-Dienst oder per CSV-Upload. Jeder Umsatz bekommt eine
+// Kontoumsätze (Kasse): kommen vom Bank-Dienst oder per CSV-Upload. Jeder Umsatz bekommt eine
 // Buchung – neu buchen, einer vorhandenen Buchung zuordnen (z.B. ausgezahlte Auslage) oder ignorieren.
 import type { BuchungVorlage, KasseBuchung, KasseUmsatz } from '#shared/types/kasse'
 

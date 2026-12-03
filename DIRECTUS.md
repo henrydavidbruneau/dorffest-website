@@ -38,7 +38,8 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 |---|---|---|
 | `Server` | Server-User (Token auf Netlify) | liest Veröffentlichtes, legt Einreichungen an |
 | `Mitglied` | alle Vereinsmitglieder mit Vereinsheim-Zugang | Inhalte pflegen, Anmeldungen sehen, eigene Auslagen |
-| `Vorstand` | Vorstand (zusätzlich zu `Mitglied`) | Mitgliedsanträge, Mitgliederliste, alle Auslagen, Kasse |
+| `Vorstand` | Vorstand (zusätzlich zu `Mitglied`) | Mitgliedsanträge, Mitgliederliste, Post; von der Kasse nur der Kontostand |
+| `Kasse` | wer die Kasse führt – **keine Rolle**, in Directus beim User unter „Policies“ zusätzlich zur Rolle anhängen | alle Auslagen, Kassenbuch, Kontoumsätze, Bank-Aufträge, Projekte, Belege, Beiträge nachtragen |
 | `Bank` | User `bank-dienst` (Token im Bank-Dienst auf Hetzner, `hetzner/bank/`) | Bank-Aufträge abholen, Kontoumsätze anlegen, Kontostand eintragen |
 
 ## Collections im Überblick
@@ -376,8 +377,9 @@ Statuswechsel, nur Kennungen).
 ### `kasse` (Singleton, nur Vorstand)
 `freigabe_ab` (€, Standard 100), `gesperrt_bis` (Datum: Jahresabschluss, davor keine Buchungen),
 `kontostand`, `kontostand_am`, `bank_status` (`nicht_eingerichtet` · `ok` · `tan_noetig` · `fehler`),
-`bank_meldung`, `bank_lebenszeichen`, `bank_zugaenge` (JSON `[{ schluessel, name, eingerichtet }]`:
-die Online-Banking-Zugänge, z.B. Bruno und Schatzmeister*in) – die letzten sechs schreibt der Bank-Dienst.
+`bank_meldung`, `bank_lebenszeichen`, `bank_zugaenge` (JSON `[{ schluessel, name, eingerichtet,
+vereinsheim }]`: die Online-Banking-Zugänge und wem sie gehören – `vereinsheim` = Benutzernamen/
+E-Mails; wer im Vereinsheim abruft oder überweist, gibt über den eigenen Zugang frei) – die letzten sechs schreibt der Bank-Dienst.
 
 ### `buchungen` (Kassenbuch, nur Vorstand)
 
@@ -523,9 +525,15 @@ Flow „Push: Post-Benachrichtigungen bei Rollenwechsel aus“ (mit Test-User ge
   `eingereicht`. Dateien: alles außer fremden Belegen lesen/bearbeiten, hochladen (nicht
   löschen). Ordner lesen. User: `id`, Name, `email`, `avatar`, `benutzername` aller lesen; eigenes
   Konto (Name, E-Mail, Passwort, Avatar) bearbeiten.
-- **`Vorstand`:** alles auf allen Collections und Dateien, User lesen (auch `iban`/`kontoinhaber_in`
-  für Erstattungen). **Ausnahme Kassenbuch:** `buchungen` werden nie geändert oder gelöscht, nur
-  storniert (Gegenbuchung); ändern lassen sich nur Belege, Notiz, Kontoumsatz und `storniert`.
+- **`Vorstand`:** alles auf allen Collections außer der Kasse (`auslagen`, `auslagen_belege`,
+  `kasse`, `projekte`, `buchungen`, `bank_*`) – von `kasse` nur `kontostand`, `kontostand_am`,
+  `bank_status` lesen; Dateien außer fremden Belegen; User lesen (ohne Bankverbindung).
+- **`Kasse`** (Policy ohne Rolle, beim User angehängt): alles auf `auslagen`, `auslagen_belege`,
+  `projekte`, `kasse` (lesen/ändern); `buchungen` anlegen/lesen, ändern nur Belege, Notiz,
+  Kontoumsatz, `storniert` (nie löschen – stornieren); `bank_umsaetze`/`bank_auftraege` anlegen,
+  lesen, ändern; Dateien im Ordner `belege`; `mitglieder` lesen (Name, Beitrag) und
+  `beitrag_bezahlt_bis` ändern; User lesen inkl. `iban`/`kontoinhaber_in`. Das Setup-Skript hat
+  diese Rechte 12/2026 vom Vorstand hierher verschoben (`RECHTE_ENTFERNEN`).
 - **`Bank`:** nur `bank_auftraege` (lesen, `status`/`meldung`/`erledigt_am` setzen),
   `bank_umsaetze` (anlegen, `schluessel` lesen), `kasse` (lesen, Kontostand/Bank-Status schreiben). Vorstandsleute bekommen
   **beide** Policies (`Mitglied` + `Vorstand`). User anlegen/Policies vergeben bleibt beim Admin

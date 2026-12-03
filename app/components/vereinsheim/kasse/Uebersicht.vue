@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kassen-Übersicht (Vorstand): Kontostand laut Bank und laut Kassenbuch, Barkasse, was zu tun ist,
+// Kassen-Übersicht (Kasse): Kontostand laut Bank und laut Kassenbuch, Barkasse, was zu tun ist,
 // Bankanbindung (Abruf, laufende Aufträge mit pushTAN-Hinweis) und die Freigabe-Grenze.
 import type { KasseUeberblick } from '#shared/types/kasse'
 
@@ -14,14 +14,15 @@ const abweichung = computed(() => {
   const d = Math.round((Number(k.value.kontostand) - props.stand.bank) * 100) / 100
   return Math.abs(d) >= 0.01 ? d : 0
 })
-const bankZugang = useBankZugang(() => props.stand?.kasse.bank_zugaenge)
+const { ich } = useVereinsheimIch()
+const zugangName = (schluessel: string | null | undefined) => props.stand?.kasse.bank_zugaenge.find(z => z.schluessel === schluessel)?.name ?? null
 const laeuft = computed(() => props.stand?.auftraege.some(a => ['offen', 'laeuft', 'tan'].includes(a.status)) ?? false)
 const BANK_STATUS = { nicht_eingerichtet: 'Nicht eingerichtet', ok: 'Verbunden', tan_noetig: 'Freigabe nötig', fehler: 'Fehler' }
 const AUFTRAG_STATUS = { offen: 'wartet auf den Bank-Dienst', laeuft: 'läuft', tan: 'bitte in der S-pushTAN-App freigeben', erledigt: 'erledigt', fehler: 'fehlgeschlagen' }
 
 async function abrufen() {
   try {
-    await $fetch('/api/vereinsheim/kasse/abrufen', { method: 'POST', body: { zugang: bankZugang.aktiv.value || undefined } })
+    await $fetch('/api/vereinsheim/kasse/abrufen', { method: 'POST' })
     zeige('Abruf beauftragt.')
     emit('geaendert')
   }
@@ -94,12 +95,16 @@ async function grenzeSpeichern() {
       <p v-if="k?.bank_meldung" class="ueber__meldung">{{ k.bank_meldung }}</p>
       <template v-if="bankDa">
         <div class="ueber__zeile">
-          <BasisFeld v-if="bankZugang.mehrere.value" v-model="bankZugang.aktiv.value" label="Freigabe per pushTAN über" name="bank-zugang" :optionen="bankZugang.optionen.value" />
           <BasisKnopf groesse="klein" variante="outline" :disabled="laeuft" @click="abrufen">{{ laeuft ? 'Läuft …' : 'Kontostand + Umsätze jetzt abrufen' }}</BasisKnopf>
         </div>
+        <p class="ueber__klein">
+          <template v-if="ich?.bank_zugang?.eingerichtet">Freigaben gehen an deine S-pushTAN-App (Bank-Zugang „{{ ich.bank_zugang.name }}“).</template>
+          <template v-else-if="ich?.bank_zugang">Dein Bank-Zugang „{{ ich.bank_zugang.name }}“ ist noch nicht eingerichtet oder angehalten.</template>
+          <template v-else-if="k?.bank_zugaenge.length">Für dich ist kein eigener Bank-Zugang hinterlegt: Abrufen geht über „{{ k.bank_zugaenge[0]?.name }}“, Überweisen per GiroCode.</template>
+        </p>
         <ul v-if="stand.auftraege.length" class="ueber__auftraege">
           <li v-for="a in stand.auftraege" :key="a.id" :class="{ 'ist-tan': a.status === 'tan', 'ist-fehler': a.status === 'fehler' }">
-            <strong>{{ a.art === 'abruf' ? 'Abruf' : `Überweisung ${euro(a.summe)}` }}</strong><template v-if="bankZugang.name(a.zugang)"> ({{ bankZugang.name(a.zugang) }})</template>: {{ AUFTRAG_STATUS[a.status] }}
+            <strong>{{ a.art === 'abruf' ? 'Abruf' : `Überweisung ${euro(a.summe)}` }}</strong><template v-if="zugangName(a.zugang)"> ({{ zugangName(a.zugang) }})</template>: {{ AUFTRAG_STATUS[a.status] }}
             <span v-if="a.meldung" class="ueber__klein"> – {{ a.meldung }}</span>
           </li>
         </ul>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Jahresabschluss (Vorstand): Einnahmen/Ausgaben je steuerlichem Bereich und Kategorie (Grundlage
+// Jahresabschluss (Kasse): Einnahmen/Ausgaben je steuerlichem Bereich und Kategorie (Grundlage
 // für Kassenbericht und Steuererklärung), Export als CSV und Archiv (ZIP mit allen Belegen),
 // Jahr abschließen (danach keine Buchungen mehr mit Datum in diesem Jahr).
 import { zipSync, strToU8 } from 'fflate'

@@ -78,7 +78,7 @@ export interface KasseUmsatz {
 export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, zugang: string | null, date_created: string }
 
 /** Online-Banking-Zugang laut Bank-Dienst (wessen S-pushTAN-App freigibt) */
-export interface BankZugang { schluessel: string, name: string, eingerichtet: boolean }
+export interface BankZugang { schluessel: string, name: string, eingerichtet: boolean, /** zugehörige Vereinsheim-Logins (Benutzername/E-Mail) */ vereinsheim?: string[] }
 
 export interface KasseUeberblick {
   kasse: {

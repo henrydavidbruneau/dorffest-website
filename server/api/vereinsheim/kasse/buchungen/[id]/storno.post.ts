@@ -1,10 +1,10 @@
-// POST /api/vereinsheim/kasse/buchungen/:id/storno { grund } – Buchung aufheben (nur Vorstand)
+// POST /api/vereinsheim/kasse/buchungen/:id/storno { grund } – Buchung aufheben (nur Kasse)
 // Nichts wird gelöscht: Es entsteht eine Gegenbuchung mit umgekehrtem Betrag und heutigem Datum.
 // Ein zugeordneter Kontoumsatz wird wieder frei (zum neu Buchen).
 interface BuchungRoh { id: number, belegnummer: string, betrag: string, konto: 'bank' | 'bar' | 'ohne', kategorie: string, bereich: 'ideell', text: string, gegenpartei: string | null, termin: number | null, mitglied: number | null, auslage: number | null, bank_umsatz: number | null, storno_von: number | null, storniert: boolean | null }
 
 export default defineEventHandler(async (event) => {
-  await nurVorstand(event)
+  await nurKasse(event)
   const id = Number(getRouterParam(event, 'id'))
   const body = await leseBody(event)
   const grund = text(body.grund, 150)

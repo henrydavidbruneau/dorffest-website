@@ -9,10 +9,13 @@
 //   • hängt `Server` an den User `website-server` (dessen Token liegt auf Netlify)
 //   • hängt `Bank` an den User `bank-dienst` (Token im Bank-Dienst auf Hetzner), falls es ihn gibt
 //   • Rollen `Mitglied` (Policy Mitglied) und `Vorstand` (Mitglied + Vorstand)
+//   • Policy `Kasse` (ohne Rolle): wer die Kasse führt – in Directus beim User unter „Policies“
+//     zusätzlich zur Rolle anhängen
 //   • Flows: Kleinanzeigen max. 4, Abgelehntes nach 6 Monaten löschen
 //
-// Bestehendes wird nie geändert oder gelöscht – Ausnahme: an vorhandene Rechte werden neue
-// Felder aus dem Bauplan angehängt. Weicht ein Recht sonst ab, meldet das Skript es nur. Beliebig oft ausführbar. Die öffentliche Rolle bekommt keine Rechte.
+// Bestehendes wird nie geändert oder gelöscht – Ausnahmen: an vorhandene Rechte werden neue
+// Felder aus dem Bauplan angehängt, und was in RECHTE_ENTFERNEN steht (z.B. Kassenrechte, die vom
+// Vorstand zur Policy Kasse umgezogen sind), wird gezielt entfernt. Weicht ein Recht sonst ab, meldet das Skript es nur. Beliebig oft ausführbar. Die öffentliche Rolle bekommt keine Rechte.
 //
 // Aufruf (Node 22+, im Projektordner):
 //
@@ -942,7 +945,8 @@ const FLOWS = [
 const POLICIES = {
   Server: { icon: 'dns', description: 'Website (Netlify): liest Veröffentlichtes, legt Einreichungen an. Token: NUXT_DIRECTUS_TOKEN.' },
   Mitglied: { icon: 'groups', description: 'Vereinsmitglieder im Vereinsheim: Inhalte pflegen, Anmeldungen sehen, eigene Auslagen.' },
-  Vorstand: { icon: 'workspace_premium', description: 'Vorstand (zusätzlich zu Mitglied): Mitgliedsanträge, Mitgliederliste, alle Auslagen, Kasse.' },
+  Vorstand: { icon: 'workspace_premium', description: 'Vorstand (zusätzlich zu Mitglied): Mitgliedsanträge, Mitgliederliste, Post; von der Kasse nur den Kontostand.' },
+  Kasse: { icon: 'savings', description: 'Kasse führen (zusätzlich zur Rolle, beim User anhängen): alle Auslagen, Kassenbuch, Kontoumsätze, Bank, Projekte, Jahresabschluss.' },
   Bank: { icon: 'account_balance', description: 'Bank-Dienst (Hetzner, FinTS): Aufträge abholen, Kontostand und Umsätze eintragen. Token: BANK_DIRECTUS_TOKEN.' },
 }
 
@@ -958,6 +962,10 @@ const CRUD = ['create', 'read', 'update', 'delete']
 const all = (collection, actions = CRUD) => actions.map((action) => ({ collection, action, fields: ['*'] }))
 // Kassenbuch-Collections mit eigenen (engeren) Vorstands-Rechten
 const KASSENBUCH = new Set(['buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege'])
+// Alles, was nur die Policy Kasse darf (der Vorstand bekommt davon nichts mehr)
+const KASSE_COLLECTIONS = new Set([...KASSENBUCH, 'auslagen', 'auslagen_belege', 'kasse', 'projekte'])
+// Dateien: Belege sieht nur, wer sie hochgeladen hat, und die Kasse
+const KEINE_FREMDEN_BELEGE = { _or: [{ folder: { _null: true } }, { folder: { name: { _neq: 'belege' } } }, { uploaded_by: { _eq: '$CURRENT_USER' } }] }
 
 // Ordner-IDs werden zur Laufzeit eingesetzt ($folder:name)
 const PERMISSIONS = {
@@ -1062,7 +1070,23 @@ const PERMISSIONS = {
   ],
   // Vorstand bekommt zusätzlich zu Mitglied alles (Policies addieren sich)
   Vorstand: [
-    ...COLLECTIONS.filter((c) => !KASSENBUCH.has(c.collection)).flatMap((c) => all(c.collection)),
+    ...COLLECTIONS.filter((c) => !KASSE_COLLECTIONS.has(c.collection)).flatMap((c) => all(c.collection)),
+    // Von der Kasse nur der Kontostand (Auslagen einreichen kann jede*r über die Policy Mitglied)
+    { collection: 'kasse', action: 'read', fields: ['kontostand', 'kontostand_am', 'bank_status'] },
+    { collection: 'directus_files', action: 'create', fields: ['*'] },
+    { collection: 'directus_files', action: 'read', fields: ['*'], permissions: KEINE_FREMDEN_BELEGE, aktualisieren: true },
+    { collection: 'directus_files', action: 'update', fields: ['*'], permissions: KEINE_FREMDEN_BELEGE, aktualisieren: true },
+    { collection: 'directus_files', action: 'delete', fields: ['*'], permissions: KEINE_FREMDEN_BELEGE, aktualisieren: true },
+    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role'] },
+    // Post markieren: nur Personen mit Rolle Vorstand zur Auswahl (sie sehen das Postfach)
+    { collection: 'directus_roles', action: 'read', fields: ['id', 'name'] },
+  ],
+  // Kasse: zusätzlich zur Rolle (Vorstand oder Mitglied) beim User angehängt
+  Kasse: [
+    ...all('auslagen'),
+    ...all('auslagen_belege'),
+    ...all('kasse', ['read', 'update']),
+    ...all('projekte'),
     // Kassenbuch: Buchungen werden nie geändert oder gelöscht, nur storniert (Gegenbuchung).
     // Ändern dürfen nur Belege, Notiz, Kontoumsatz und das Storno-Häkchen; Löschen nur Admins.
     ...all('buchungen', ['create', 'read']),
@@ -1070,11 +1094,13 @@ const PERMISSIONS = {
     ...all('buchungen_belege', ['create', 'read']),
     ...all('bank_umsaetze', ['create', 'read', 'update']),
     ...all('bank_auftraege', ['create', 'read', 'update']),
-    ...all('directus_files'),
-    // inkl. Bankverbindung der Mitglieder für Erstattungen aus der Kasse
-    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role', 'kontoinhaber_in', 'iban'] },
-    // Post markieren: nur Personen mit Rolle Vorstand zur Auswahl (sie sehen das Postfach)
-    { collection: 'directus_roles', action: 'read', fields: ['id', 'name'] },
+    // Mitgliedsbeiträge zuordnen und „bezahlt bis“ nachtragen
+    { collection: 'mitglieder', action: 'read', fields: ['id', 'vorname', 'nachname', 'status', 'beitrag_jahr', 'beitrag_bezahlt_bis'] },
+    { collection: 'mitglieder', action: 'update', fields: ['beitrag_bezahlt_bis'] },
+    // Bankverbindung der Mitglieder für Erstattungen
+    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'benutzername', 'email', 'kontoinhaber_in', 'iban'] },
+    // alle Belege
+    ...['read', 'update', 'delete'].map((action) => ({ collection: 'directus_files', action, fields: ['*'], permissions: { folder: { name: { _eq: 'belege' } } } })),
   ],
   // Bank-Dienst: nur Aufträge, Kontoumsätze und Kontostand – keine Mitglieder, keine Buchungen
   Bank: [
@@ -1087,6 +1113,16 @@ const PERMISSIONS = {
     { collection: 'kasse', action: 'update', fields: ['kontostand', 'kontostand_am', 'bank_status', 'bank_meldung', 'bank_lebenszeichen', 'bank_zugaenge'] },
   ],
 }
+
+// Rechte, die gezielt weg sollen (Umzug in eine andere Policy). `aktionen`: diese Rechte löschen;
+// `nurFelder`: das Recht bleibt, aber nur noch mit diesen Feldern.
+const RECHTE_ENTFERNEN = [
+  // Kasse ist seit 12/2026 eine eigene Policy – der Vorstand sieht nur noch den Kontostand
+  ...['auslagen', 'auslagen_belege', 'projekte', 'buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege'].map((collection) => ({ policy: 'Vorstand', collection, aktionen: CRUD })),
+  { policy: 'Vorstand', collection: 'kasse', aktionen: ['create', 'update', 'delete'] },
+  { policy: 'Vorstand', collection: 'kasse', aktion: 'read', nurFelder: ['kontostand', 'kontostand_am', 'bank_status'] },
+  { policy: 'Vorstand', collection: 'directus_users', aktion: 'read', nurFelder: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'status', 'last_access', 'role'] },
+]
 
 /* ── Ablauf ────────────────────────────────────────────── */
 
@@ -1194,7 +1230,27 @@ async function main() {
   }
 
   // 5. Rechte
-  const perms = DRY && Object.values(policyIds).every((id) => id.startsWith('<neu')) ? [] : await api('GET', '/permissions?limit=-1&fields=id,policy,collection,action,fields,permissions,validation,presets')
+  let perms = DRY && Object.values(policyIds).every((id) => id.startsWith('<neu')) ? [] : await api('GET', '/permissions?limit=-1&fields=id,policy,collection,action,fields,permissions,validation,presets')
+
+  // 5a. Gezielt entfernen (RECHTE_ENTFERNEN)
+  for (const r of RECHTE_ENTFERNEN) {
+    const policy = policyIds[r.policy]
+    if (!policy || policy.startsWith('<neu')) continue
+    for (const aktion of r.aktionen ?? []) {
+      const have = perms.filter((p) => p.policy === policy && p.collection === r.collection && p.action === aktion)
+      for (const h of have) {
+        await step(`${r.policy}: ${aktion} auf ${r.collection} entfernt (umgezogen)`, () => api('DELETE', `/permissions/${h.id}`))
+      }
+    }
+    if (r.nurFelder) {
+      const have = perms.find((p) => p.policy === policy && p.collection === r.collection && p.action === r.aktion)
+      if (have && !sameJson([...(have.fields || [])].sort(), [...r.nurFelder].sort())) {
+        await step(`${r.policy}: ${r.aktion} auf ${r.collection} – nur noch Felder ${r.nurFelder.join(', ')}`, () => api('PATCH', `/permissions/${have.id}`, { fields: r.nurFelder }))
+        have.fields = r.nurFelder
+      }
+    }
+  }
+  if (!DRY) perms = await api('GET', '/permissions?limit=-1&fields=id,policy,collection,action,fields,permissions,validation,presets')
   for (const [name, list] of Object.entries(PERMISSIONS)) {
     const policy = policyIds[name]
     if (!policy) continue

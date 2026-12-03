@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Projekte (Vorstand): Projekte in Trägerschaft des Vereins mit eigenem Topf, z.B. DPAT.
+// Projekte (Kasse): Projekte in Trägerschaft des Vereins mit eigenem Topf, z.B. DPAT.
 // Anlegen/Bearbeiten (Zweck, Budget, Verantwortliche, Vorstandsbeschluss), Stand je Projekt
 // (Einnahmen, Ausgaben, Rest-Budget, offene Auslagen) und der Projektschlüssel für die Schnittstelle,
 // über die das System des Projekts Auslagen einreicht (docs/projekt-schnittstelle.md).

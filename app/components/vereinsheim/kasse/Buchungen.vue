@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kassenbuch (Vorstand): alle Buchungen eines Jahres, Summen je Konto, neue Buchung, Stornieren.
+// Kassenbuch (Kasse): alle Buchungen eines Jahres, Summen je Konto, neue Buchung, Stornieren.
 import type { KasseBuchung } from '#shared/types/kasse'
 
 const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string>, aktiveProjekte?: Record<string, string> }>()

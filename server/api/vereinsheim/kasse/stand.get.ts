@@ -1,8 +1,8 @@
-// GET /api/vereinsheim/kasse/stand – Überblick für den Vorstand: Kontostand (Bank-Dienst und laut
+// GET /api/vereinsheim/kasse/stand – Überblick für die Kasse: Kontostand (Bank-Dienst und laut
 // Kassenbuch), Barkasse, offene Auslagen, Kontoumsätze ohne Buchung, laufende Bank-Aufträge.
 // Übernimmt nebenbei Überweisungen, die der Bank-Dienst inzwischen erledigt hat, ins Kassenbuch.
 export default defineEventHandler(async (event) => {
-  const person = await nurVorstand(event)
+  const person = await nurKasse(event)
   const kasse = await ladeKasse(event)
   const uebernommen = await uebernimmErledigteUeberweisungen(event, kasse, person.id).catch((e) => {
     console.error('[kasse] Überweisungen übernehmen', e?.data ?? e)

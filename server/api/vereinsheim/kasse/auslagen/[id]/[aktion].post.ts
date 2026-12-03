@@ -1,4 +1,4 @@
-// POST /api/vereinsheim/kasse/auslagen/:id/genehmigen|ablehnen|ausgezahlt|gespendet (nur Vorstand)
+// POST /api/vereinsheim/kasse/auslagen/:id/genehmigen|ablehnen|ausgezahlt|gespendet (nur Kasse)
 // genehmigen { kategorie, bereich?, projekt? } – ab `kasse.freigabe_ab` nicht durch die einreichende Person;
 //   projekt = Projekt-ID oder null (Verein allgemein), fehlt es, bleibt die Zuordnung wie eingereicht
 // ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (z.B. per GiroCode überwiesen oder bar)
@@ -7,7 +7,7 @@
 import { KATEGORIEN, BEREICHE, type Bereich } from '#shared/utils/kasse'
 
 export default defineEventHandler(async (event) => {
-  const person = await nurVorstand(event)
+  const person = await nurKasse(event)
   const id = Number(getRouterParam(event, 'id'))
   const aktion = getRouterParam(event, 'aktion')
   if (!['genehmigen', 'ablehnen', 'ausgezahlt', 'gespendet'].includes(aktion ?? '')) throw fail(404, 'aktion', 'Nicht gefunden')
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     const bereich = String(body.bereich || KATEGORIEN[kategorie].bereich) as Bereich
     if (!(bereich in BEREICHE)) throw fail(400, 'bereich', 'Bitte einen Bereich wählen.')
     const grenze = freigabeGrenze(kasse)
-    if (a.user_created === person.id && betrag >= grenze) throw fail(409, 'vier_augen', `Ab ${euroText(grenze)} muss jemand anderes aus dem Vorstand deine eigene Auslage genehmigen.`)
+    if (a.user_created === person.id && betrag >= grenze) throw fail(409, 'vier_augen', `Ab ${euroText(grenze)} muss jemand anderes aus der Kasse deine eigene Auslage genehmigen.`)
     // Projekt beim Prüfen setzen/korrigieren (z.B. vergessen beim Einreichen)
     let projekt: number | null | undefined
     if ('projekt' in body) {
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
   const konto = body.konto === 'bar' ? 'bar' : 'bank'
   const datum = typeof body.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.datum) ? body.datum : heute()
   const buchung = await verbucheAuslage(event, kasse, a, { konto, datum, von: person.id })
-  if (aktion === 'gespendet') await push('Danke für deine Spende!', `„${a.titel}“ ist als Aufwandsspende verbucht. Die Zuwendungsbestätigung kommt vom Vorstand.`)
+  if (aktion === 'gespendet') await push('Danke für deine Spende!', `„${a.titel}“ ist als Aufwandsspende verbucht. Die Zuwendungsbestätigung kommt vom Verein.`)
   else await push(konto === 'bar' ? 'Auslage bar erstattet' : 'Geld ist unterwegs', `„${a.titel}“ (${euroText(betrag)}) ist ${konto === 'bar' ? 'bar erstattet' : 'an dich überwiesen'}.`)
   return { ok: true, belegnummer: buchung.belegnummer }
 })

@@ -220,6 +220,18 @@ async function abmelden() {
         </form>
       </div>
 
+      <div v-if="ich?.kasse" class="vh-karte konto__karte">
+        <h2>Bank-Zugang (Kasse)</h2>
+        <p v-if="ich.bank_zugang" class="konto__info">
+          <strong>{{ ich.bank_zugang.name }}</strong> – {{ ich.bank_zugang.eingerichtet ? 'eingerichtet ✓' : 'noch nicht eingerichtet oder angehalten' }}<br>
+          Abrufe und Überweisungen, die du in der Kasse startest, gibst du in deiner eigenen S-pushTAN-App frei.
+        </p>
+        <p v-else class="konto__info">
+          Für dich ist noch kein Online-Banking-Zugang hinterlegt. Überweisen geht dann per GiroCode.
+        </p>
+        <p class="konto__info"><small>Anmeldename und PIN liegen nur auf dem Server des Vereins (<code>bank.env</code>), nie im Vereinsheim. Ändern: Bescheid sagen, wer den Server betreut.</small></p>
+      </div>
+
       <div class="vh-karte konto__karte">
         <h2>Passwort</h2>
         <form @submit.prevent="passwortAendern">

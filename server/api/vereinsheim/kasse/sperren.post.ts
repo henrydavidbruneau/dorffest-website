@@ -1,7 +1,7 @@
 // POST /api/vereinsheim/kasse/sperren { bis: JJJJ-MM-TT } – Jahresabschluss: bis zu diesem Tag
-// keine neuen Buchungen mehr (nur Vorstand). Zurücknehmen geht nur in Directus (Admin).
+// keine neuen Buchungen mehr (nur Kasse). Zurücknehmen geht nur in Directus (Admin).
 export default defineEventHandler(async (event) => {
-  await nurVorstand(event)
+  await nurKasse(event)
   const { bis } = await leseBody(event)
   if (typeof bis !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bis)) throw fail(400, 'bis', 'Bitte ein Datum angeben.')
   if (bis >= heute()) throw fail(400, 'bis', 'Abschließen geht nur für vergangene Tage.')

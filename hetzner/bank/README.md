@@ -37,8 +37,10 @@ GiroCode überweisen.
    (Produktkategorie „Web-Server“). Kommt nach ein paar Wochen per Mail.
 2. **Online-Banking-Zugang** zum Vereinskonto mit **pushTAN** (S-pushTAN-App auf dem Handy der
    Person, die freigibt) – oder **mehrere**: z.B. Bruno und Schatzmeister*in, jede*r mit eigenem
-   Zugang (Vollmacht fürs Vereinskonto) und eigener App. Im Vereinsheim wählt man dann bei Abruf
-   und Überweisung „Freigabe per pushTAN über …“. Nur pushTAN (Freigabe in der App) – Verfahren
+   Zugang (Vollmacht fürs Vereinskonto) und eigener App. Wer im Vereinsheim einen Abruf oder eine
+   Überweisung startet, gibt automatisch über den eigenen Zugang frei (Zuordnung über
+   `BANK_<KÜRZEL>_VEREINSHEIM` = Benutzername im Vereinsheim). Diese Personen brauchen im
+   Vereinsheim die Policy **Kasse** (Directus → User → Policies). Nur pushTAN – Verfahren
    zum Eintippen einer TAN (SMS-TAN, chipTAN) gehen mit dem Dienst nicht.
 3. **FinTS-Adresse und BLZ** der Kreissparkasse – steht in der FinTS-Bankenliste (kommt mit der
    Registrierung, wenn du dem Verteiler zustimmst) oder bei der Sparkasse erfragen. Kreissparkasse
@@ -90,9 +92,11 @@ Kreissparkasse Köln stehen schon drin) und je Zugang Name, Anmeldename und PIN:
 ```
 BANK_ZUGAENGE=bruno,kasse
 BANK_BRUNO_NAME=Bruno
+BANK_BRUNO_VEREINSHEIM=…   (Benutzername oder E-Mail im Vereinsheim)
 BANK_BRUNO_NUTZER=…        (Anmeldename oder Legitimations-ID)
 BANK_BRUNO_PIN=…           (Online-Banking-PIN, nicht die Karten-PIN)
 BANK_KASSE_NAME=Schatzmeister*in
+BANK_KASSE_VEREINSHEIM=…
 BANK_KASSE_NUTZER=…
 BANK_KASSE_PIN=…
 ```

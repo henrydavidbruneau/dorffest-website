@@ -1,4 +1,4 @@
-// Kasse im Vereinsheim (nur Vorstand): Buchungen anlegen, Auslagen verbuchen, Kontoumsätze.
+// Kasse im Vereinsheim (nur Policy Kasse): Buchungen anlegen, Auslagen verbuchen, Kontoumsätze.
 // Alles läuft mit dem Token der angemeldeten Person – Directus prüft die Rechte und vermerkt, wer
 // gebucht hat. Buchungen werden nie geändert, nur storniert (Gegenbuchung, siehe DIRECTUS.md).
 import { createHash } from 'node:crypto'
@@ -14,9 +14,11 @@ export interface KasseStand {
   bank_status: 'nicht_eingerichtet' | 'ok' | 'tan_noetig' | 'fehler' | null
   bank_meldung: string | null
   bank_lebenszeichen: string | null
-  /** Online-Banking-Zugänge laut Bank-Dienst – wessen S-pushTAN-App freigibt */
-  bank_zugaenge: { schluessel: string, name: string, eingerichtet: boolean }[]
+  /** Online-Banking-Zugänge laut Bank-Dienst – wessen S-pushTAN-App freigibt; `vereinsheim` = zugehörige Logins */
+  bank_zugaenge: BankZugangRoh[]
 }
+
+export interface BankZugangRoh { schluessel: string, name: string, eingerichtet: boolean, vereinsheim?: string[] }
 
 export interface AuslageRoh {
   id: number
@@ -57,11 +59,41 @@ export interface NeueBuchung {
 
 export const heute = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
 
-/** Nur Vorstand; gibt die Person zurück */
-export async function nurVorstand(event: H3Event) {
+/** Nur wer die Kasse führt (Policy `Kasse`); gibt die Person zurück */
+export async function nurKasse(event: H3Event) {
   const person = await ich(event)
-  if (!person.vorstand) throw fail(403, 'rechte', 'Das darf nur der Vorstand.')
+  if (!person.kasse) throw fail(403, 'rechte', 'Das darf nur, wer die Kasse führt.')
   return person
+}
+
+/** Gehört dieser Bank-Zugang zur Person? (BANK_<NAME>_VEREINSHEIM = Benutzername oder E-Mail) */
+const gehoertZu = (z: BankZugangRoh, p: { benutzername?: string | null, email?: string | null }) => {
+  const kennungen = [p.benutzername, p.email].filter((k): k is string => !!k).map(k => k.toLowerCase())
+  return (z.vereinsheim ?? []).some(v => kennungen.includes(v.toLowerCase()))
+}
+
+/** eigener Online-Banking-Zugang der angemeldeten Person (für „Mein Profil“ und die Kasse) */
+export async function eigenerBankZugang(event: H3Event, p: { benutzername?: string | null, email?: string | null }) {
+  const k = await directusPerson<{ bank_zugaenge: BankZugangRoh[] | null } | null>(event, '/items/kasse', { query: { fields: 'bank_zugaenge' } })
+  const z = (k?.bank_zugaenge ?? []).find(x => gehoertZu(x, p))
+  return z ? { schluessel: z.schluessel, name: z.name, eingerichtet: z.eingerichtet } : null
+}
+
+/**
+ * Über welchen Zugang läuft ein Bank-Auftrag? Immer über den eigenen der angemeldeten Person
+ * (deren S-pushTAN-App gibt frei). Ist niemandem ein Zugang zugeordnet (nur einer, ohne
+ * BANK_…_VEREINSHEIM), nimmt der Bank-Dienst den ersten. Abrufen geht zur Not auch über den
+ * ersten Zugang; Überweisen nur über den eigenen.
+ */
+export function zugangFuer(kasse: KasseStand, p: { benutzername?: string | null, email?: string | null }, art: 'abruf' | 'ueberweisung'): string | null {
+  const eigener = kasse.bank_zugaenge.find(z => gehoertZu(z, p))
+  if (eigener) {
+    if (!eigener.eingerichtet) throw fail(409, 'zugang', `Dein Bank-Zugang „${eigener.name}“ ist noch nicht eingerichtet oder angehalten (einrichten.py auf dem Server).`)
+    return eigener.schluessel
+  }
+  const zugeordnet = kasse.bank_zugaenge.some(z => (z.vereinsheim ?? []).length)
+  if (art === 'ueberweisung' && zugeordnet) throw fail(409, 'zugang', 'Für dich ist kein eigener Bank-Zugang hinterlegt – bitte per GiroCode überweisen oder jemanden mit Bank-Zugang fragen.')
+  return null
 }
 
 export async function ladeKasse(event: H3Event): Promise<KasseStand> {
@@ -223,15 +255,6 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
     await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })
   }
   return auftraege.length
-}
-
-/** gewählten Zugang prüfen: leer/unbekannt → null (Bank-Dienst nimmt den ersten) */
-export function zugangAus(kasse: KasseStand, wert: unknown): string | null {
-  if (typeof wert !== 'string' || !wert) return null
-  const z = kasse.bank_zugaenge.find(x => x.schluessel === wert)
-  if (!z) throw fail(400, 'zugang', 'Diesen Online-Banking-Zugang kennt der Bank-Dienst nicht.')
-  if (!z.eingerichtet) throw fail(409, 'zugang', `Der Zugang „${z.name}“ ist noch nicht eingerichtet oder angehalten.`)
-  return z.schluessel
 }
 
 export const euroText = (wert: number | string | null | undefined) => `${Number(wert ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`

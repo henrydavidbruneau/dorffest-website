@@ -1,5 +1,5 @@
 // POST /api/vereinsheim/kasse/import { csv } – Kontoauszug als CSV (Sparkasse: Umsätze → Export
-// „CSV-CAMT“ oder „CSV-MT940“; andere Banken mit ähnlichen Spalten gehen meist auch) – nur Vorstand.
+// „CSV-CAMT“ oder „CSV-MT940“; andere Banken mit ähnlichen Spalten gehen meist auch) – nur Kasse.
 // Neue Umsätze landen in `bank_umsaetze`; schon importierte erkennt der Schlüssel (umsatzRoh).
 // Vorgemerkte Umsätze (noch nicht gebucht) werden übersprungen.
 import { umsatzRoh } from '#shared/utils/kasse'
@@ -49,7 +49,7 @@ function datum(wert: string): string | null {
 const betrag = (wert: string) => Number(wert.replace(/\s|€|EUR/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'))
 
 export default defineEventHandler(async (event) => {
-  await nurVorstand(event)
+  await nurKasse(event)
   rateLimit(event, 'kasse-import', 30, 60 * 60 * 1000)
   const { csv } = await leseBody(event)
   if (typeof csv !== 'string' || !csv.trim()) throw fail(400, 'csv', 'Die Datei ist leer.')

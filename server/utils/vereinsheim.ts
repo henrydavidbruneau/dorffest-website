@@ -176,10 +176,12 @@ export async function directusPerson<T>(event: H3Event, pfad: string, anfrage: P
 export async function ich(event: H3Event): Promise<VereinsheimIch> {
   // fields=* liefert nur die Felder, die die Person lesen darf – so klappt es auch, solange
   // `tour_erledigt_am` noch nicht angelegt ist (directus-setup.mjs), statt mit 403 abzubrechen
-  const [user, vorstand] = await Promise.all([
+  const [user, vorstand, kasse] = await Promise.all([
     directusPerson<Partial<VereinsheimIch>>(event, '/users/me', { query: { fields: '*' } }),
     istVorstand(event),
+    istKasse(event),
   ])
+  const bankZugang = kasse ? await eigenerBankZugang(event, user).catch(() => null) : null
   return {
     id: user.id ?? '',
     first_name: user.first_name ?? null,
@@ -192,12 +194,19 @@ export async function ich(event: H3Event): Promise<VereinsheimIch> {
     kontoinhaber_in: user.kontoinhaber_in ?? null,
     iban: user.iban ?? null,
     vorstand,
+    kasse,
+    bank_zugang: bankZugang,
   }
 }
 
 /** Nur die Vorstands-Frage (eine Anfrage an Directus statt zwei) */
 export function istVorstand(event: H3Event): Promise<boolean> {
   return directusPerson(event, '/items/mitglieder', { query: { limit: 0 } }).then(() => true, () => false)
+}
+
+/** Kasse = darf Buchungen lesen (Policy `Kasse`, zusätzlich zur Rolle beim User angehängt) */
+export function istKasse(event: H3Event): Promise<boolean> {
+  return directusPerson(event, '/items/buchungen', { query: { limit: 0 } }).then(() => true, () => false)
 }
 
 /** Für die Middleware: am Anfang einer Vereinsheim-Anfrage einmal erneuern, wenn nur noch das Refresh-Cookie da ist */

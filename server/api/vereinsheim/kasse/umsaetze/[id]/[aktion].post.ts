@@ -1,10 +1,10 @@
-// POST /api/vereinsheim/kasse/umsaetze/:id/zuordnen|ignorieren|zurueckholen (nur Vorstand)
+// POST /api/vereinsheim/kasse/umsaetze/:id/zuordnen|ignorieren|zurueckholen (nur Kasse)
 // zuordnen { buchung } – vorhandene Bank-Buchung mit gleichem Betrag (z.B. ausgezahlte Auslage)
 // ignorieren – braucht keine Buchung · zurueckholen – wieder in die Liste „offen“
 interface Umsatz { id: number, betrag: string, buchung: number | null }
 
 export default defineEventHandler(async (event) => {
-  await nurVorstand(event)
+  await nurKasse(event)
   const id = Number(getRouterParam(event, 'id'))
   const aktion = getRouterParam(event, 'aktion')
   const u = await directusPerson<Umsatz>(event, `/items/bank_umsaetze/${id}`, { query: { fields: 'id,betrag,buchung' } })

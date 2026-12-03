@@ -36,7 +36,7 @@ async function einreichen() {
     if (!eigen.empfaenger.trim() || !eigen.gegenstand.trim() || !eigen.grund.trim()) return fehler({ statusMessage: 'Für den Eigenbeleg bitte ausfüllen: wo gekauft, was genau und warum es keinen Beleg gibt.' })
     if (!eigen.versichert) return fehler({ statusMessage: 'Bitte bestätigen, dass die Angaben stimmen.' })
   }
-  else if (!belege.value.length && !window.confirm('Ohne Beleg einreichen? Der Vorstand braucht eigentlich ein Foto vom Kassenbon. (Verloren? Dann unten „Kassenzettel verloren“ ankreuzen.)')) return
+  else if (!belege.value.length && !window.confirm('Ohne Beleg einreichen? Die Kasse braucht eigentlich ein Foto vom Kassenbon. (Verloren? Dann unten „Kassenzettel verloren“ ankreuzen.)')) return
   sendet.value = true
   try {
     const dateien = [...belege.value]
@@ -67,7 +67,7 @@ async function einreichen() {
     if (merken.value && iban && (iban !== ich.value?.iban || neu.kontoinhaber_in.trim() !== (ich.value?.kontoinhaber_in ?? ''))) {
       await $fetch('/api/vereinsheim/konto', { method: 'PATCH', body: { kontoinhaber_in: neu.kontoinhaber_in, iban } }).then(laden).catch(() => {})
     }
-    zeige(neu.als_spende ? 'Eingereicht – danke für die Spende!' : 'Eingereicht! Der Vorstand kümmert sich.')
+    zeige(neu.als_spende ? 'Eingereicht – danke für die Spende!' : 'Eingereicht! Die Kasse kümmert sich.')
     Object.assign(neu, leer())
     Object.assign(eigen, { empfaenger: '', gegenstand: '', grund: 'Kassenzettel verloren', versichert: false })
     verloren.value = false

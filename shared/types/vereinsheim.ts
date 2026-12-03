@@ -14,6 +14,10 @@ export interface VereinsheimIch {
   /** Bankverbindung für Erstattungen aus der Kasse (wird beim Einreichen vorausgefüllt) */
   kontoinhaber_in: string | null
   iban: string | null
-  /** hat die Policy `Vorstand` (Mitglieder, Anträge, alle Auslagen) */
+  /** hat die Policy `Vorstand` (Mitglieder, Anträge, Post; von der Kasse nur den Kontostand) */
   vorstand: boolean
+  /** hat die Policy `Kasse` (zusätzlich zur Rolle): alle Auslagen, Kassenbuch, Konto, Projekte */
+  kasse: boolean
+  /** eigener Online-Banking-Zugang laut Bank-Dienst (nur mit Kasse) – dessen S-pushTAN-App gibt frei */
+  bank_zugang: { schluessel: string, name: string, eingerichtet: boolean } | null
 }

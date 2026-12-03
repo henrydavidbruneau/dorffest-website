@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// Auslagen-Liste. Mitglieder: nur die eigenen mit Status. Vorstand: alle, mit den Schritten
+// Auslagen-Liste. Mitglieder und Vorstand: die eigenen mit Status. Kasse (Policy): alle, mit den Schritten
 // Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
 // „gespendet“ bei Aufwandsspenden; Ablehnen mit Grund.
 import type { BankZugang, KasseAuslage } from '#shared/types/kasse'
 
-const props = defineProps<{ auslagen: KasseAuslage[], vorstand: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
-const bankZugang = useBankZugang(() => props.bankZugaenge)
+const props = defineProps<{ auslagen: KasseAuslage[], kasse: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
+// Überweisen über die Bank läuft über den eigenen Online-Banking-Zugang (eigene S-pushTAN-App).
+// Ist anderen ein Zugang zugeordnet, mir aber keiner: nur GiroCode/bar.
+const eigenerZugang = computed(() => ich.value?.bank_zugang ?? null)
+const darfUeberweisen = computed(() => !!eigenerZugang.value?.eingerichtet || !(props.bankZugaenge ?? []).some(z => (z.vereinsheim ?? []).length))
 const emit = defineEmits<{ geaendert: [] }>()
 const { ich } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
@@ -54,11 +57,10 @@ function umschalten(id: number) {
   markiert.value = neu
 }
 async function ueberweisen() {
-  const wer = bankZugang.name(bankZugang.aktiv.value)
-  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in der S-pushTAN-App${wer ? ` von ${wer}` : ''} freigeben.`)) return
+  if (!window.confirm(`${markiert.value.size} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? Danach in deiner S-pushTAN-App freigeben.`)) return
   arbeitet.value = true
   try {
-    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value], zugang: bankZugang.aktiv.value || undefined } })
+    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
     zeige('Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
     markiert.value = new Set()
     emit('geaendert')
@@ -80,13 +82,12 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
         <button type="button" :aria-pressed="filter === 'offen'" @click="filter = 'offen'">Offen</button>
         <button type="button" :aria-pressed="filter === 'alle'" @click="filter = 'alle'">Alle</button>
       </div>
-      <BasisFeld v-if="vorstand && hatProjekte" v-model="projektFilter" label="Projekt" name="projekt-filter" :optionen="{ '': 'alle', verein: 'Verein allgemein', ...projekte }" class="auslagen__projekt" />
+      <BasisFeld v-if="kasse && hatProjekte" v-model="projektFilter" label="Projekt" name="projekt-filter" :optionen="{ '': 'alle', verein: 'Verein allgemein', ...projekte }" class="auslagen__projekt" />
       <p class="auslagen__summe">Offen: <strong>{{ euro(summeOffen) }}</strong></p>
     </div>
 
-    <div v-if="vorstand && markiert.size" class="auslagen__sammel">
+    <div v-if="kasse && markiert.size" class="auslagen__sammel">
       <span>{{ markiert.size }} ausgewählt · {{ euro(auswahlSumme) }}</span>
-      <BasisFeld v-if="bankZugang.mehrere.value" v-model="bankZugang.aktiv.value" label="Freigabe über" name="bank-zugang-auslagen" :optionen="bankZugang.optionen.value" />
       <BasisKnopf groesse="klein" :disabled="arbeitet" @click="ueberweisen">Über die Bank überweisen</BasisKnopf>
       <button type="button" class="auslagen__link" @click="markiert = new Set()">Auswahl aufheben</button>
     </div>
@@ -96,32 +97,32 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
       <li v-for="a in liste" :key="a.id" class="auslage" :class="{ 'auslage--auf': aktiv?.id === a.id }">
         <div class="auslage__zeile">
           <span class="auslage__wahl-zelle">
-            <input v-if="vorstand && bankBereit && ueberweisbar(a)" type="checkbox" class="auslage__wahl" :checked="markiert.has(a.id)" :aria-label="`${a.titel} für die Überweisung auswählen`" @change="umschalten(a.id)">
+            <input v-if="kasse && bankBereit && darfUeberweisen && ueberweisbar(a)" type="checkbox" class="auslage__wahl" :checked="markiert.has(a.id)" :aria-label="`${a.titel} für die Überweisung auswählen`" @change="umschalten(a.id)">
           </span>
           <span class="auslage__datum">{{ datumLang(a.datum) }}</span>
           <div class="auslage__text">
             <strong>{{ a.titel }}</strong>
             <span v-if="a.termin" class="auslage__klein"> · {{ a.termin.titel }}</span>
-            <span v-if="vorstand && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
+            <span v-if="kasse && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
             <span v-if="a.projekt" class="auslage__spende auslage__projekt">{{ projekte?.[String(a.projekt)] ?? 'Projekt' }}</span>
             <span v-if="a.als_spende" class="auslage__spende">Spende</span>
             <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
-            <p v-if="vorstand && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
+            <p v-if="kasse && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
             <p v-if="a.status === 'abgelehnt' && a.grund" class="auslage__klein auslage__notiz">Grund: {{ a.grund }}</p>
-            <p v-if="vorstand && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
+            <p v-if="kasse && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
             <p v-if="a.bank_auftrag && a.status === 'genehmigt'" class="auslage__klein auslage__bank">
               🏦 Überweisung {{ { offen: 'beauftragt', laeuft: 'läuft', tan: 'wartet auf pushTAN', erledigt: 'erledigt', fehler: 'fehlgeschlagen' }[a.bank_auftrag.status] ?? a.bank_auftrag.status }}
             </p>
             <p class="auslage__belege">
               <a v-for="b in a.belege.filter(x => x.directus_files_id)" :key="b.directus_files_id!.id" :href="vh.datei(b.directus_files_id!.id)" target="_blank" rel="noopener" class="auslage__bon">🧾 {{ b.directus_files_id!.filename_download }}</a>
-              <span v-if="vorstand && !a.belege.some(x => x.directus_files_id)" class="auslage__klein auslage__ohne">ohne Beleg</span>
+              <span v-if="kasse && !a.belege.some(x => x.directus_files_id)" class="auslage__klein auslage__ohne">ohne Beleg</span>
             </p>
           </div>
           <span class="auslage__betrag">{{ euro(a.betrag) }}</span>
           <div class="auslage__status">
             <VereinsheimStempel :status="a.status" />
-            <div v-if="vorstand" class="auslage__knoepfe">
+            <div v-if="kasse" class="auslage__knoepfe">
               <button v-if="a.status === 'eingereicht'" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'genehmigen')">Genehmigen</button>
               <button v-if="a.status === 'genehmigt' && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
               <button v-if="a.status === 'eingereicht' || (a.status === 'genehmigt' && !a.bank_auftrag)" type="button" class="auslage__knopf" @click="oeffne(a, 'ablehnen')">Ablehnen</button>
@@ -134,7 +135,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
           <BasisFeld v-model="wahl.kategorie" label="Kategorie" name="kategorie" :optionen="ausgaben" />
           <BasisFeld v-model="wahl.bereich" label="Bereich" name="bereich" :optionen="{ '': `wie Kategorie (${BEREICHE[KATEGORIEN[wahl.kategorie]?.bereich ?? 'ideell']})`, ...BEREICHE }" />
           <BasisFeld v-if="hatProjekte" v-model="wahl.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" :hinweis="a.einreicher_name ? 'über die Projekt-Schnittstelle eingereicht' : 'beim Einreichen vergessen? Hier korrigieren'" />
-          <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus dem Vorstand genehmigen.</p>
+          <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus der Kasse genehmigen.</p>
           <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
         </form>
 

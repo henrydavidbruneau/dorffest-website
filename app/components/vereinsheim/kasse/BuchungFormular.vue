@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Neue Buchung (Vorstand): Einnahme oder Ausgabe, Konto, Kategorie (setzt den Bereich), Text,
+// Neue Buchung (Kasse): Einnahme oder Ausgabe, Konto, Kategorie (setzt den Bereich), Text,
 // Belege (Kamera oder Datei). Mit `vorlage` vorausgefüllt, z.B. aus einem Kontoumsatz.
 import type { BuchungVorlage } from '#shared/types/kasse'
 
