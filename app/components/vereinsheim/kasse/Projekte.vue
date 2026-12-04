@@ -3,13 +3,16 @@
 // Anlegen/Bearbeiten (Zweck, Budget, Verantwortliche, Vorstandsbeschluss), Stand je Projekt
 // (Einnahmen, Ausgaben, Rest-Budget, offene Auslagen) und der Projektschlüssel für die Schnittstelle,
 // über die das System des Projekts Auslagen einreicht (docs/projekt-schnittstelle.md).
+// Guthaben = was vom Geld auf dem Konto dem Projekt gehört; Stichwörter (z.B. Zeffy, PayPal) ordnen
+// Einzahlungen unter „Kontoumsätze“ dem Projekt zu; „Geld umbuchen“ verschiebt zwischen Verein und Topf.
 import type { KasseProjekt } from '#shared/types/kasse'
 
 const props = defineProps<{ projekte: KasseProjekt[] }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
-interface Zahl { einnahmen: number, ausgaben: number, offen: number }
+interface Zahl { einnahmen: number, ausgaben: number, offen: number, guthaben: number }
+const null0 = (): Zahl => ({ einnahmen: 0, ausgaben: 0, offen: 0, guthaben: 0 })
 const { data: zahlen, refresh } = useAsyncData('vh-kasse-projekte', async () => {
   const [buchungen, auslagen] = await Promise.all([
     vh.liste<{ betrag: string, projekt: number, kategorie: string }>('buchungen', { fields: 'betrag,projekt,kategorie', filter: { projekt: { _nnull: true } } }),
@@ -17,19 +20,21 @@ const { data: zahlen, refresh } = useAsyncData('vh-kasse-projekte', async () => 
   ])
   const je: Record<number, Zahl> = {}
   for (const b of buchungen) {
+    const z = (je[b.projekt] ??= null0())
+    z.guthaben += Number(b.betrag)
     if (KATEGORIEN[b.kategorie]?.art === 'neutral') continue
-    const z = (je[b.projekt] ??= { einnahmen: 0, ausgaben: 0, offen: 0 })
     if (KATEGORIEN[b.kategorie]?.art === 'einnahme') z.einnahmen += Number(b.betrag)
     else z.ausgaben -= Number(b.betrag)
   }
-  for (const a of auslagen) (je[a.projekt] ??= { einnahmen: 0, ausgaben: 0, offen: 0 }).offen += Number(a.betrag)
+  for (const a of auslagen) (je[a.projekt] ??= null0()).offen += Number(a.betrag)
   return je
 }, { server: false, default: () => ({}) as Record<number, Zahl> })
-const z = (id: number): Zahl => zahlen.value[id] ?? { einnahmen: 0, ausgaben: 0, offen: 0 }
+const z = (id: number): Zahl => zahlen.value[id] ?? null0()
 const rest = (p: KasseProjekt) => Number(p.budget) - z(p.id).ausgaben - z(p.id).offen
 
 // ---------- Anlegen / Bearbeiten ----------
-const leer = () => ({ id: 0, name: '', slug: '', status: 'aktiv', beschreibung: '', budget: '', verantwortliche: '', beschluss_am: '', laeuft_bis: '', webhook_url: '' })
+const leer = () => ({ id: 0, name: '', slug: '', status: 'aktiv', beschreibung: '', budget: '', verantwortliche: '', beschluss_am: '', laeuft_bis: '', webhook_url: '', stichwoerter: '', kategorie_einnahme: 'spende', automatisch_buchen: false })
+const EINNAHME_KATEGORIEN = kategorienFuer('einnahme')
 const formOffen = ref(false)
 const form = reactive(leer())
 const speichert = ref(false)
@@ -37,7 +42,7 @@ const speichert = ref(false)
 function bearbeiten(p?: KasseProjekt) {
   formOffen.value = true
   Object.assign(form, p
-    ? { id: p.id, name: p.name, slug: p.slug, status: p.status, beschreibung: p.beschreibung ?? '', budget: p.budget ? String(Number(p.budget)) : '', verantwortliche: p.verantwortliche ?? '', beschluss_am: p.beschluss_am ?? '', laeuft_bis: p.laeuft_bis ?? '', webhook_url: p.webhook_url ?? '' }
+    ? { id: p.id, name: p.name, slug: p.slug, status: p.status, beschreibung: p.beschreibung ?? '', budget: p.budget ? String(Number(p.budget)) : '', verantwortliche: p.verantwortliche ?? '', beschluss_am: p.beschluss_am ?? '', laeuft_bis: p.laeuft_bis ?? '', webhook_url: p.webhook_url ?? '', stichwoerter: p.stichwoerter ?? '', kategorie_einnahme: projektKategorie(p), automatisch_buchen: !!p.automatisch_buchen }
     : leer())
 }
 watch(() => form.name, (name) => {
@@ -53,6 +58,8 @@ async function speichern() {
     name: f.name.trim(), slug: f.slug, status: f.status, beschreibung: f.beschreibung.trim() || null,
     budget: f.budget ? Number(String(f.budget).replace(',', '.')) : null, verantwortliche: f.verantwortliche.trim() || null,
     beschluss_am: f.beschluss_am || null, laeuft_bis: f.laeuft_bis || null, webhook_url: f.webhook_url.trim() || null,
+    stichwoerter: stichwoerterAus(f.stichwoerter).join('\n') || null, kategorie_einnahme: f.kategorie_einnahme || 'spende',
+    automatisch_buchen: f.automatisch_buchen && stichwoerterAus(f.stichwoerter).length > 0,
   }
   try {
     if (f.id) await vh.aendern('projekte', f.id, daten)
@@ -65,6 +72,33 @@ async function speichern() {
     fehler(e)
   }
   speichert.value = false
+}
+
+// ---------- Geld umbuchen (Verein ↔ Topf) ----------
+const heute = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
+const umbuchen = reactive({ projekt: 0, richtung: 'zum' as 'zum' | 'vom', betrag: '', datum: heute(), text: '' })
+const bucht = ref(false)
+function umbuchenStarten(p: KasseProjekt) {
+  Object.assign(umbuchen, { projekt: umbuchen.projekt === p.id ? 0 : p.id, richtung: 'zum', betrag: '', datum: heute(), text: z(p.id).guthaben ? '' : 'Startguthaben' })
+}
+async function umbuchenSenden(p: KasseProjekt) {
+  const betrag = Math.abs(Number(String(umbuchen.betrag).replace(',', '.')))
+  if (!(betrag > 0)) return fehler({ statusMessage: 'Bitte einen Betrag angeben.' })
+  bucht.value = true
+  try {
+    const r = await $fetch<{ belegnummern: string[] }>('/api/vereinsheim/kasse/topf', {
+      method: 'POST',
+      body: { projekt: p.id, betrag: umbuchen.richtung === 'zum' ? betrag : -betrag, datum: umbuchen.datum, text: umbuchen.text },
+    })
+    zeige(`Umgebucht: ${r.belegnummern.join(' + ')}`)
+    umbuchen.projekt = 0
+    await refresh()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+  bucht.value = false
 }
 
 // ---------- Projektschlüssel ----------
@@ -118,6 +152,17 @@ defineExpose({ refresh })
         <BasisFeld v-model="form.beschluss_am" label="Vorstandsbeschluss vom" name="beschluss_am" type="date" />
         <BasisFeld v-model="form.laeuft_bis" label="Läuft bis" name="laeuft_bis" type="date" />
       </div>
+      <fieldset class="projekte__gruppe">
+        <legend>Einzahlungen erkennen</legend>
+        <BasisFeld v-model="form.stichwoerter" label="Stichwörter" name="stichwoerter" mehrzeilig :zeilen="3" placeholder="Zeffy&#10;PayPal&#10;DPAT" hinweis="eins je Zeile – steht eins davon im Verwendungszweck, Namen oder in der IBAN eines Kontoumsatzes, schlägt die Kasse das Projekt vor" />
+        <div class="projekte__reihe">
+          <BasisFeld v-model="form.kategorie_einnahme" label="Buchen als" name="kategorie_einnahme" :optionen="EINNAHME_KATEGORIEN" />
+          <label class="projekte__haken">
+            <input v-model="form.automatisch_buchen" type="checkbox" :disabled="!stichwoerterAus(form.stichwoerter).length">
+            Erkannte Einzahlungen automatisch buchen (ohne Nachfrage, sobald jemand die Kasse öffnet)
+          </label>
+        </div>
+      </fieldset>
       <BasisFeld v-model="form.webhook_url" label="Webhook (optional)" name="webhook_url" placeholder="https://…" hinweis="Das System des Projekts bekommt hier einen Ping, wenn sich der Status einer Auslage ändert." />
       <div class="projekte__knoepfe">
         <BasisKnopf type="submit" :disabled="speichert">Speichern</BasisKnopf>
@@ -150,6 +195,13 @@ defineExpose({ refresh })
           <template v-if="p.laeuft_bis">bis {{ datumLang(p.laeuft_bis) }} · </template>
           Schnittstelle: {{ p.api_schluessel_hash ? 'Schlüssel vergeben' : 'kein Schlüssel' }}
         </p>
+        <p class="projekt__guthaben">
+          <span>Guthaben im Topf</span>
+          <strong :class="{ projekt__minus: z(p.id).guthaben < 0 }">{{ euro(z(p.id).guthaben) }}</strong>
+        </p>
+        <p v-if="stichwoerterAus(p.stichwoerter).length" class="projekte__klein">
+          Erkennt Einzahlungen an: {{ stichwoerterAus(p.stichwoerter).join(', ') }} → {{ KATEGORIEN[projektKategorie(p)]?.text }}{{ p.automatisch_buchen ? ' · bucht automatisch' : '' }}
+        </p>
         <dl class="projekt__zahlen">
           <div><dt>Einnahmen</dt><dd>{{ euro(z(p.id).einnahmen) }}</dd></div>
           <div><dt>Ausgaben</dt><dd>{{ euro(z(p.id).ausgaben) }}</dd></div>
@@ -161,8 +213,22 @@ defineExpose({ refresh })
         </dl>
         <div class="projekte__knoepfe">
           <button type="button" class="projekte__link" @click="bearbeiten(p)">Bearbeiten</button>
+          <button type="button" class="projekte__link" :aria-expanded="umbuchen.projekt === p.id" @click="umbuchenStarten(p)">Geld umbuchen</button>
           <button v-if="p.status === 'aktiv'" type="button" class="projekte__link" @click="schluesselErzeugen(p)">{{ p.api_schluessel_hash ? 'Neuen Schlüssel erzeugen' : 'Schlüssel für die Schnittstelle erzeugen' }}</button>
         </div>
+        <form v-if="umbuchen.projekt === p.id" class="projekt__umbuchen" @submit.prevent="umbuchenSenden(p)">
+          <p class="projekte__klein">Hält fest, wie viel vom Geld auf dem Konto {{ p.name }} gehört – z.B. einmal das Startguthaben. Es fließt kein Geld, es entstehen zwei neutrale Buchungen (Verein ↔ Topf).</p>
+          <BasisFeld v-model="umbuchen.richtung" label="Richtung" :name="`richtung-${p.id}`" :optionen="{ zum: `Verein allgemein → ${p.name}`, vom: `${p.name} → Verein allgemein` }" />
+          <div class="projekte__reihe">
+            <BasisFeld v-model="umbuchen.betrag" label="Betrag (€)" :name="`betrag-${p.id}`" type="number" step="0.01" :min="0.01" required />
+            <BasisFeld v-model="umbuchen.datum" label="Datum" :name="`datum-${p.id}`" type="date" required />
+          </div>
+          <BasisFeld v-model="umbuchen.text" label="Anlass (optional)" :name="`anlass-${p.id}`" :maxlength="120" placeholder="z.B. Startguthaben, PayPal-Spenden 2026" />
+          <div class="projekte__knoepfe">
+            <BasisKnopf type="submit" groesse="klein" :disabled="bucht">{{ bucht ? 'Bucht …' : 'Umbuchen' }}</BasisKnopf>
+            <button type="button" class="projekte__link" @click="umbuchen.projekt = 0">Abbrechen</button>
+          </div>
+        </form>
       </li>
     </ul>
   </div>
@@ -276,6 +342,54 @@ defineExpose({ refresh })
 
 .projekt__text {
   margin: 0;
+}
+
+.projekte__gruppe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-s);
+  margin: 0;
+  padding: var(--abstand-s) var(--abstand-m) var(--abstand-m);
+  border: 1px solid var(--vh-rand);
+  border-radius: var(--radius-m);
+}
+
+.projekte__gruppe legend {
+  padding: 0 0.3rem;
+  font-weight: 700;
+}
+
+.projekte__haken {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: var(--groesse-xs);
+}
+
+.projekt__guthaben {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--abstand-s);
+  margin: 0;
+  padding: var(--abstand-s);
+  border-radius: var(--radius-m);
+  background: var(--farbe-creme);
+}
+
+.projekt__guthaben strong {
+  font-family: var(--schrift-display);
+  font-size: var(--groesse-l);
+  font-variant-numeric: tabular-nums;
+}
+
+.projekt__umbuchen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-s);
+  padding-top: var(--abstand-s);
+  border-top: 1px solid var(--vh-rand);
 }
 
 .projekt__zahlen {

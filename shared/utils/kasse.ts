@@ -48,6 +48,7 @@ export const KATEGORIEN: Record<string, Kategorie> = {
   // ohne Einfluss aufs Ergebnis
   anfangsbestand: { text: 'Anfangsbestand', art: 'neutral', bereich: 'neutral' },
   umbuchung: { text: 'Umbuchung Bank ↔ Bar', art: 'neutral', bereich: 'neutral' },
+  topf: { text: 'Umbuchung zwischen Töpfen (Verein ↔ Projekt)', art: 'neutral', bereich: 'neutral' },
 }
 
 export const kategorienFuer = (art: Kategorie['art']) => Object.fromEntries(Object.entries(KATEGORIEN).filter(([, k]) => k.art === art).map(([key, k]) => [key, k.text]))
@@ -89,3 +90,32 @@ export function umsatzRoh(u: { datum: string, betrag: number, gegen_iban?: strin
 
 /** Belegnummer „2026-0007“ */
 export const belegnummer = (jahr: number, nr: number) => `${jahr}-${String(nr).padStart(4, '0')}`
+
+/**
+ * Stichwörter eines Projekts (eins je Zeile oder durch Komma getrennt), z.B. „Zeffy“, „PayPal“,
+ * „DPAT“ – klein geschrieben, ohne Leere und Dopplungen.
+ */
+export const stichwoerterAus = (text: string | null | undefined) => [...new Set((text ?? '').split(/[\n,;]+/).map(w => w.trim().toLowerCase()).filter(w => w.length >= 2))]
+
+/**
+ * Zu welchem Projekt gehört ein Kontoumsatz? Sucht die Stichwörter der aktiven Projekte in
+ * Verwendungszweck, Gegenpartei, Buchungstext und IBAN (Groß/klein egal). Passen mehrere Projekte,
+ * gibt es keinen Vorschlag – dann soll ein Mensch entscheiden.
+ */
+export function projektFuerUmsatz<P extends { id: number, status?: string, stichwoerter?: string | null }>(
+  u: { verwendungszweck?: string | null, gegenpartei?: string | null, buchungstext?: string | null, gegen_iban?: string | null },
+  projekte: P[],
+): { projekt: P, stichwort: string } | null {
+  const heuhaufen = [u.verwendungszweck, u.gegenpartei, u.buchungstext, ibanNormal(u.gegen_iban)].filter(Boolean).join(' ').toLowerCase()
+  if (!heuhaufen) return null
+  const treffer: { projekt: P, stichwort: string }[] = []
+  for (const p of projekte) {
+    if (p.status && p.status !== 'aktiv') continue
+    const stichwort = stichwoerterAus(p.stichwoerter).find(w => heuhaufen.includes(w))
+    if (stichwort) treffer.push({ projekt: p, stichwort })
+  }
+  return treffer.length === 1 ? treffer[0]! : null
+}
+
+/** Einnahme-Kategorie, mit der Einzahlungen eines Projekts gebucht werden (Standard: Spende) */
+export const projektKategorie = (p: { kategorie_einnahme?: string | null }) => (p.kategorie_einnahme && KATEGORIEN[p.kategorie_einnahme]?.art === 'einnahme' ? p.kategorie_einnahme : 'spende')

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { PushAbo, PushNachricht } from './push'
-import { belegnummer, KATEGORIEN, KONTEN, BEREICHE, type Bereich, type Konto } from '#shared/utils/kasse'
+import { belegnummer, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
 
 export interface KasseStand {
   freigabe_ab: number | string | null
@@ -284,3 +284,80 @@ export const euroText = (wert: number | string | null | undefined) => `${Number(
 /** Schlüssel eines Kontoumsatzes (siehe umsatzRoh in shared/utils/kasse.ts) */
 export const umsatzSchluessel = (roh: string) => createHash('sha1').update(roh, 'utf8').digest('hex')
 
+
+// ---------- Projekt-Töpfe: Einzahlungen einsortieren ----------
+
+export interface UmsatzRoh { id: number, datum: string, betrag: string | number, gegenpartei: string | null, gegen_iban: string | null, verwendungszweck: string | null, buchungstext: string | null, buchung: number | null, ignoriert: boolean | null }
+export interface ProjektRegel { id: number, name: string, status: string, stichwoerter: string | null, kategorie_einnahme: string | null, automatisch_buchen: boolean | null }
+
+export const UMSATZ_FELDER = 'id,datum,betrag,gegenpartei,gegen_iban,verwendungszweck,buchungstext,buchung,ignoriert'
+export const REGEL_FELDER = 'id,name,status,stichwoerter,kategorie_einnahme,automatisch_buchen'
+
+/**
+ * Einzahlung (Kontoumsatz > 0) als Einnahme eines Projekts buchen – Kategorie aus dem Projekt
+ * (Standard Spende), Kontoauszug ist der Beleg. Gibt die Belegnummer zurück.
+ */
+export async function bucheEinzahlung(event: H3Event, kasse: KasseStand, u: UmsatzRoh, p: ProjektRegel, notiz?: string) {
+  const betrag = Number(u.betrag)
+  if (!(betrag > 0)) throw fail(409, 'einzahlung', 'Nur Einzahlungen lassen sich so einem Projekt zubuchen – Ausgaben bitte über „Buchen“.')
+  if (u.buchung) throw fail(409, 'umsatz', 'Dieser Kontoumsatz ist schon gebucht.')
+  const kategorie = projektKategorie(p)
+  const zweck = (u.verwendungszweck ?? u.buchungstext ?? '').trim()
+  return bucheBuchung(event, kasse, {
+    datum: u.datum > (kasse.gesperrt_bis ?? '') ? u.datum : heute(),
+    betrag, konto: 'bank', kategorie, bereich: KATEGORIEN[kategorie]!.bereich,
+    text: `${p.name}: ${[u.gegenpartei, zweck].filter(Boolean).join(' – ') || 'Einzahlung'}`.slice(0, 200),
+    gegenpartei: u.gegenpartei?.slice(0, 120) || null, bank_umsatz: u.id, projekt: p.id, notiz: notiz ?? null,
+  })
+}
+
+/**
+ * Offene Einzahlungen, deren Stichwort eindeutig auf ein Projekt mit „automatisch buchen“ passt,
+ * gleich ins Kassenbuch – läuft bei jedem Öffnen der Kasse (wie die erledigten Überweisungen).
+ */
+export async function sortiereEinzahlungenEin(event: H3Event, kasse: KasseStand) {
+  const projekte = await directusPerson<ProjektRegel[]>(event, '/items/projekte', { query: { fields: REGEL_FELDER, filter: { status: { _eq: 'aktiv' }, automatisch_buchen: { _eq: true } }, limit: -1 } }).catch(() => [])
+  if (!projekte.some(p => stichwoerterAus(p.stichwoerter).length)) return 0
+  const offen = await directusPerson<UmsatzRoh[]>(event, '/items/bank_umsaetze', {
+    query: { fields: UMSATZ_FELDER, filter: JSON.stringify({ _and: [{ buchung: { _null: true } }, { ignoriert: { _neq: true } }, { betrag: { _gt: 0 } }] }), sort: 'datum,id', limit: 200 },
+  })
+  // eindeutig heißt: unter ALLEN aktiven Projekten passt nur eins
+  const alle = await directusPerson<ProjektRegel[]>(event, '/items/projekte', { query: { fields: REGEL_FELDER, filter: { status: { _eq: 'aktiv' } }, limit: -1 } })
+  let n = 0
+  for (const u of offen) {
+    const t = projektFuerUmsatz(u, alle)
+    if (!t?.projekt.automatisch_buchen) continue
+    await bucheEinzahlung(event, kasse, u, t.projekt, `automatisch einsortiert (Stichwort „${t.stichwort}“)`)
+    n++
+  }
+  return n
+}
+
+/**
+ * Geld zwischen „Verein allgemein“ und einem Projekt-Topf umbuchen, z.B. um einmal festzuhalten,
+ * wie viel vom Kontostand DPAT gehört. Zwei Buchungen ohne Geldfluss (neutral), die sich aufheben:
+ * Verein −X / Projekt +X (bzw. umgekehrt).
+ */
+export async function bucheTopfUmbuchung(event: H3Event, kasse: KasseStand, { projekt, betrag, datum, text: notiz }: { projekt: { id: number, name: string }, betrag: number, datum: string, text: string }) {
+  const zumProjekt = betrag > 0
+  const wert = Math.abs(betrag)
+  const titel = zumProjekt ? `Topf: Verein → ${projekt.name}` : `Topf: ${projekt.name} → Verein`
+  const zusatz = notiz ? ` (${notiz})` : ''
+  const ab = await bucheBuchung(event, kasse, { datum, betrag: -wert, konto: 'ohne', kategorie: 'topf', bereich: 'neutral', text: `${titel}${zusatz}`.slice(0, 200), projekt: zumProjekt ? null : projekt.id })
+  const zu = await bucheBuchung(event, kasse, { datum, betrag: wert, konto: 'ohne', kategorie: 'topf', bereich: 'neutral', text: `${titel}${zusatz}`.slice(0, 200), projekt: zumProjekt ? projekt.id : null, notiz: `Gegenstück zu ${ab.belegnummer}` })
+  return [ab.belegnummer, zu.belegnummer]
+}
+
+/**
+ * Wem gehört das Geld? Guthaben je Topf = Summe aller Buchungen des Projekts (Bank, Bar und
+ * Topf-Umbuchungen); „Verein allgemein“ ist der Rest. Stornos heben sich von selbst auf.
+ */
+export function toepfeAus(buchungen: { betrag: string | number, projekt: number | null }[], projekte: { id: number, name: string, status?: string }[]) {
+  const summe: Record<string, number> = {}
+  for (const b of buchungen) summe[String(b.projekt ?? '')] = (summe[String(b.projekt ?? '')] ?? 0) + Number(b.betrag)
+  const rund = (w: number) => Math.round(w * 100) / 100
+  return [
+    { projekt: null, name: 'Verein allgemein', guthaben: rund(summe[''] ?? 0) },
+    ...projekte.filter(p => p.status === 'aktiv' || Math.abs(summe[String(p.id)] ?? 0) >= 0.005).map(p => ({ projekt: p.id, name: p.name, guthaben: rund(summe[String(p.id)] ?? 0) })),
+  ]
+}

@@ -17,6 +17,16 @@ const abweichung = computed(() => {
 const { ich } = useVereinsheimIch()
 const zugangName = (schluessel: string | null | undefined) => props.stand?.kasse.bank_zugaenge.find(z => z.schluessel === schluessel)?.name ?? null
 const laeuft = computed(() => props.stand?.auftraege.some(a => ['offen', 'laeuft', 'tan'].includes(a.status)) ?? false)
+// Wem gehört das Geld? Nur interessant, sobald es Projekt-Töpfe gibt (z.B. DPAT)
+const toepfe = computed(() => props.stand?.toepfe ?? [])
+const mitProjekten = computed(() => toepfe.value.length > 1)
+const gesamt = computed(() => toepfe.value.reduce((s, t) => s + t.guthaben, 0))
+const anteil = (w: number) => (gesamt.value > 0 && w > 0 ? Math.max(1, Math.round((w / gesamt.value) * 100)) : 0)
+const TOPF_FARBEN = ['var(--farbe-lila)', 'var(--farbe-orange)', 'var(--farbe-flieder)', 'var(--farbe-gelb)', 'var(--farbe-pfirsich)']
+watch(() => props.stand?.einsortiert, (n) => {
+  if (n) zeige(`${n} Einzahlung${n === 1 ? '' : 'en'} automatisch einem Projekt zugebucht.`)
+})
+
 const BANK_STATUS = { nicht_eingerichtet: 'Nicht eingerichtet', ok: 'Verbunden', tan_noetig: 'Freigabe nötig', fehler: 'Fehler' }
 const AUFTRAG_STATUS = { offen: 'wartet auf den Bank-Dienst', laeuft: 'läuft', tan: 'bitte in der S-pushTAN-App freigeben', erledigt: 'erledigt', fehler: 'fehlgeschlagen' }
 
@@ -74,6 +84,22 @@ async function grenzeSpeichern() {
         <p class="ueber__zahl">{{ euro(stand.bar) }}</p>
         <p class="ueber__klein">laut Kassenbuch – beim Zählen vergleichen</p>
       </div>
+    </div>
+
+    <div v-if="mitProjekten" class="vh-karte ueber__toepfe">
+      <h2>Wem gehört das Geld?</h2>
+      <p class="ueber__klein">Bank + Barkasse laut Kassenbuch ({{ euro(gesamt) }}), aufgeteilt nach Töpfen. Einzahlungen fürs Projekt unter „Kontoumsätze“ zubuchen, Startguthaben unter „Projekte“ → „Geld umbuchen“.</p>
+      <div v-if="gesamt > 0" class="ueber__balken" aria-hidden="true">
+        <span v-for="(t, i) in toepfe" :key="t.projekt ?? 'verein'" :style="{ width: `${anteil(t.guthaben)}%`, background: TOPF_FARBEN[i % TOPF_FARBEN.length] }" />
+      </div>
+      <ul class="ueber__topfliste">
+        <li v-for="(t, i) in toepfe" :key="t.projekt ?? 'verein'">
+          <span class="ueber__punkt" :style="{ background: TOPF_FARBEN[i % TOPF_FARBEN.length] }" />
+          <span>{{ t.name }}</span>
+          <strong :class="{ ueber__warn: t.guthaben < 0 }">{{ euro(t.guthaben) }}</strong>
+        </li>
+      </ul>
+      <p v-if="toepfe.some(t => t.guthaben < 0)" class="ueber__klein ueber__warn">Ein Topf ist im Minus – dort wurde mehr ausgegeben als eingenommen oder umgebucht.</p>
     </div>
 
     <div class="vh-karte ueber__todo">
@@ -228,6 +254,56 @@ async function grenzeSpeichern() {
 
 .ueber__einstellung {
   grid-column: 1 / -1;
+}
+
+.ueber__toepfe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-s);
+  grid-column: 1 / -1;
+}
+
+.ueber__toepfe h2 {
+  margin: 0;
+}
+
+.ueber__balken {
+  display: flex;
+  gap: 2px;
+  height: 0.9rem;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--vh-rand);
+}
+
+.ueber__balken span {
+  min-width: 0;
+}
+
+.ueber__topfliste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2xs) var(--abstand-l, 2rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ueber__topfliste li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ueber__topfliste strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.ueber__punkt {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid var(--farbe-schwarz);
+  border-radius: 50%;
 }
 
 .ueber__zeile {

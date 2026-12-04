@@ -40,7 +40,16 @@ export interface KasseProjekt {
   laeuft_bis?: string | null
   webhook_url?: string | null
   api_schluessel_hash?: string | null
+  /** Stichwörter, an denen Kontoumsätze dem Projekt zugeordnet werden (eins je Zeile), z.B. Zeffy, PayPal */
+  stichwoerter?: string | null
+  /** Kategorie für erkannte Einzahlungen (Standard: spende) */
+  kategorie_einnahme?: string | null
+  /** erkannte Einzahlungen ohne Nachfrage buchen */
+  automatisch_buchen?: boolean | null
 }
+
+/** Wie viel vom Geld (Bank + Bar laut Kassenbuch) gehört wem */
+export interface KasseTopf { projekt: number | null, name: string, guthaben: number }
 
 export interface KasseBuchung {
   id: number
@@ -93,6 +102,10 @@ export interface KasseUeberblick {
   }
   bank: number
   bar: number
+  /** Verein allgemein zuerst, dann je Projekt */
+  toepfe: KasseTopf[]
+  /** gerade automatisch gebuchte Einzahlungen (Projekte mit „automatisch buchen“) */
+  einsortiert: number
   offeneAuslagen: { anzahl: number, summe: number, zuGenehmigen: number }
   umsaetzeOffen: number
   auftraege: KasseAuftrag[]
