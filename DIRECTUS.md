@@ -401,8 +401,9 @@ E-Mails; wer im Vereinsheim abruft oder überweist, gibt über den eigenen Zugan
 ### `bank_umsaetze`
 `schluessel` (eindeutig: sha1 aus Datum, Cent, IBAN, Zweck, laufende Nr. – `umsatzRoh()` in
 `shared/utils/kasse.ts`, gleiche Formel im Bank-Dienst), `datum`, `betrag`, `gegenpartei`,
-`gegen_iban`, `verwendungszweck`, `buchungstext`, `quelle` (`csv` · `bank`), `buchung` (M2O),
-`ignoriert`.
+`gegen_iban`, `verwendungszweck`, `buchungstext`, `quelle` (`csv` · `bank`), `buchung` (M2O; Merker
+„gebucht“ – bei Sammelzuordnung die erste, alle Buchungen hängen über `buchungen.bank_umsatz` dran),
+`ignoriert` (= „erledigt ohne Buchung“).
 
 ### `bank_auftraege`
 `art` (`abruf` · `ueberweisung`), `status` (`offen` · `laeuft` · `tan` · `erledigt` · `fehler`),

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-// Kontoumsätze (Kasse): kommen vom Bank-Dienst oder per CSV-Upload. Jeder Umsatz bekommt eine
-// Buchung – neu buchen, einer vorhandenen Buchung zuordnen (z.B. ausgezahlte Auslage) oder ignorieren.
+// Kontoumsätze (Kasse): kommen vom Bank-Dienst oder per CSV-Upload. Wie in DATEV bleibt alles in der
+// Liste; rechts Status + Schalter. Jeder Umsatz wird erledigt: neu buchen, vorhandenen Buchungen
+// zuordnen (auch mehreren, wenn die Summe passt) oder „erledigt ohne Buchung“ (Schalter).
 import type { BuchungVorlage, KasseBuchung, KasseUmsatz } from '#shared/types/kasse'
 
 const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string> }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
-const ansicht = ref<'offen' | 'alle'>('offen')
+// Wie in DATEV: alles bleibt in der Liste, rechts der Status (offen / gebucht / erledigt ohne Buchung)
+const ansicht = ref<'alle' | 'offen'>('alle')
+type Kandidat = Pick<KasseBuchung, 'id' | 'belegnummer' | 'datum' | 'betrag' | 'text'>
 const { data, refresh } = useAsyncData('vh-kasse-umsaetze', async () => {
   const [umsaetze, kandidaten] = await Promise.all([
     vh.liste<KasseUmsatz>('bank_umsaetze', {
@@ -15,19 +18,77 @@ const { data, refresh } = useAsyncData('vh-kasse-umsaetze', async () => {
       ...(ansicht.value === 'offen' ? { filter: { _and: [{ buchung: { _null: true } }, { ignoriert: { _neq: true } }] } } : { limit: 300 }),
       sort: '-datum,-id',
     }),
-    // Bank-Buchungen ohne Kontoumsatz (z.B. per GiroCode ausgezahlte Auslagen) – zum Zuordnen
-    vh.liste<Pick<KasseBuchung, 'id' | 'belegnummer' | 'datum' | 'betrag' | 'text'>>('buchungen', {
+    // Bank-Buchungen ohne Kontoumsatz (z.B. ausgezahlte Auslagen) – zum Zuordnen
+    vh.liste<Kandidat>('buchungen', {
       fields: 'id,belegnummer,datum,betrag,text',
       filter: { _and: [{ konto: { _eq: 'bank' } }, { bank_umsatz: { _null: true } }, { storniert: { _neq: true } }, { storno_von: { _null: true } }] },
       sort: '-datum',
-      limit: 200,
+      limit: 300,
     }),
   ])
-  return { umsaetze, kandidaten }
-}, { server: false, default: () => ({ umsaetze: [], kandidaten: [] }), watch: [ansicht] })
+  // welche Buchungen hängen an den gezeigten Umsätzen (auch mehrere je Umsatz)
+  const ids = umsaetze.filter(u => u.buchung).map(u => u.id)
+  const verknuepft = ids.length
+    ? await vh.liste<{ id: number, belegnummer: string, bank_umsatz: number }>('buchungen', { fields: 'id,belegnummer,bank_umsatz', filter: { bank_umsatz: { _in: ids } }, sort: 'belegnummer' })
+    : []
+  const belege: Record<number, string[]> = {}
+  for (const v of verknuepft) (belege[v.bank_umsatz] ??= []).push(v.belegnummer)
+  return { umsaetze, kandidaten, belege }
+}, { server: false, default: () => ({ umsaetze: [] as KasseUmsatz[], kandidaten: [] as Kandidat[], belege: {} as Record<number, string[]> }), watch: [ansicht] })
 
+const offen = (u: KasseUmsatz) => !u.buchung && !u.ignoriert
+const anzahlOffen = computed(() => data.value.umsaetze.filter(offen).length)
+const cent = (w: string | number) => Math.round(Number(w) * 100)
 const tageZwischen = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 86_400_000
-const passende = (u: KasseUmsatz) => data.value.kandidaten.filter(b => Math.abs(Number(b.betrag) - Number(u.betrag)) < 0.005 && tageZwischen(b.datum, u.datum) <= 21)
+/** Buchungen mit gleichem Vorzeichen in zeitlicher Nähe */
+const naheBuchungen = (u: KasseUmsatz, tage = 21) => data.value.kandidaten.filter(b => Math.sign(Number(b.betrag)) === Math.sign(Number(u.betrag)) && tageZwischen(b.datum, u.datum) <= tage)
+
+/**
+ * Vorschläge: eine Buchung mit genau dem Betrag – oder eine Kombination aus bis zu 6 Buchungen,
+ * deren Summe genau passt (z.B. mehrere Auslagen, die als eine Überweisung rausgingen).
+ */
+function vorschlaege(u: KasseUmsatz): Kandidat[][] {
+  const ziel = cent(u.betrag)
+  const nah = naheBuchungen(u).sort((a, b) => tageZwischen(a.datum, u.datum) - tageZwischen(b.datum, u.datum)).slice(0, 14)
+  const einzeln = nah.filter(b => cent(b.betrag) === ziel).map(b => [b])
+  if (einzeln.length) return einzeln.slice(0, 3)
+  const treffer: Kandidat[][] = []
+  const suche = (start: number, rest: number, wahl: Kandidat[]) => {
+    if (treffer.length >= 2) return
+    if (rest === 0 && wahl.length > 1) {
+      treffer.push([...wahl])
+      return
+    }
+    if (wahl.length >= 6) return
+    for (let i = start; i < nah.length; i++) {
+      const c = cent(nah[i]!.betrag)
+      // gleiches Vorzeichen: nur weitersuchen, solange der Rest nicht überschritten wird
+      if (Math.abs(c) > Math.abs(rest)) continue
+      wahl.push(nah[i]!)
+      suche(i + 1, rest - c, wahl)
+      wahl.pop()
+    }
+  }
+  suche(0, ziel, [])
+  return treffer
+}
+const vorschlagText = (gruppe: Kandidat[]) => gruppe.length === 1
+  ? `= ${gruppe[0]!.belegnummer} „${gruppe[0]!.text.slice(0, 40)}“`
+  : `= ${gruppe.map(b => b.belegnummer).join(', ')} (${gruppe.length} Buchungen, Summe passt)`
+
+// „Zuordnen …“ von Hand: Buchungen ankreuzen, bis die Summe stimmt
+const waehlen = ref<{ umsatz: number, ids: Set<number> } | null>(null)
+function waehlenStarten(u: KasseUmsatz) {
+  waehlen.value = waehlen.value?.umsatz === u.id ? null : { umsatz: u.id, ids: new Set() }
+}
+function umschalten(id: number) {
+  if (!waehlen.value) return
+  const ids = new Set(waehlen.value.ids)
+  if (ids.has(id)) ids.delete(id)
+  else ids.add(id)
+  waehlen.value = { ...waehlen.value, ids }
+}
+const auswahlSumme = computed(() => data.value.kandidaten.filter(b => waehlen.value?.ids.has(b.id)).reduce((s, b) => s + cent(b.betrag), 0))
 
 // Mitglied am Namen erkennen (für Beiträge)
 const normal = (t: string) => t.toLowerCase().replace(/[^a-zäöüß]+/g, ' ').trim()
@@ -52,16 +113,23 @@ function buchenStarten(u: KasseUmsatz) {
   if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-async function aktion(u: KasseUmsatz, was: 'zuordnen' | 'ignorieren' | 'zurueckholen', body: Record<string, unknown> = {}) {
+async function aktion(u: KasseUmsatz, was: 'zuordnen' | 'loesen' | 'ignorieren' | 'zurueckholen', body: Record<string, unknown> = {}) {
   try {
     await $fetch(`/api/vereinsheim/kasse/umsaetze/${u.id}/${was}`, { method: 'POST', body })
-    zeige({ zuordnen: 'Zugeordnet.', ignorieren: 'Ignoriert.', zurueckholen: 'Wieder offen.' }[was])
+    zeige({ zuordnen: 'Zugeordnet ✓', loesen: 'Zuordnung gelöst – wieder offen.', ignorieren: 'Erledigt ohne Buchung ✓', zurueckholen: 'Wieder offen.' }[was])
+    waehlen.value = null
     await refresh()
     emit('geaendert')
   }
   catch (e) {
     fehler(e)
   }
+}
+
+/** Schalter rechts: offen ↔ erledigt ohne Buchung (gebuchte lassen sich nur über „lösen“ öffnen) */
+function schalter(u: KasseUmsatz) {
+  if (u.buchung) return
+  aktion(u, u.ignoriert ? 'zurueckholen' : 'ignorieren')
 }
 
 async function gebucht() {
@@ -109,8 +177,8 @@ defineExpose({ refresh })
     <div class="vh-karte">
       <div class="umsaetze__kopf">
         <div class="umsaetze__filter" role="group" aria-label="Welche Umsätze?">
-          <button type="button" :aria-pressed="ansicht === 'offen'" @click="ansicht = 'offen'">Ohne Buchung</button>
           <button type="button" :aria-pressed="ansicht === 'alle'" @click="ansicht = 'alle'">Alle</button>
+          <button type="button" :aria-pressed="ansicht === 'offen'" @click="ansicht = 'offen'">Nur offene<template v-if="ansicht === 'alle' && anzahlOffen"> ({{ anzahlOffen }})</template></button>
         </div>
         <label class="umsaetze__import">
           <input type="file" accept=".csv,text/csv" class="umsaetze__datei" @change="csvGewaehlt">
@@ -121,25 +189,58 @@ defineExpose({ refresh })
         Sparkasse: Online-Banking → Umsätze → Zeitraum wählen → Export „CSV-CAMT“. Doppelte Umsätze erkennt das Vereinsheim selbst.
       </p>
 
-      <p v-if="!data.umsaetze.length" class="umsaetze__leer">{{ ansicht === 'offen' ? 'Alle Kontoumsätze sind gebucht. 🎉' : 'Noch keine Kontoumsätze.' }}</p>
+      <p v-if="!data.umsaetze.length" class="umsaetze__leer">{{ ansicht === 'offen' ? 'Alle Kontoumsätze sind erledigt. 🎉' : 'Noch keine Kontoumsätze.' }}</p>
       <ul class="umsaetze__liste">
-        <li v-for="u in data.umsaetze" :key="u.id" class="umsatz" :class="{ 'umsatz--fertig': u.buchung || u.ignoriert }">
+        <li v-for="u in data.umsaetze" :key="u.id" class="umsatz" :class="{ 'umsatz--erledigt': !offen(u) }">
           <span class="umsatz__datum">{{ datumLang(u.datum) }}</span>
           <div class="umsatz__text">
             <strong>{{ u.gegenpartei || u.buchungstext || 'Unbekannt' }}</strong>
             <span v-if="u.buchungstext && u.gegenpartei" class="klein"> · {{ u.buchungstext }}</span>
             <p v-if="u.verwendungszweck" class="klein umsatz__zweck">{{ u.verwendungszweck }}</p>
-            <div v-if="!u.buchung && !u.ignoriert" class="umsatz__knoepfe">
+            <div v-if="offen(u)" class="umsatz__knoepfe">
               <button type="button" class="knopf knopf--haupt" @click="buchenStarten(u)">Buchen</button>
-              <button v-for="b in passende(u)" :key="b.id" type="button" class="knopf" @click="aktion(u, 'zuordnen', { buchung: b.id })">= {{ b.belegnummer }} „{{ b.text.slice(0, 40) }}“</button>
-              <button type="button" class="knopf knopf--leise" @click="aktion(u, 'ignorieren')">Ignorieren</button>
+              <button v-for="(gruppe, i) in vorschlaege(u)" :key="i" type="button" class="knopf" @click="aktion(u, 'zuordnen', { buchungen: gruppe.map(b => b.id) })">{{ vorschlagText(gruppe) }}</button>
+              <button type="button" class="knopf" :aria-expanded="waehlen?.umsatz === u.id" @click="waehlenStarten(u)">Zuordnen …</button>
             </div>
-            <p v-else class="klein">
-              {{ u.buchung ? 'gebucht' : 'ignoriert' }}
-              <button v-if="u.ignoriert" type="button" class="knopf knopf--leise" @click="aktion(u, 'zurueckholen')">zurückholen</button>
+            <p v-else-if="u.buchung" class="klein">
+              Belege: {{ (data.belege[u.id] ?? []).join(', ') || '–' }}
+              <button type="button" class="knopf knopf--leise" @click="aktion(u, 'loesen')">Zuordnung lösen</button>
             </p>
+
+            <!-- Zuordnen von Hand -->
+            <div v-if="waehlen?.umsatz === u.id" class="zuordnen">
+              <p class="klein">Buchungen auf dem Bankkonto ohne Kontoumsatz – ankreuzen, bis die Summe {{ euro(u.betrag) }} erreicht:</p>
+              <p v-if="!naheBuchungen(u, 90).length" class="klein">Keine passenden offenen Buchungen in den 90 Tagen um diesen Umsatz. Dann lieber „Buchen“.</p>
+              <ul class="zuordnen__liste">
+                <li v-for="b in naheBuchungen(u, 90)" :key="b.id">
+                  <label>
+                    <input type="checkbox" :checked="waehlen.ids.has(b.id)" @change="umschalten(b.id)">
+                    <span class="klein">{{ b.belegnummer }} · {{ datumLang(b.datum) }} · {{ b.text }}</span>
+                    <span class="zuordnen__betrag">{{ euro(b.betrag) }}</span>
+                  </label>
+                </li>
+              </ul>
+              <div class="zuordnen__fuss">
+                <span :class="auswahlSumme === cent(u.betrag) ? 'plus' : 'klein'">Summe {{ euro(auswahlSumme / 100) }} von {{ euro(u.betrag) }}{{ auswahlSumme === cent(u.betrag) ? ' ✓' : '' }}</span>
+                <button type="button" class="knopf knopf--haupt" :disabled="!waehlen.ids.size || auswahlSumme !== cent(u.betrag)" @click="aktion(u, 'zuordnen', { buchungen: [...waehlen.ids] })">Zuordnen</button>
+                <button type="button" class="knopf knopf--leise" @click="waehlen = null">Abbrechen</button>
+              </div>
+            </div>
           </div>
           <span class="umsatz__betrag" :class="Number(u.betrag) < 0 ? 'minus' : 'plus'">{{ euro(u.betrag) }}</span>
+          <div class="umsatz__status">
+            <span class="status" :class="u.buchung ? 'status--gebucht' : u.ignoriert ? 'status--ohne' : 'status--offen'">
+              {{ u.buchung ? 'gebucht' : u.ignoriert ? 'erledigt ohne Buchung' : 'offen' }}
+            </span>
+            <button
+              type="button" role="switch" class="schalter" :aria-checked="!offen(u)" :disabled="!!u.buchung"
+              :aria-label="u.buchung ? 'gebucht' : u.ignoriert ? 'Wieder auf offen stellen' : 'Als erledigt ohne Buchung markieren'"
+              :title="u.buchung ? 'Gebucht – zum Öffnen „Zuordnung lösen“ oder die Buchung stornieren' : u.ignoriert ? 'Wieder auf offen stellen' : 'Erledigt ohne Buchung (z.B. schon im Anfangsbestand)'"
+              @click="schalter(u)"
+            >
+              <span class="schalter__knopf" />
+            </button>
+          </div>
         </li>
       </ul>
     </div>
@@ -218,14 +319,130 @@ defineExpose({ refresh })
 
 .umsatz {
   display: grid;
-  grid-template-columns: 6.5rem 1fr auto;
+  grid-template-columns: 6.5rem 1fr auto auto;
   gap: var(--abstand-2xs) var(--abstand-m);
   padding: var(--abstand-s) 0;
   border-bottom: 1px solid var(--vh-rand);
 }
 
-.umsatz--fertig {
+.umsatz--erledigt .umsatz__text strong,
+.umsatz--erledigt .umsatz__zweck {
   color: var(--vh-gedaempft);
+}
+
+.umsatz__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.status {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: var(--groesse-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status--offen {
+  background: var(--farbe-pfirsich);
+  color: var(--farbe-orange-text);
+}
+
+.status--gebucht,
+.status--ohne {
+  background: #dcefe1;
+  color: #1f7a3a;
+}
+
+/* Schalter wie in DATEV: rechts = erledigt (grün) */
+.schalter {
+  position: relative;
+  width: 2.6rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vh-rand-stark);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.schalter[aria-checked='true'] {
+  background: #2e9b4f;
+}
+
+.schalter:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.schalter__knopf {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--farbe-weiss);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s;
+}
+
+.schalter[aria-checked='true'] .schalter__knopf {
+  transform: translateX(1.2rem);
+}
+
+.zuordnen {
+  margin-top: var(--abstand-s);
+  padding: var(--abstand-s);
+  border-radius: var(--radius-m);
+  background: var(--farbe-creme);
+}
+
+.zuordnen p {
+  margin: 0 0 0.4rem;
+}
+
+.zuordnen__liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zuordnen__liste label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+
+.zuordnen__betrag {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zuordnen__fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-s);
+  margin-top: 0.5rem;
+}
+
+.knopf:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schalter,
+  .schalter__knopf {
+    transition: none;
+  }
 }
 
 .umsatz__datum,
@@ -290,6 +507,13 @@ defineExpose({ refresh })
 
   .umsatz__datum {
     grid-column: 1 / -1;
+  }
+
+  .umsatz__status {
+    flex-direction: row;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: flex-end;
   }
 }
 </style>

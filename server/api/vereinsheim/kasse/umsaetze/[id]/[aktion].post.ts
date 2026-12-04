@@ -1,13 +1,18 @@
-// POST /api/vereinsheim/kasse/umsaetze/:id/zuordnen|ignorieren|zurueckholen (nur Kasse)
-// zuordnen { buchung } – vorhandene Bank-Buchung mit gleichem Betrag (z.B. ausgezahlte Auslage)
-// ignorieren – braucht keine Buchung · zurueckholen – wieder in die Liste „offen“
+// POST /api/vereinsheim/kasse/umsaetze/:id/zuordnen|loesen|ignorieren|zurueckholen (nur Kasse)
+// zuordnen { buchungen: [id…] } (oder { buchung }) – vorhandene Bank-Buchungen, deren Summe genau dem
+//   Umsatz entspricht (z.B. vier Auslagen, die als eine Überweisung rausgingen)
+// loesen – Zuordnung wieder aufheben (Buchungen bleiben, der Umsatz ist wieder offen)
+// ignorieren – braucht keine Buchung (erledigt ohne Buchung) · zurueckholen – wieder offen
 interface Umsatz { id: number, betrag: string, buchung: number | null }
+interface BuchungKurz { id: number, belegnummer: string, betrag: string, konto: string, bank_umsatz: number | null, storniert: boolean | null }
 
 export default defineEventHandler(async (event) => {
   await nurKasse(event)
   const id = Number(getRouterParam(event, 'id'))
   const aktion = getRouterParam(event, 'aktion')
   const u = await directusPerson<Umsatz>(event, `/items/bank_umsaetze/${id}`, { query: { fields: 'id,betrag,buchung' } })
+  const verknuepfte = () => directusPerson<{ id: number }[]>(event, '/items/buchungen', { query: { fields: 'id', filter: { bank_umsatz: { _eq: id } }, limit: -1 } })
+
   if (aktion === 'ignorieren') {
     if (u.buchung) throw fail(409, 'gebucht', 'Dieser Umsatz ist schon gebucht.')
     await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { ignoriert: true } })
@@ -17,15 +22,29 @@ export default defineEventHandler(async (event) => {
     await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { ignoriert: false } })
     return { ok: true }
   }
+  if (aktion === 'loesen') {
+    for (const b of await verknuepfte()) await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: null } })
+    await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { buchung: null } })
+    return { ok: true }
+  }
   if (aktion !== 'zuordnen') throw fail(404, 'aktion', 'Nicht gefunden')
   if (u.buchung) throw fail(409, 'gebucht', 'Dieser Umsatz ist schon gebucht.')
-  const buchungId = Number((await leseBody(event)).buchung)
-  const b = await directusPerson<{ id: number, betrag: string, konto: string, bank_umsatz: number | null, storniert: boolean | null }>(event, `/items/buchungen/${buchungId}`, { query: { fields: 'id,betrag,konto,bank_umsatz,storniert' } })
-  if (b.konto !== 'bank') throw fail(409, 'konto', 'Nur Buchungen auf dem Bankkonto passen zu einem Kontoumsatz.')
-  if (b.bank_umsatz) throw fail(409, 'schon', 'Diese Buchung hat schon einen Kontoumsatz.')
-  if (b.storniert) throw fail(409, 'storniert', 'Diese Buchung ist storniert.')
-  if (Math.abs(Number(b.betrag) - Number(u.betrag)) > 0.004) throw fail(409, 'betrag', 'Die Beträge passen nicht zusammen.')
-  await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: id } })
-  await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { buchung: b.id, ignoriert: false } })
-  return { ok: true }
+
+  const body = await leseBody(event)
+  const ids = [...new Set((Array.isArray(body.buchungen) ? body.buchungen : [body.buchung]).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 50)
+  if (!ids.length) throw fail(400, 'buchungen', 'Bitte mindestens eine Buchung wählen.')
+  const buchungen = await directusPerson<BuchungKurz[]>(event, '/items/buchungen', { query: { fields: 'id,belegnummer,betrag,konto,bank_umsatz,storniert', filter: { id: { _in: ids } }, limit: -1 } })
+  if (buchungen.length !== ids.length) throw fail(404, 'buchungen', 'Eine der Buchungen gibt es nicht.')
+  for (const b of buchungen) {
+    if (b.konto !== 'bank') throw fail(409, 'konto', `${b.belegnummer}: nur Buchungen auf dem Bankkonto passen zu einem Kontoumsatz.`)
+    if (b.bank_umsatz) throw fail(409, 'schon', `${b.belegnummer} hat schon einen Kontoumsatz.`)
+    if (b.storniert) throw fail(409, 'storniert', `${b.belegnummer} ist storniert.`)
+  }
+  const cent = (w: string | number) => Math.round(Number(w) * 100)
+  const summe = buchungen.reduce((s, b) => s + cent(b.betrag), 0)
+  if (summe !== cent(u.betrag)) throw fail(409, 'betrag', `Die Summe der Buchungen (${euroText(summe / 100)}) passt nicht zum Umsatz (${euroText(u.betrag)}).`)
+  for (const b of buchungen) await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: id } })
+  // `buchung` am Umsatz = Merker „erledigt“ (erste Buchung); alle hängen über buchungen.bank_umsatz dran
+  await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { buchung: buchungen[0]!.id, ignoriert: false } })
+  return { ok: true, anzahl: buchungen.length }
 })

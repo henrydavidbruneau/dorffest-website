@@ -1,6 +1,6 @@
 // POST /api/vereinsheim/kasse/buchungen/:id/storno { grund } – Buchung aufheben (nur Kasse)
 // Nichts wird gelöscht: Es entsteht eine Gegenbuchung mit umgekehrtem Betrag und heutigem Datum.
-// Ein zugeordneter Kontoumsatz wird wieder frei (zum neu Buchen).
+// Ein zugeordneter Kontoumsatz wird wieder frei (zum neu Buchen) – bei Sammelzuordnung samt der anderen Buchungen.
 interface BuchungRoh { id: number, belegnummer: string, betrag: string, konto: 'bank' | 'bar' | 'ohne', kategorie: string, bereich: 'ideell', text: string, gegenpartei: string | null, termin: number | null, mitglied: number | null, auslage: number | null, bank_umsatz: number | null, storno_von: number | null, storniert: boolean | null }
 
 export default defineEventHandler(async (event) => {
@@ -18,6 +18,11 @@ export default defineEventHandler(async (event) => {
     text: `Storno ${b.belegnummer}: ${grund}`.slice(0, 200), gegenpartei: b.gegenpartei, termin: b.termin, mitglied: b.mitglied, auslage: b.auslage, storno_von: b.id,
   })
   await directusPerson(event, `/items/buchungen/${id}`, { method: 'PATCH', body: { storniert: true } })
-  if (b.bank_umsatz) await directusPerson(event, `/items/bank_umsaetze/${b.bank_umsatz}`, { method: 'PATCH', body: { buchung: null } })
+  if (b.bank_umsatz) {
+    // Umsatz wieder offen; hingen mehrere Buchungen dran (Sammelzuordnung), lösen sich alle
+    const andere = await directusPerson<{ id: number }[]>(event, '/items/buchungen', { query: { fields: 'id', filter: { _and: [{ bank_umsatz: { _eq: b.bank_umsatz } }, { id: { _neq: id } }] }, limit: -1 } })
+    for (const x of andere) await directusPerson(event, `/items/buchungen/${x.id}`, { method: 'PATCH', body: { bank_umsatz: null } })
+    await directusPerson(event, `/items/bank_umsaetze/${b.bank_umsatz}`, { method: 'PATCH', body: { buchung: null } })
+  }
   return { ok: true, belegnummer: storno.belegnummer }
 })
