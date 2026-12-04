@@ -373,6 +373,19 @@ Vorstandsbeschluss, Satzung § 8 Nr. 8), `budget`, `verantwortliche`, `beschluss
 `api_schluessel_hash` (sha256 des Projektschlüssels `rz_<slug>_…`; den Schlüssel zeigt das
 Vereinsheim nur einmal, `/api/vereinsheim/projekte/:id/schluessel`), `webhook_url` (Ping bei
 Statuswechsel, nur Kennungen).
+`stichwoerter` (Text, eins je Zeile, z.B. „Zeffy“, „PayPal“: Kontoumsätze mit einem davon in
+Verwendungszweck, Name oder IBAN gehören zum Projekt – `projektFuerUmsatz()` in
+`shared/utils/kasse.ts`; passen mehrere Projekte, gibt es keinen Vorschlag), `kategorie_einnahme`
+(Kategorie für erkannte Einzahlungen, Standard `spende`), `automatisch_buchen` (erkannte
+Einzahlungen bucht `/api/vereinsheim/kasse/stand` ohne Nachfrage).
+
+**Töpfe:** Guthaben eines Projekts = Summe aller Buchungen mit diesem `projekt` (Bank, Bar und
+Topf-Umbuchungen); „Verein allgemein“ ist der Rest. Umbuchen zwischen Verein und Topf (z.B. einmal
+das Startguthaben von DPAT festhalten) = zwei neutrale Buchungen ohne Geldfluss, Kategorie `topf`
+(`/api/vereinsheim/kasse/topf`). Einzahlungen einsortieren: `/api/vereinsheim/kasse/einsortieren`.
+Bei schon eingerichteten Directus-Instanzen fehlt `topf` in der Auswahlliste von
+`buchungen.kategorie` (das Setup ändert vorhandene Felder nicht) – speichern geht trotzdem, in der
+Directus-App erscheint der Rohwert.
 
 ### `kasse` (Singleton, nur Vorstand)
 `freigabe_ab` (€, Standard 100), `gesperrt_bis` (Datum: Jahresabschluss, davor keine Buchungen),

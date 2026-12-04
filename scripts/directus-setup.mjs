@@ -204,7 +204,7 @@ const KATEGORIEN = [
   ['veranstaltung', 'Veranstaltung'], ['material', 'Material'], ['einkauf', 'Einkauf Speisen & Getränke'], ['honorar', 'Honorar / Gage'],
   ['ehrenamtspauschale', 'Ehrenamts-/Übungsleiterpauschale'], ['werbung', 'Öffentlichkeitsarbeit / Druck'], ['verwaltung', 'Verwaltung'],
   ['versicherung', 'Versicherung'], ['gebuehren', 'Gebühren / Abgaben'], ['sonstige_ausgabe', 'Sonstige Ausgabe'],
-  ['anfangsbestand', 'Anfangsbestand'], ['umbuchung', 'Umbuchung Bank ↔ Bar'],
+  ['anfangsbestand', 'Anfangsbestand'], ['umbuchung', 'Umbuchung Bank ↔ Bar'], ['topf', 'Umbuchung zwischen Töpfen'],
 ]
 const KONTEN = [['bank', 'Bankkonto'], ['bar', 'Barkasse'], ['ohne', 'Ohne Geldfluss (Aufwandsspende)']]
 
@@ -743,6 +743,9 @@ const COLLECTIONS = [
       date('laeuft_bis'),
       str('api_schluessel_hash', { max: 64, note: 'sha256 des Projektschlüssels – Schlüssel selbst wird nur einmal angezeigt' }),
       str('webhook_url', { max: 255, note: 'optional: wird bei Statuswechsel angepingt (ohne Inhalte)' }),
+      text('stichwoerter', { note: 'Kontoumsätze mit diesen Wörtern (Verwendungszweck, Name, IBAN) gehören zum Projekt – eins je Zeile, z.B. Zeffy, PayPal' }),
+      select('kategorie_einnahme', KATEGORIEN.filter(([k]) => ['spende', 'zuschuss', 'eintritt', 'verkauf', 'sonstige_einnahme'].includes(k)), { note: 'Kategorie für erkannte Einzahlungen', def: 'spende' }),
+      bool('automatisch_buchen', { note: 'erkannte Einzahlungen ohne Nachfrage ins Kassenbuch' }),
       ...systemFields(),
     ],
   },

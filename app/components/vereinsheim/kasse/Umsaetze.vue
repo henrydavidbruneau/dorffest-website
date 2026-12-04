@@ -2,9 +2,11 @@
 // Kontoumsätze (Kasse): kommen vom Bank-Dienst oder per CSV-Upload. Wie in DATEV bleibt alles in der
 // Liste; rechts Status + Schalter. Jeder Umsatz wird erledigt: neu buchen, vorhandenen Buchungen
 // zuordnen (auch mehreren, wenn die Summe passt) oder „erledigt ohne Buchung“ (Schalter).
-import type { BuchungVorlage, KasseBuchung, KasseUmsatz } from '#shared/types/kasse'
+// Einzahlungen für ein Projekt (z.B. PayPal/Zeffy für DPAT) erkennt die Kasse an den Stichwörtern des
+// Projekts und bucht sie auf Knopfdruck (einzeln oder alle) in dessen Topf.
+import type { BuchungVorlage, KasseBuchung, KasseProjekt, KasseUmsatz } from '#shared/types/kasse'
 
-const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string> }>()
+const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string>, regeln?: KasseProjekt[] }>()
 const emit = defineEmits<{ geaendert: [] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
@@ -36,7 +38,6 @@ const { data, refresh } = useAsyncData('vh-kasse-umsaetze', async () => {
   return { umsaetze, kandidaten, belege }
 }, { server: false, default: () => ({ umsaetze: [] as KasseUmsatz[], kandidaten: [] as Kandidat[], belege: {} as Record<number, string[]> }), watch: [ansicht] })
 
-const offen = (u: KasseUmsatz) => !u.buchung && !u.ignoriert
 const anzahlOffen = computed(() => data.value.umsaetze.filter(offen).length)
 const cent = (w: string | number) => Math.round(Number(w) * 100)
 const tageZwischen = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 86_400_000
@@ -99,11 +100,45 @@ function mitgliedZu(name: string | null): number | undefined {
   return treffer ? Number(treffer[0]) : undefined
 }
 
+// ---------- Projekt-Einzahlungen ----------
+const aktive = computed(() => (props.regeln ?? []).filter(p => p.status === 'aktiv'))
+const offen = (u: KasseUmsatz) => !u.buchung && !u.ignoriert
+const vorschlag = (u: KasseUmsatz) => (offen(u) ? projektFuerUmsatz(u, aktive.value) : null)
+const erkannt = computed(() => data.value.umsaetze.filter(u => Number(u.betrag) > 0 && vorschlag(u)))
+const sortiert = ref(false)
+
+async function einsortieren(posten: { umsatz: number, projekt: number }[]) {
+  if (!posten.length) return
+  sortiert.value = true
+  try {
+    const r = await $fetch<{ gebucht: string[], fehler: string[] }>('/api/vereinsheim/kasse/einsortieren', { method: 'POST', body: { posten } })
+    if (r.gebucht.length) zeige(r.gebucht.length === 1 ? `Gebucht: ${r.gebucht[0]}` : `${r.gebucht.length} Einzahlungen gebucht (${r.gebucht[0]} – ${r.gebucht.at(-1)}).`)
+    if (r.fehler.length) fehler({ statusMessage: r.fehler.join(' · ') })
+    await refresh()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+  sortiert.value = false
+}
+function alleEinsortieren() {
+  const summe = erkannt.value.reduce((s, u) => s + Number(u.betrag), 0)
+  if (!window.confirm(`${erkannt.value.length} erkannte Einzahlung(en) über ${euro(summe)} den Projekten zubuchen?`)) return
+  einsortieren(erkannt.value.map(u => ({ umsatz: u.id, projekt: vorschlag(u)!.projekt.id })))
+}
+
 const buchen = ref<BuchungVorlage | null>(null)
 function buchenStarten(u: KasseUmsatz) {
   const betrag = Number(u.betrag)
   const mitglied = betrag > 0 ? mitgliedZu(u.gegenpartei) : undefined
   const zweck = u.verwendungszweck ?? ''
+  const v = vorschlag(u)
+  if (v) {
+    buchen.value = { datum: u.datum, betrag, konto: 'bank', gegenpartei: u.gegenpartei, bank_umsatz: u.id, text: (zweck || u.buchungstext || u.gegenpartei || '').slice(0, 200), projekt: v.projekt.id, kategorie: betrag > 0 ? projektKategorie(v.projekt) : undefined }
+    if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
+    return
+  }
   buchen.value = {
     datum: u.datum, betrag, konto: 'bank', gegenpartei: u.gegenpartei, bank_umsatz: u.id,
     text: (zweck || u.buchungstext || u.gegenpartei || '').slice(0, 200),
@@ -180,6 +215,7 @@ defineExpose({ refresh })
           <button type="button" :aria-pressed="ansicht === 'alle'" @click="ansicht = 'alle'">Alle</button>
           <button type="button" :aria-pressed="ansicht === 'offen'" @click="ansicht = 'offen'">Nur offene<template v-if="ansicht === 'alle' && anzahlOffen"> ({{ anzahlOffen }})</template></button>
         </div>
+        <BasisKnopf v-if="erkannt.length > 1" groesse="klein" :disabled="sortiert" @click="alleEinsortieren">{{ sortiert ? 'Bucht …' : `${erkannt.length} erkannte Projekt-Einzahlungen zubuchen` }}</BasisKnopf>
         <label class="umsaetze__import">
           <input type="file" accept=".csv,text/csv" class="umsaetze__datei" @change="csvGewaehlt">
           {{ importiert ? 'Liest ein …' : '⬆ Kontoauszug (CSV) hochladen' }}
@@ -197,9 +233,18 @@ defineExpose({ refresh })
             <strong>{{ u.gegenpartei || u.buchungstext || 'Unbekannt' }}</strong>
             <span v-if="u.buchungstext && u.gegenpartei" class="klein"> · {{ u.buchungstext }}</span>
             <p v-if="u.verwendungszweck" class="klein umsatz__zweck">{{ u.verwendungszweck }}</p>
+            <p v-if="vorschlag(u)" class="klein umsatz__erkannt">
+              gehört wohl zu <strong>{{ vorschlag(u)!.projekt.name }}</strong> (erkannt an „{{ vorschlag(u)!.stichwort }}“)
+            </p>
             <div v-if="offen(u)" class="umsatz__knoepfe">
-              <button type="button" class="knopf knopf--haupt" @click="buchenStarten(u)">Buchen</button>
-              <button v-for="(gruppe, i) in vorschlaege(u)" :key="i" type="button" class="knopf" @click="aktion(u, 'zuordnen', { buchungen: gruppe.map(b => b.id) })">{{ vorschlagText(gruppe) }}</button>
+              <button v-if="vorschlag(u) && Number(u.betrag) > 0" type="button" class="knopf knopf--haupt" :disabled="sortiert" @click="einsortieren([{ umsatz: u.id, projekt: vorschlag(u)!.projekt.id }])">
+                → {{ vorschlag(u)!.projekt.name }} als {{ KATEGORIEN[projektKategorie(vorschlag(u)!.projekt)]?.text }}
+              </button>
+              <button type="button" class="knopf" :class="{ 'knopf--haupt': !(vorschlag(u) && Number(u.betrag) > 0) }" @click="buchenStarten(u)">Buchen</button>
+              <template v-if="Number(u.betrag) > 0 && !vorschlag(u)">
+                <button v-for="p in aktive" :key="p.id" type="button" class="knopf knopf--projekt" :disabled="sortiert" :title="`Als ${KATEGORIEN[projektKategorie(p)]?.text} für ${p.name} buchen`" @click="einsortieren([{ umsatz: u.id, projekt: p.id }])">→ {{ p.name }}</button>
+              </template>
+              <button v-for="(gruppe, gi) in vorschlaege(u)" :key="gi" type="button" class="knopf" @click="aktion(u, 'zuordnen', { buchungen: gruppe.map(b => b.id) })">{{ vorschlagText(gruppe) }}</button>
               <button type="button" class="knopf" :aria-expanded="waehlen?.umsatz === u.id" @click="waehlenStarten(u)">Zuordnen …</button>
             </div>
             <p v-else-if="u.buchung" class="klein">
@@ -480,6 +525,19 @@ defineExpose({ refresh })
   border-color: var(--farbe-lila);
   background: var(--farbe-lila);
   color: var(--farbe-creme);
+}
+
+.knopf--projekt {
+  border-color: var(--farbe-orange);
+}
+
+.knopf:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.umsatz__erkannt {
+  color: var(--farbe-orange-text, #8a4b00);
 }
 
 .knopf--leise {
