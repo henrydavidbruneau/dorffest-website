@@ -10,12 +10,12 @@ Treffpunkte und Hilfe im Dorf organisieren.
 
 ## Branches & Deployment
 
-- Gearbeitet wird auf **`relaunch`**. **`main` bleibt unberührt**: Dort läuft die alte
-  Vue-CLI-Seite weiter auf GitHub Pages (`gh-pages`), bis umgestellt wird.
-- Nie auf `main` pushen.
-- Netlify baut `relaunch` als Deploy-Preview (`netlify.toml`).
-- Assets der alten Seite liegen in der Git-History von `main`
-  (`git show main:src/assets/…`), weitere Rohdateien unter `../Assets/`.
+- Seit 05.12.2026 wird auf **`main`** gearbeitet (Bruno: direkt dorthin pushen, keine PRs
+  nötig). `relaunch` ist darin aufgegangen und wird nicht mehr weitergeführt.
+- Netlify baut `main` als Produktion (`netlify.toml`). Die Domain zeigt noch auf die alte
+  Vue-CLI-Seite im Branch `gh-pages` (GitHub Pages), bis Bruno umstellt. `gh-pages` nicht anfassen.
+- Assets der alten Seite liegen in der Git-History (letzter Stand der alten Seite: Commit
+  `9ba1447`, also `git show 9ba1447:src/assets/…`), weitere Rohdateien unter `../Assets/`.
 
 ## Architektur
 
@@ -188,7 +188,7 @@ gleichnamige Datei auf dem Desktop ist ein älterer, anderer Stand). Daneben lie
   exportiert die echten Dateien aus Figma und kopiert sie namensgleich drüber.
   Illustrationen SVG, Fotos WebP über `@nuxt/image` (liegen in `public/`, weil
   `@nuxt/image`/Netlify Image CDN dort lesen).
-- **Zwischenstand:** Fotos/Illustrationen stammen von der alten Seite (`main`). Die
+- **Zwischenstand:** Fotos/Illustrationen stammen von der alten Seite (Commit `9ba1447`). Die
   Illustrations-SVGs sind vorerst nur WebP-Bitmaps in einer SVG-Hülle.
 
 ### Quality Floor (nicht verhandelbar)
@@ -216,7 +216,7 @@ Nach jeder Phase: committen, pushen, Bruno kurz zeigen.
 
 ## Regeln
 
-- Keine Secrets committen. Nichts am DPAT-Repo ändern. Nicht auf `main` pushen.
+- Keine Secrets committen. Nichts am DPAT-Repo ändern. `gh-pages` nicht anfassen.
 - Vor jedem Push: `npm run build` und `npm run lint` müssen durchlaufen.
 - Commits klein und auf Deutsch beschreibend.
 

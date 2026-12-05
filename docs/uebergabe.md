@@ -5,8 +5,8 @@ wo wir gerade sind und was als Nächstes kommt.
 
 ## Wo der Stand liegt
 
-- Branch **`relaunch`** (Bruno: direkt dorthin pushen, keine PRs nötig). `main` nie anfassen.
-- Netlify baut `relaunch`; die Domain zeigt noch auf die alte Seite (`main` / GitHub Pages).
+- Branch **`main`** (seit 05.12.2026; Bruno: direkt dorthin pushen, keine PRs nötig). `relaunch` ist darin aufgegangen.
+- Netlify baut `main` als Produktion; die Domain zeigt noch auf die alte Seite (`gh-pages` / GitHub Pages).
 - Letzte Commits: Directus-Anbindung + Vereinsheim (`1ce8503`), Kontakt-Postfach lesen (`4286472`),
   Mails aus dem Vereinsheim beantworten/schreiben (`0db8cf2`).
 
