@@ -56,7 +56,12 @@ let belegOrdner: string | null | undefined
 export async function belegOrdnerId(): Promise<string | null> {
   if (belegOrdner === undefined) {
     const [o] = await directusServer<{ id: string }[]>('/folders', { query: { fields: 'id', filter: { name: { _eq: 'belege' }, parent: { _null: true } }, limit: 1 } }).catch(() => [])
-    belegOrdner = o?.id ?? null
+    if (!o?.id) {
+      // Nicht merken: beim nächsten Mal nochmal suchen. Ohne Ordner landet der Beleg im Preset-Ordner (gastbeitraege).
+      console.error('[projekt] Ordner „belege" nicht gefunden – Beleg landet im Standardordner')
+      return null
+    }
+    belegOrdner = o.id
   }
   return belegOrdner
 }

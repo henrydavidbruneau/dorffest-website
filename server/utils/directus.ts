@@ -55,12 +55,22 @@ export function directusAnlegen<T = unknown>(collection: string, daten: Record<s
 }
 
 /** Datei hochladen (Felder vor der Datei, sonst ignoriert Directus sie).
- *  Den Ordner setzt die Policy `Server` selbst (Preset `gastbeitraege`). */
+ *  Ohne `folder` setzt die Policy `Server` den Ordner selbst (Preset `gastbeitraege`).
+ *  Die ID kommt nur zurück, wenn der Server die neue Datei lesen darf – dafür hat die
+ *  Policy `Server` Leserecht auf selbst hochgeladene Dateien (uploaded_by = $CURRENT_USER). */
 export async function directusDateiHochladen(datei: { daten: Uint8Array, typ: string, name: string }, felder: Record<string, string> = {}) {
   const form = new FormData()
   for (const [k, v] of Object.entries(felder)) form.append(k, v)
   form.append('file', new Blob([datei.daten as BlobPart], { type: datei.typ }), datei.name)
-  return directusServer<{ id: string }>('/files', { method: 'POST', body: form })
+  const neu = await directusServer<{ id: string, folder?: string | null } | undefined>('/files', { method: 'POST', body: form, query: { fields: 'id,folder' } })
+  if (!neu?.id) {
+    console.error(`[directus] POST /files: Datei angelegt, aber keine ID zurück – fehlt der Policy \`Server\` das Leserecht auf eigene Uploads? (scripts/directus-setup.mjs)`)
+    throw createError({ statusCode: 502, statusMessage: 'Die Datei ist angekommen, ließ sich aber nicht zuordnen. Bitte dem Vorstand Bescheid geben.', data: { code: 'directus' } })
+  }
+  if (felder.folder && neu.folder && neu.folder !== felder.folder) {
+    console.error(`[directus] POST /files: Datei ${neu.id} liegt im Ordner ${neu.folder} statt ${felder.folder}`)
+  }
+  return neu
 }
 
 export const VEROEFFENTLICHT = { status: { _eq: 'published' } }

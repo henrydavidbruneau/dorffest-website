@@ -1023,7 +1023,9 @@ const PERMISSIONS = {
     { collection: 'directus_users', action: 'update', fields: ['email'], permissions: { _and: [{ benutzername: { _nnull: true } }, { email: { _null: true } }] }, validation: { email: { _ends_with: '@ohne-mail.koenigsdorf-rueckt-zusammen.de' } } },
     // Dateien: Bilder veröffentlichter Inhalte lesen (Ordner termine/artikel/stimmen),
     // Fotos von Gastbeiträgen hochladen (nur in den Ordner gastbeitraege)
-    { collection: 'directus_files', action: 'read', fields: ['*'], permissions: { folder: { name: { _in: ['termine', 'artikel', 'stimmen', 'rundbrief'] } } }, aktualisieren: true },
+    // … plus selbst hochgeladene Dateien (Gastbeitrag-Fotos, Projekt-Belege): Directus gibt die ID
+    // eines Uploads nur zurück, wenn der Uploader die neue Datei lesen darf
+    { collection: 'directus_files', action: 'read', fields: ['*'], permissions: { _or: [{ folder: { name: { _in: ['termine', 'artikel', 'stimmen', 'rundbrief'] } } }, { uploaded_by: { _eq: '$CURRENT_USER' } }] }, aktualisieren: true },
     // Fotos von Gastbeiträgen (Ordner gastbeitraege) und Belege von Projekt-Einreichungen (Ordner belege)
     { collection: 'directus_files', action: 'create', fields: ['*'], presets: { folder: '$folder:gastbeitraege' }, validation: { folder: { _in: ['$folder:gastbeitraege', '$folder:belege'] } }, aktualisieren: true },
   ],
