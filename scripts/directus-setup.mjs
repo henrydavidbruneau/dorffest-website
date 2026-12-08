@@ -1013,6 +1013,8 @@ const PERMISSIONS = {
     { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
     { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created'], permissions: { projekt: { _nnull: true } } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
+    // Beim Verknüpfen der Belege liest Directus die Junction mit (auch beim Anlegen) – nur IDs, nichts Persönliches
+    { collection: 'auslagen_belege', action: 'read', fields: ['id', 'auslagen_id', 'directus_files_id'] },
     // `type` braucht Directus 12 beim Abfragen von Ordnern (sonst 403 → Belege landen im Standardordner)
     { collection: 'directus_folders', action: 'read', fields: ['id', 'name', 'parent', 'type'] },
     // Push: neue Mail (Brevo-Eingang) an alle Post-Abos; Gerät neu zuordnen und Abgelaufenes löschen
