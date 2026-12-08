@@ -62,7 +62,9 @@ export default defineEventHandler(async (event) => {
       kontoinhaber_in: alsSpende ? null : kontoinhaber, iban: alsSpende ? null : iban, als_spende: alsSpende,
       notiz: typeof d.notiz === 'string' ? d.notiz.trim().slice(0, 2000) || null : null,
       projekt_freigabe: text(d.freigegeben_von, 160) || null,
-      belege: ids.map(id => ({ directus_files_id: id })),
+      // Ausführliche Form statt Liste: Bei einer Liste „bereinigt" Directus zusätzlich bestehende
+      // Verknüpfungen (Lesen + Ändern auf auslagen_belege) – der Server darf dort nur anlegen.
+      belege: { create: ids.map(id => ({ directus_files_id: id })), update: [], delete: [] },
     },
   })
   // Anlegen liefert ohne vollständiges Leserecht nichts zurück → ID nachschlagen

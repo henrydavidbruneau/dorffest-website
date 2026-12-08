@@ -1013,7 +1013,8 @@ const PERMISSIONS = {
     { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
     { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created'], permissions: { projekt: { _nnull: true } } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
-    { collection: 'directus_folders', action: 'read', fields: ['id', 'name', 'parent'] },
+    // `type` braucht Directus 12 beim Abfragen von Ordnern (sonst 403 → Belege landen im Standardordner)
+    { collection: 'directus_folders', action: 'read', fields: ['id', 'name', 'parent', 'type'] },
     // Push: neue Mail (Brevo-Eingang) an alle Post-Abos; Gerät neu zuordnen und Abgelaufenes löschen
     { collection: 'push_abos', action: 'read', fields: ['id', 'endpoint', 'p256dh', 'auth', 'post', 'user_created'] },
     { collection: 'push_abos', action: 'delete', fields: ['*'] },
