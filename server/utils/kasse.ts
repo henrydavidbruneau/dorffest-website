@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { PushAbo, PushNachricht } from './push'
-import { belegnummer, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
+import { belegnummer, ibanNormal, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
 
 export interface KasseStand {
   freigabe_ab: number | string | null
@@ -277,6 +277,65 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
     await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })
   }
   return auftraege.length
+}
+
+/**
+ * Ausgezahlte Auslagen mit ihren Kontoumsätzen verbinden: Die Kasse weiß, welche Auslagen in einer
+ * Überweisung stecken (gleicher Bank-Auftrag; per GiroCode: gleiche IBAN am selben Tag, sonst einzeln),
+ * an welche IBAN und über welche Summe.
+ * Kommt ein Abgang mit genau dieser Summe an genau diese IBAN (bis 3 Tage vor, 21 Tage nach der
+ * Buchung) und passt kein anderer, hängen die Buchungen daran – auch wenn der Umsatz von Hand auf
+ * „erledigt ohne Buchung“ stand. Mehrdeutiges bleibt für Menschen.
+ */
+export async function ordneAuslagenZu(event: H3Event) {
+  type Kandidat = { id: number, datum: string, betrag: string, auslage: { id: number, bank_auftrag: number | null, iban: string | null } | null }
+  const buchungen = await directusPerson<Kandidat[]>(event, '/items/buchungen', {
+    query: {
+      fields: 'id,datum,betrag,auslage.id,auslage.bank_auftrag,auslage.iban',
+      filter: JSON.stringify({ _and: [{ auslage: { _nnull: true } }, { konto: { _eq: 'bank' } }, { bank_umsatz: { _null: true } }, { storniert: { _neq: true } }, { storno_von: { _null: true } }, { betrag: { _lt: 0 } }] }),
+      sort: 'datum', limit: 300,
+    },
+  })
+  if (!buchungen.length) return 0
+  const umsaetze = await directusPerson<UmsatzRoh[]>(event, '/items/bank_umsaetze', {
+    query: { fields: UMSATZ_FELDER, filter: JSON.stringify({ _and: [{ buchung: { _null: true } }, { betrag: { _lt: 0 } }] }), sort: '-datum', limit: 500 },
+  })
+  if (!umsaetze.length) return 0
+
+  // eine Gruppe = eine Überweisung; ohne Bank-Auftrag erst alle an dieselbe IBAN vom selben Tag, dann einzeln
+  const gruppen = new Map<string, Kandidat[]>()
+  for (const b of buchungen) {
+    if (!b.auslage || !ibanNormal(b.auslage.iban)) continue
+    const iban = ibanNormal(b.auslage.iban)
+    const k = b.auslage.bank_auftrag ? `auftrag-${b.auslage.bank_auftrag}-${iban}` : `tag-${b.datum}-${iban}`
+    gruppen.set(k, [...(gruppen.get(k) ?? []), b])
+  }
+  for (const [k, g] of [...gruppen]) {
+    if (k.startsWith('tag-') && g.length > 1) for (const b of g) gruppen.set(`einzeln-${b.id}`, [b])
+  }
+  const verbunden = new Set<number>()
+  const cent = (w: string | number) => Math.round(Number(w) * 100)
+  const tage = (a: string, b: string) => (new Date(a).getTime() - new Date(b).getTime()) / 86_400_000
+  const vergeben = new Set<number>()
+  let n = 0
+  for (const gruppe of gruppen.values()) {
+    if (gruppe.some(b => verbunden.has(b.id))) continue
+    const iban = ibanNormal(gruppe[0]!.auslage!.iban)
+    const summe = gruppe.reduce((s, b) => s + cent(b.betrag), 0)
+    const datum = gruppe[0]!.datum
+    const passend = umsaetze.filter(u => !vergeben.has(u.id)
+      && cent(u.betrag) === summe
+      && tage(u.datum, datum) >= -3 && tage(u.datum, datum) <= 21
+      && (ibanNormal(u.gegen_iban) === iban || (!u.gegen_iban && ibanNormal(`${u.gegenpartei ?? ''} ${u.verwendungszweck ?? ''}`).includes(iban))))
+    if (passend.length !== 1) continue
+    const u = passend[0]!
+    for (const b of gruppe) await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: u.id } })
+    await directusPerson(event, `/items/bank_umsaetze/${u.id}`, { method: 'PATCH', body: { buchung: gruppe[0]!.id, ignoriert: false } })
+    vergeben.add(u.id)
+    for (const b of gruppe) verbunden.add(b.id)
+    n++
+  }
+  return n
 }
 
 export const euroText = (wert: number | string | null | undefined) => `${Number(wert ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`

@@ -109,5 +109,7 @@ export default defineEventHandler(async (event) => {
   for (let i = 0; i < anlegen.length; i += 100) {
     await directusPerson(event, '/items/bank_umsaetze', { method: 'POST', body: anlegen.slice(i, i + 100) })
   }
+  // ausgezahlte Auslagen gleich mit ihren Überweisungen verbinden
+  if (anlegen.length) await ordneAuslagenZu(event).catch(e => console.error('[kasse] Auslagen zuordnen', e?.data ?? e))
   return { ok: true, neu: anlegen.length, schonDa: neu.length - anlegen.length, vorgemerkt, uebersprungen: kaputt }
 })

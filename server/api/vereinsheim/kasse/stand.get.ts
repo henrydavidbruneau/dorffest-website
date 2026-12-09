@@ -1,7 +1,8 @@
 // GET /api/vereinsheim/kasse/stand – Überblick für die Kasse: Kontostand (Bank-Dienst und laut
 // Kassenbuch), Barkasse, offene Auslagen, Kontoumsätze ohne Buchung, laufende Bank-Aufträge.
 // Übernimmt nebenbei Überweisungen, die der Bank-Dienst inzwischen erledigt hat, ins Kassenbuch,
-// bucht erkannte Einzahlungen von Projekten mit „automatisch buchen“ und rechnet aus, wie viel vom
+// bucht erkannte Einzahlungen von Projekten mit „automatisch buchen“, verbindet ausgezahlte Auslagen
+// mit ihren Kontoumsätzen (ordneAuslagenZu) und rechnet aus, wie viel vom
 // Geld welchem Topf gehört (Verein allgemein / je Projekt).
 export default defineEventHandler(async (event) => {
   const person = await nurKasse(event)
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
     console.error('[kasse] Einzahlungen einsortieren', e?.data ?? e)
     return 0
   })
+  await ordneAuslagenZu(event).catch(e => console.error('[kasse] Auslagen zuordnen', e?.data ?? e))
   const [buchungen, auslagen, umsaetze, auftraege, projekte] = await Promise.all([
     directusPerson<{ betrag: string, konto: string, projekt: number | null }[]>(event, '/items/buchungen', { query: { fields: 'betrag,konto,projekt', limit: -1 } }),
     directusPerson<{ betrag: string, status: string }[]>(event, '/items/auslagen', { query: { fields: 'betrag,status', filter: { status: { _in: ['eingereicht', 'genehmigt'] } }, limit: -1 } }),
