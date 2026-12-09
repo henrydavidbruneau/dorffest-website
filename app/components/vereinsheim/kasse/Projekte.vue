@@ -5,6 +5,7 @@
 // über die das System des Projekts Auslagen einreicht (docs/projekt-schnittstelle.md).
 // Guthaben = was vom Geld auf dem Konto dem Projekt gehört; Stichwörter (z.B. Zeffy, PayPal) ordnen
 // Einzahlungen unter „Kontoumsätze“ dem Projekt zu; „Geld umbuchen“ verschiebt zwischen Verein und Topf.
+// Ganz vorn steht „Verein allgemein“ (alles ohne Projekt, Schlüssel 0) mit denselben Zahlen.
 import type { KasseProjekt } from '#shared/types/kasse'
 
 const props = defineProps<{ projekte: KasseProjekt[] }>()
@@ -15,18 +16,18 @@ interface Zahl { einnahmen: number, ausgaben: number, offen: number, guthaben: n
 const null0 = (): Zahl => ({ einnahmen: 0, ausgaben: 0, offen: 0, guthaben: 0 })
 const { data: zahlen, refresh } = useAsyncData('vh-kasse-projekte', async () => {
   const [buchungen, auslagen] = await Promise.all([
-    vh.liste<{ betrag: string, projekt: number, kategorie: string }>('buchungen', { fields: 'betrag,projekt,kategorie', filter: { projekt: { _nnull: true } } }),
-    vh.liste<{ betrag: string, projekt: number }>('auslagen', { fields: 'betrag,projekt', filter: { projekt: { _nnull: true }, status: { _in: ['eingereicht', 'genehmigt'] } } }),
+    vh.liste<{ betrag: string, projekt: number | null, kategorie: string }>('buchungen', { fields: 'betrag,projekt,kategorie' }),
+    vh.liste<{ betrag: string, projekt: number | null }>('auslagen', { fields: 'betrag,projekt', filter: { status: { _in: ['eingereicht', 'genehmigt'] } } }),
   ])
   const je: Record<number, Zahl> = {}
   for (const b of buchungen) {
-    const z = (je[b.projekt] ??= null0())
+    const z = (je[b.projekt ?? 0] ??= null0())
     z.guthaben += Number(b.betrag)
     if (KATEGORIEN[b.kategorie]?.art === 'neutral') continue
     if (KATEGORIEN[b.kategorie]?.art === 'einnahme') z.einnahmen += Number(b.betrag)
     else z.ausgaben -= Number(b.betrag)
   }
-  for (const a of auslagen) (je[a.projekt] ??= null0()).offen += Number(a.betrag)
+  for (const a of auslagen) (je[a.projekt ?? 0] ??= null0()).offen += Number(a.betrag)
   return je
 }, { server: false, default: () => ({}) as Record<number, Zahl> })
 const z = (id: number): Zahl => zahlen.value[id] ?? null0()
@@ -183,6 +184,21 @@ defineExpose({ refresh })
 
     <p v-if="!props.projekte.length && !formOffen" class="projekte__leer">Noch keine Projekte. Alles läuft über „Verein allgemein“.</p>
     <ul class="projekte__liste">
+      <li class="vh-karte projekt">
+        <div class="projekt__kopf">
+          <h3>Verein allgemein</h3>
+        </div>
+        <p class="projekt__text">Alles, was keinem Projekt zugeordnet ist – das eigene Geld des Vereins.</p>
+        <p class="projekt__guthaben">
+          <span>Guthaben</span>
+          <strong :class="{ projekt__minus: z(0).guthaben < 0 }">{{ euro(z(0).guthaben) }}</strong>
+        </p>
+        <dl class="projekt__zahlen">
+          <div><dt>Einnahmen</dt><dd>{{ euro(z(0).einnahmen) }}</dd></div>
+          <div><dt>Ausgaben</dt><dd>{{ euro(z(0).ausgaben) }}</dd></div>
+          <div><dt>Offene Auslagen</dt><dd>{{ euro(z(0).offen) }}</dd></div>
+        </dl>
+      </li>
       <li v-for="p in props.projekte" :key="p.id" class="vh-karte projekt" :class="{ 'projekt--aus': p.status !== 'aktiv' }">
         <div class="projekt__kopf">
           <h3>{{ p.name }}</h3>
