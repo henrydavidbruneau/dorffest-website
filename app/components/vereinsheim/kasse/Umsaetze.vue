@@ -3,7 +3,8 @@
 // Liste; rechts Status + Schalter. Jeder Umsatz wird erledigt: neu buchen, vorhandenen Buchungen
 // zuordnen (auch mehreren, wenn die Summe passt) oder „erledigt ohne Buchung“ (Schalter).
 // Einzahlungen für ein Projekt (z.B. PayPal/Zeffy für DPAT) erkennt die Kasse an den Stichwörtern des
-// Projekts und bucht sie auf Knopfdruck (einzeln oder alle) in dessen Topf.
+// Projekts und bucht sie auf Knopfdruck (einzeln oder alle) in dessen Topf. Passt kein Projekt, greifen
+// die Stichwörter von „Verein allgemein“ (je Stichwort eine Kategorie, z.B. „Beitrag“ → Mitgliedsbeitrag).
 import type { BuchungVorlage, KasseBuchung, KasseProjekt, KasseUmsatz } from '#shared/types/kasse'
 
 const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string>, regeln?: KasseProjekt[] }>()
@@ -107,6 +108,38 @@ const vorschlag = (u: KasseUmsatz) => (offen(u) ? projektFuerUmsatz(u, aktive.va
 const erkannt = computed(() => data.value.umsaetze.filter(u => Number(u.betrag) > 0 && vorschlag(u)))
 const sortiert = ref(false)
 
+// ---------- Stichwörter „Verein allgemein“ ----------
+const { data: vereinsRegeln } = useVereinsRegeln()
+const vereinVorschlag = (u: KasseUmsatz) => (offen(u) && !vorschlag(u) ? vereinsRegelFuer(u, vereinsRegeln.value) : null)
+/** Mitgliedsbeitrag braucht das Mitglied (für „bezahlt bis“) – ohne Treffer übers Formular */
+const vereinMitglied = (u: KasseUmsatz) => (vereinVorschlag(u)?.kategorie === 'mitgliedsbeitrag' ? mitgliedZu(u.gegenpartei) : undefined)
+const vereinDirekt = (u: KasseUmsatz) => vereinVorschlag(u)?.kategorie !== 'mitgliedsbeitrag' || !!vereinMitglied(u)
+async function vereinBuchen(u: KasseUmsatz) {
+  const r = vereinVorschlag(u)
+  if (!r) return
+  if (!vereinDirekt(u)) return buchenStarten(u)
+  sortiert.value = true
+  try {
+    const zweck = (u.verwendungszweck ?? '').trim()
+    const neu = await $fetch<{ belegnummer: string }>('/api/vereinsheim/kasse/buchungen', {
+      method: 'POST',
+      body: {
+        datum: u.datum, betrag: Number(u.betrag), konto: 'bank', kategorie: r.kategorie, bank_umsatz: u.id,
+        text: (zweck || u.buchungstext || u.gegenpartei || KATEGORIEN[r.kategorie]!.text).slice(0, 200),
+        gegenpartei: u.gegenpartei, mitglied: vereinMitglied(u) ?? null,
+        notiz: `automatisch erkannt (Stichwort „${r.stichwort}“)`,
+      },
+    })
+    zeige(`Gebucht: ${neu.belegnummer}`)
+    await refresh()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+  sortiert.value = false
+}
+
 async function einsortieren(posten: { umsatz: number, projekt: number }[]) {
   if (!posten.length) return
   sortiert.value = true
@@ -142,7 +175,7 @@ function buchenStarten(u: KasseUmsatz) {
   buchen.value = {
     datum: u.datum, betrag, konto: 'bank', gegenpartei: u.gegenpartei, bank_umsatz: u.id,
     text: (zweck || u.buchungstext || u.gegenpartei || '').slice(0, 200),
-    kategorie: mitglied && /beitrag|mitglied/i.test(zweck) ? 'mitgliedsbeitrag' : /spende/i.test(zweck) && betrag > 0 ? 'spende' : /entgelt|kontof|geb(ü|ue)hr/i.test(`${zweck} ${u.buchungstext ?? ''}`) && betrag < 0 ? 'verwaltung' : undefined,
+    kategorie: vereinVorschlag(u)?.kategorie ?? (mitglied && /beitrag|mitglied/i.test(zweck) ? 'mitgliedsbeitrag' : /spende/i.test(zweck) && betrag > 0 ? 'spende' : /entgelt|kontof|geb(ü|ue)hr/i.test(`${zweck} ${u.buchungstext ?? ''}`) && betrag < 0 ? 'verwaltung' : undefined),
     mitglied,
   }
   if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -236,12 +269,18 @@ defineExpose({ refresh })
             <p v-if="vorschlag(u)" class="klein umsatz__erkannt">
               gehört wohl zu <strong>{{ vorschlag(u)!.projekt.name }}</strong> (erkannt an „{{ vorschlag(u)!.stichwort }}“)
             </p>
+            <p v-else-if="vereinVorschlag(u)" class="klein umsatz__erkannt">
+              gehört wohl zu <strong>Verein allgemein</strong> · {{ KATEGORIEN[vereinVorschlag(u)!.kategorie]?.text }} (erkannt an „{{ vereinVorschlag(u)!.stichwort }}“)<template v-if="vereinMitglied(u)"> · Mitglied {{ props.mitglieder[String(vereinMitglied(u))] }}</template><template v-else-if="!vereinDirekt(u)"> · Mitglied bitte im Formular wählen</template>
+            </p>
             <div v-if="offen(u)" class="umsatz__knoepfe">
+              <button v-if="vereinVorschlag(u)" type="button" class="knopf knopf--haupt" :disabled="sortiert" @click="vereinBuchen(u)">
+                → Verein allgemein als {{ KATEGORIEN[vereinVorschlag(u)!.kategorie]?.text }}{{ vereinDirekt(u) ? '' : ' …' }}
+              </button>
               <button v-if="vorschlag(u) && Number(u.betrag) > 0" type="button" class="knopf knopf--haupt" :disabled="sortiert" @click="einsortieren([{ umsatz: u.id, projekt: vorschlag(u)!.projekt.id }])">
                 → {{ vorschlag(u)!.projekt.name }} als {{ KATEGORIEN[projektKategorie(vorschlag(u)!.projekt)]?.text }}
               </button>
-              <button type="button" class="knopf" :class="{ 'knopf--haupt': !(vorschlag(u) && Number(u.betrag) > 0) }" @click="buchenStarten(u)">Buchen</button>
-              <template v-if="Number(u.betrag) > 0 && !vorschlag(u)">
+              <button type="button" class="knopf" :class="{ 'knopf--haupt': !(vorschlag(u) && Number(u.betrag) > 0) && !vereinVorschlag(u) }" @click="buchenStarten(u)">Buchen</button>
+              <template v-if="Number(u.betrag) > 0 && !vorschlag(u) && !vereinVorschlag(u)">
                 <button v-for="p in aktive" :key="p.id" type="button" class="knopf knopf--projekt" :disabled="sortiert" :title="`Als ${KATEGORIEN[projektKategorie(p)]?.text} für ${p.name} buchen`" @click="einsortieren([{ umsatz: u.id, projekt: p.id }])">→ {{ p.name }}</button>
               </template>
               <button v-for="(gruppe, gi) in vorschlaege(u)" :key="gi" type="button" class="knopf" @click="aktion(u, 'zuordnen', { buchungen: gruppe.map(b => b.id) })">{{ vorschlagText(gruppe) }}</button>

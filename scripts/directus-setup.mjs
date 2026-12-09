@@ -764,6 +764,7 @@ const COLLECTIONS = [
       text('bank_meldung'),
       timestamp('bank_lebenszeichen', { note: 'Bank-Dienst zuletzt gelaufen' }),
       { field: 'bank_zugaenge', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Online-Banking-Zugänge laut Bank-Dienst: [{ schluessel, name, eingerichtet }]' }, schema: {} },
+      { field: 'regeln_verein', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Stichwörter für „Verein allgemein“: [{ stichwort, kategorie }] – gepflegt im Vereinsheim unter Kasse → Projekte' }, schema: {} },
       ...systemFields(),
     ],
   },

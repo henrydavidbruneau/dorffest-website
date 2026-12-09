@@ -5,8 +5,10 @@
 // über die das System des Projekts Auslagen einreicht (docs/projekt-schnittstelle.md).
 // Guthaben = was vom Geld auf dem Konto dem Projekt gehört; Stichwörter (z.B. Zeffy, PayPal) ordnen
 // Einzahlungen unter „Kontoumsätze“ dem Projekt zu; „Geld umbuchen“ verschiebt zwischen Verein und Topf.
-// Ganz vorn steht „Verein allgemein“ (alles ohne Projekt, Schlüssel 0) mit denselben Zahlen.
+// Ganz vorn steht „Verein allgemein“ (alles ohne Projekt, Schlüssel 0) mit denselben Zahlen und
+// eigenen Stichwörtern je Kategorie (Directus `kasse.regeln_verein`), z.B. „Beitrag“ → Mitgliedsbeitrag.
 import type { KasseProjekt } from '#shared/types/kasse'
+import type { VereinsRegel } from '#shared/utils/kasse'
 
 const props = defineProps<{ projekte: KasseProjekt[] }>()
 const emit = defineEmits<{ geaendert: [] }>()
@@ -32,6 +34,30 @@ const { data: zahlen, refresh } = useAsyncData('vh-kasse-projekte', async () => 
 }, { server: false, default: () => ({}) as Record<number, Zahl> })
 const z = (id: number): Zahl => zahlen.value[id] ?? null0()
 const rest = (p: KasseProjekt) => Number(p.budget) - z(p.id).ausgaben - z(p.id).offen
+
+// ---------- Stichwörter „Verein allgemein“ ----------
+const { data: vereinsRegeln, refresh: regelnNeu } = useVereinsRegeln()
+const REGEL_KATEGORIEN = { ...Object.fromEntries(Object.entries(kategorienFuer('einnahme')).map(([k, t]) => [k, `Einnahme: ${t}`])), ...Object.fromEntries(Object.entries(kategorienFuer('ausgabe')).map(([k, t]) => [k, `Ausgabe: ${t}`])) }
+const regelnOffen = ref(false)
+const regelnForm = ref<VereinsRegel[]>([])
+function regelnBearbeiten() {
+  regelnForm.value = vereinsRegeln.value.map(r => ({ ...r }))
+  if (!regelnForm.value.length) regelnForm.value.push({ stichwort: '', kategorie: 'mitgliedsbeitrag' })
+  regelnOffen.value = true
+}
+async function regelnSpeichern() {
+  speichert.value = true
+  try {
+    await vh.einzelAendern('kasse', { regeln_verein: vereinsRegelnAus(regelnForm.value) })
+    await regelnNeu()
+    zeige('Gespeichert.')
+    regelnOffen.value = false
+  }
+  catch (e) {
+    fehler(e)
+  }
+  speichert.value = false
+}
 
 // ---------- Anlegen / Bearbeiten ----------
 const leer = () => ({ id: 0, name: '', slug: '', status: 'aktiv', beschreibung: '', budget: '', verantwortliche: '', beschluss_am: '', laeuft_bis: '', webhook_url: '', stichwoerter: '', kategorie_einnahme: 'spende', automatisch_buchen: false })
@@ -198,6 +224,30 @@ defineExpose({ refresh })
           <div><dt>Ausgaben</dt><dd>{{ euro(z(0).ausgaben) }}</dd></div>
           <div><dt>Offene Auslagen</dt><dd>{{ euro(z(0).offen) }}</dd></div>
         </dl>
+        <p v-if="vereinsRegeln.length && !regelnOffen" class="projekte__klein">
+          Erkennt Kontoumsätze an: <template v-for="(r, i) in vereinsRegeln" :key="r.stichwort">{{ i ? ', ' : '' }}„{{ r.stichwort }}“ → {{ KATEGORIEN[r.kategorie]?.text }}</template>
+        </p>
+        <form v-if="regelnOffen" class="projekt__umbuchen" @submit.prevent="regelnSpeichern">
+          <p class="projekte__klein">
+            Steht ein Stichwort im Verwendungszweck, Namen oder in der IBAN eines Kontoumsatzes, schlägt die Kasse „Verein allgemein“ mit dieser Kategorie vor –
+            Einnahme-Kategorien nur bei Eingängen, Ausgabe-Kategorien nur bei Abgängen. Passen mehrere, gilt die obere. Projekt-Stichwörter gehen vor.
+          </p>
+          <div v-for="(r, i) in regelnForm" :key="i" class="projekt__regel">
+            <BasisFeld v-model="r.stichwort" label="Stichwort" :name="`regel-wort-${i}`" :maxlength="60" placeholder="z.B. Beitrag" />
+            <BasisFeld v-model="r.kategorie" label="Buchen als" :name="`regel-kategorie-${i}`" :optionen="REGEL_KATEGORIEN" />
+            <button type="button" class="projekte__link" :aria-label="`Regel ${i + 1} entfernen`" @click="regelnForm.splice(i, 1)">Entfernen</button>
+          </div>
+          <div class="projekte__knoepfe">
+            <button type="button" class="projekte__link" @click="regelnForm.push({ stichwort: '', kategorie: 'spende' })">+ Stichwort</button>
+          </div>
+          <div class="projekte__knoepfe">
+            <BasisKnopf type="submit" groesse="klein" :disabled="speichert">Speichern</BasisKnopf>
+            <button type="button" class="projekte__link" @click="regelnOffen = false">Abbrechen</button>
+          </div>
+        </form>
+        <div v-else class="projekte__knoepfe">
+          <button type="button" class="projekte__link" @click="regelnBearbeiten">Stichwörter bearbeiten</button>
+        </div>
       </li>
       <li v-for="p in props.projekte" :key="p.id" class="vh-karte projekt" :class="{ 'projekt--aus': p.status !== 'aktiv' }">
         <div class="projekt__kopf">
@@ -406,6 +456,19 @@ defineExpose({ refresh })
   gap: var(--abstand-s);
   padding-top: var(--abstand-s);
   border-top: 1px solid var(--vh-rand);
+}
+
+.projekt__regel {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  align-items: end;
+  gap: var(--abstand-s);
+}
+
+@media (max-width: 40rem) {
+  .projekt__regel {
+    grid-template-columns: 1fr;
+  }
 }
 
 .projekt__zahlen {

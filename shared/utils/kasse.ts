@@ -106,7 +106,7 @@ export function projektFuerUmsatz<P extends { id: number, status?: string, stich
   u: { verwendungszweck?: string | null, gegenpartei?: string | null, buchungstext?: string | null, gegen_iban?: string | null },
   projekte: P[],
 ): { projekt: P, stichwort: string } | null {
-  const heuhaufen = [u.verwendungszweck, u.gegenpartei, u.buchungstext, ibanNormal(u.gegen_iban)].filter(Boolean).join(' ').toLowerCase()
+  const heuhaufen = heuhaufenAus(u)
   if (!heuhaufen) return null
   const treffer: { projekt: P, stichwort: string }[] = []
   for (const p of projekte) {
@@ -115,6 +115,37 @@ export function projektFuerUmsatz<P extends { id: number, status?: string, stich
     if (stichwort) treffer.push({ projekt: p, stichwort })
   }
   return treffer.length === 1 ? treffer[0]! : null
+}
+
+type UmsatzText = { verwendungszweck?: string | null, gegenpartei?: string | null, buchungstext?: string | null, gegen_iban?: string | null }
+/** Alles, worin Stichwörter gesucht werden – klein geschrieben */
+const heuhaufenAus = (u: UmsatzText) => [u.verwendungszweck, u.gegenpartei, u.buchungstext, ibanNormal(u.gegen_iban)].filter(Boolean).join(' ').toLowerCase()
+
+/** Stichwort-Regel für „Verein allgemein“ (Directus `kasse.regeln_verein`), z.B. „Beitrag“ → Mitgliedsbeitrag */
+export interface VereinsRegel { stichwort: string, kategorie: string }
+
+/** Gültige Regeln (Stichwort ab 2 Zeichen, Kategorie Einnahme oder Ausgabe), ohne Dopplungen */
+export function vereinsRegelnAus(roh: unknown): VereinsRegel[] {
+  if (!Array.isArray(roh)) return []
+  const gesehen = new Set<string>()
+  return roh.flatMap((r) => {
+    const stichwort = String(r?.stichwort ?? '').trim().toLowerCase()
+    const kategorie = String(r?.kategorie ?? '')
+    if (stichwort.length < 2 || !['einnahme', 'ausgabe'].includes(KATEGORIEN[kategorie]?.art ?? '') || gesehen.has(stichwort)) return []
+    gesehen.add(stichwort)
+    return [{ stichwort, kategorie }]
+  })
+}
+
+/**
+ * Passt eine Regel von „Verein allgemein“ auf den Kontoumsatz? Nur Regeln, deren Kategorie zur
+ * Richtung passt (Einnahme bei Eingang, Ausgabe bei Abgang); die erste passende in der Liste gewinnt.
+ */
+export function vereinsRegelFuer(u: UmsatzText & { betrag: string | number }, regeln: VereinsRegel[]): VereinsRegel | null {
+  const art = Number(u.betrag) > 0 ? 'einnahme' : 'ausgabe'
+  const heuhaufen = heuhaufenAus(u)
+  if (!heuhaufen) return null
+  return regeln.find(r => KATEGORIEN[r.kategorie]?.art === art && heuhaufen.includes(r.stichwort)) ?? null
 }
 
 /** Einnahme-Kategorie, mit der Einzahlungen eines Projekts gebucht werden (Standard: Spende) */
