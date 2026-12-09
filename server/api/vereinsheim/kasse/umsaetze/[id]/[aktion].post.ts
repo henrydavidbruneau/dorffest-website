@@ -1,7 +1,8 @@
 // POST /api/vereinsheim/kasse/umsaetze/:id/zuordnen|loesen|ignorieren|zurueckholen (nur Kasse)
 // zuordnen { buchungen: [id…] } (oder { buchung }) – vorhandene Bank-Buchungen, deren Summe genau dem
 //   Umsatz entspricht (z.B. vier Auslagen, die als eine Überweisung rausgingen)
-// loesen – Zuordnung wieder aufheben (Buchungen bleiben, der Umsatz ist wieder offen)
+// loesen { loeschen? } – Zuordnung aufheben, der Umsatz ist wieder offen; mit loeschen: true werden die
+//   Buchungen auch gelöscht (außer Auslagen-Buchungen u.ä., siehe nichtLoeschbar – die bleiben, nur getrennt)
 // ignorieren – braucht keine Buchung (erledigt ohne Buchung) · zurueckholen – wieder offen
 interface Umsatz { id: number, betrag: string, buchung: number | null }
 interface BuchungKurz { id: number, belegnummer: string, betrag: string, konto: string, bank_umsatz: number | null, storniert: boolean | null }
@@ -11,7 +12,6 @@ export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
   const aktion = getRouterParam(event, 'aktion')
   const u = await directusPerson<Umsatz>(event, `/items/bank_umsaetze/${id}`, { query: { fields: 'id,betrag,buchung' } })
-  const verknuepfte = () => directusPerson<{ id: number }[]>(event, '/items/buchungen', { query: { fields: 'id', filter: { bank_umsatz: { _eq: id } }, limit: -1 } })
 
   if (aktion === 'ignorieren') {
     if (u.buchung) throw fail(409, 'gebucht', 'Dieser Umsatz ist schon gebucht.')
@@ -23,9 +23,22 @@ export default defineEventHandler(async (event) => {
     return { ok: true }
   }
   if (aktion === 'loesen') {
-    for (const b of await verknuepfte()) await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: null } })
+    const kasse = (await leseBody(event)).loeschen === true ? await ladeKasse(event) : null
+    const geloescht: string[] = []
+    const behalten: string[] = []
+    const buchungen = await directusPerson<BuchungLoeschbar[]>(event, '/items/buchungen', { query: { fields: LOESCHBAR_FELDER, filter: { bank_umsatz: { _eq: id } }, limit: -1 } })
+    for (const b of buchungen) {
+      await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'PATCH', body: { bank_umsatz: null } })
+      if (!kasse) continue
+      if (nichtLoeschbar(b, kasse)) {
+        behalten.push(b.belegnummer)
+        continue
+      }
+      await loescheBuchung(event, kasse, { ...b, bank_umsatz: null })
+      geloescht.push(b.belegnummer)
+    }
     await directusPerson(event, `/items/bank_umsaetze/${id}`, { method: 'PATCH', body: { buchung: null } })
-    return { ok: true }
+    return { ok: true, geloescht, behalten }
   }
   if (aktion !== 'zuordnen') throw fail(404, 'aktion', 'Nicht gefunden')
   if (u.buchung) throw fail(409, 'gebucht', 'Dieser Umsatz ist schon gebucht.')

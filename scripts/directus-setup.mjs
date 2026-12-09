@@ -1097,9 +1097,11 @@ const PERMISSIONS = {
     ...all('kasse', ['read', 'update']),
     ...all('projekte'),
     // Kassenbuch: Buchungen werden nie geändert oder gelöscht, nur storniert (Gegenbuchung).
-    // Ändern dürfen nur Belege, Notiz, Kontoumsatz und das Storno-Häkchen; Löschen nur Admins.
+    // Ändern dürfen nur Belege, Notiz, Kontoumsatz und das Storno-Häkchen. Löschen (seit 12/2026, Brunos
+    // Wunsch) nur, was nicht an einer Auslage hängt, kein Storno und keine Topf-Umbuchung ist.
     ...all('buchungen', ['create', 'read']),
     { collection: 'buchungen', action: 'update', fields: ['belege', 'notiz', 'bank_umsatz', 'storniert'] },
+    { collection: 'buchungen', action: 'delete', fields: ['*'], permissions: { _and: [{ auslage: { _null: true } }, { storno_von: { _null: true } }, { storniert: { _neq: true } }, { kategorie: { _neq: 'topf' } }] } },
     ...all('buchungen_belege', ['create', 'read']),
     ...all('bank_umsaetze', ['create', 'read', 'update']),
     ...all('bank_auftraege', ['create', 'read', 'update']),

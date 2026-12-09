@@ -279,6 +279,34 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
   return auftraege.length
 }
 
+// ---------- Buchung löschen ----------
+
+export interface BuchungLoeschbar { id: number, belegnummer: string, datum: string, kategorie: string, auslage: number | null, bank_umsatz: number | null, storno_von: number | null, storniert: boolean | null }
+export const LOESCHBAR_FELDER = 'id,belegnummer,datum,kategorie,auslage,bank_umsatz,storno_von,storniert'
+
+/** Warum sich eine Buchung nicht löschen lässt (dann nur stornieren) – oder null */
+export function nichtLoeschbar(b: BuchungLoeschbar, kasse: KasseStand): string | null {
+  if (b.auslage) return `${b.belegnummer} gehört zu einer Auslage – die bleibt im Kassenbuch.`
+  if (b.storniert || b.storno_von) return `${b.belegnummer} ist Teil eines Stornos.`
+  if (b.kategorie === 'topf') return `${b.belegnummer} ist eine Topf-Umbuchung – bitte stornieren.`
+  if (kasse.gesperrt_bis && b.datum <= kasse.gesperrt_bis) return `${b.belegnummer} liegt im abgeschlossenen Jahr.`
+  return null
+}
+
+/**
+ * Buchung endgültig löschen (Brunos Wunsch statt Storno, z.B. Fehlbuchungen). Die Belegnummer fehlt
+ * danach in der Reihe. Hängt der Kontoumsatz noch an anderen Buchungen, bleibt er gebucht, sonst wird er offen.
+ */
+export async function loescheBuchung(event: H3Event, kasse: KasseStand, b: BuchungLoeschbar) {
+  const grund = nichtLoeschbar(b, kasse)
+  if (grund) throw fail(409, 'loeschen', grund)
+  await directusPerson(event, `/items/buchungen/${b.id}`, { method: 'DELETE' })
+  if (b.bank_umsatz) {
+    const rest = await directusPerson<{ id: number }[]>(event, '/items/buchungen', { query: { fields: 'id', filter: { bank_umsatz: { _eq: b.bank_umsatz } }, limit: 1 } })
+    await directusPerson(event, `/items/bank_umsaetze/${b.bank_umsatz}`, { method: 'PATCH', body: { buchung: rest[0]?.id ?? null } })
+  }
+}
+
 /**
  * Ausgezahlte Auslagen mit ihren Kontoumsätzen verbinden: Die Kasse weiß, welche Auslagen in einer
  * Überweisung stecken (gleicher Bank-Auftrag; per GiroCode: gleiche IBAN am selben Tag, sonst einzeln),

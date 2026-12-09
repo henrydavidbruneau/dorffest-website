@@ -181,6 +181,23 @@ function buchenStarten(u: KasseUmsatz) {
   if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// „Zuordnung lösen“ fragt nach: Buchung mit löschen oder nur trennen
+const loesenFrage = ref<number | null>(null)
+async function loesen(u: KasseUmsatz, loeschen: boolean) {
+  loesenFrage.value = null
+  try {
+    const r = await $fetch<{ geloescht: string[], behalten: string[] }>(`/api/vereinsheim/kasse/umsaetze/${u.id}/loesen`, { method: 'POST', body: { loeschen } })
+    zeige(!loeschen
+      ? 'Zuordnung gelöst – wieder offen.'
+      : [r.geloescht.length ? `Gelöscht: ${r.geloescht.join(', ')}` : '', r.behalten.length ? `nur getrennt (Auslage o.ä.): ${r.behalten.join(', ')}` : ''].filter(Boolean).join(' · ') || 'Zuordnung gelöst.')
+    await refresh()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+}
+
 async function aktion(u: KasseUmsatz, was: 'zuordnen' | 'loesen' | 'ignorieren' | 'zurueckholen', body: Record<string, unknown> = {}) {
   try {
     await $fetch(`/api/vereinsheim/kasse/umsaetze/${u.id}/${was}`, { method: 'POST', body })
@@ -288,8 +305,14 @@ defineExpose({ refresh })
             </div>
             <p v-else-if="u.buchung" class="klein">
               Belege: {{ (data.belege[u.id] ?? []).join(', ') || '–' }}
-              <button type="button" class="knopf knopf--leise" @click="aktion(u, 'loesen')">Zuordnung lösen</button>
+              <button v-if="loesenFrage !== u.id" type="button" class="knopf knopf--leise" @click="loesenFrage = u.id">Zuordnung lösen</button>
             </p>
+            <div v-if="u.buchung && loesenFrage === u.id" class="umsatz__knoepfe" role="group" :aria-label="`Zuordnung von ${(data.belege[u.id] ?? []).join(', ')} lösen`">
+              <span class="klein">{{ (data.belege[u.id] ?? []).join(', ') }} auch aus dem Kassenbuch löschen?</span>
+              <button type="button" class="knopf knopf--haupt" @click="loesen(u, true)">Ja, Buchung löschen</button>
+              <button type="button" class="knopf" @click="loesen(u, false)">Nein, nur trennen</button>
+              <button type="button" class="knopf knopf--leise" @click="loesenFrage = null">Abbrechen</button>
+            </div>
 
             <!-- Zuordnen von Hand -->
             <div v-if="waehlen?.umsatz === u.id" class="zuordnen">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kassenbuch (Kasse): alle Buchungen eines Jahres, Summen je Konto, neue Buchung, Stornieren.
+// Kassenbuch (Kasse): alle Buchungen eines Jahres, Summen je Konto, neue Buchung, Löschen (Fehlbuchungen) oder Stornieren.
 import type { KasseBuchung } from '#shared/types/kasse'
 
 const props = defineProps<{ termine: Record<string, string>, mitglieder: Record<string, string>, projekte?: Record<string, string>, aktiveProjekte?: Record<string, string> }>()
@@ -26,6 +26,21 @@ const liste = computed(() => {
     && (!s || [b.belegnummer, b.text, b.gegenpartei, KATEGORIEN[b.kategorie]?.text].some(t => t?.toLowerCase().includes(s))))
 })
 const summe = (filter: (b: KasseBuchung) => boolean) => data.value.filter(filter).reduce((s, b) => s + Number(b.betrag), 0)
+
+/** Löschen geht nicht bei Auslagen, Stornos, Topf-Umbuchungen und im abgeschlossenen Jahr (Server prüft auch) */
+const loeschbar = (b: KasseBuchung) => !b.auslage && !b.storniert && !b.storno_von && b.kategorie !== 'topf'
+async function loeschen(b: KasseBuchung) {
+  if (!window.confirm(`Buchung ${b.belegnummer} („${b.text}“, ${euro(b.betrag)}) endgültig löschen?\n\nDie Belegnummer fehlt dann in der Reihe. Ein zugeordneter Kontoumsatz wird wieder offen.`)) return
+  try {
+    await $fetch(`/api/vereinsheim/kasse/buchungen/${b.id}/loeschen`, { method: 'POST' })
+    zeige(`${b.belegnummer} gelöscht.`)
+    await refresh()
+    emit('geaendert')
+  }
+  catch (e) {
+    fehler(e)
+  }
+}
 
 async function stornieren(b: KasseBuchung) {
   const grund = window.prompt(`Buchung ${b.belegnummer} stornieren? Es entsteht eine Gegenbuchung mit heutigem Datum.\n\nKurzer Grund:`)
@@ -95,7 +110,10 @@ const jahre = computed(() => Object.fromEntries(Array.from({ length: 6 }, (_, i)
               <td class="klein">{{ KATEGORIEN[b.kategorie]?.text ?? b.kategorie }}<br>{{ BEREICHE[b.bereich as keyof typeof BEREICHE] ?? b.bereich }}</td>
               <td class="klein">{{ KONTEN[b.konto] }}</td>
               <td class="zahl" :class="Number(b.betrag) < 0 ? 'minus' : 'plus'">{{ euro(b.betrag) }}</td>
-              <td><button v-if="!b.storniert && !b.storno_von" type="button" class="buchungen__storno" @click="stornieren(b)">Stornieren</button></td>
+              <td class="buchungen__aktionen">
+                <button v-if="loeschbar(b)" type="button" class="buchungen__storno" @click="loeschen(b)">Löschen</button>
+                <button v-if="!b.storniert && !b.storno_von" type="button" class="buchungen__storno buchungen__storno--leise" @click="stornieren(b)">Stornieren</button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -217,6 +235,20 @@ const jahre = computed(() => Object.fromEntries(Array.from({ length: 6 }, (_, i)
   font: inherit;
   font-size: var(--groesse-xs);
   cursor: pointer;
+}
+
+.buchungen__aktionen {
+  white-space: nowrap;
+}
+
+.buchungen__aktionen button + button {
+  margin-left: 0.3rem;
+}
+
+.buchungen__storno--leise {
+  border-color: transparent;
+  background: none;
+  text-decoration: underline;
 }
 
 .unsichtbar {
