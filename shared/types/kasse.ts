@@ -9,6 +9,8 @@ export interface KasseAuslage {
   kontoinhaber_in: string | null
   iban: string | null
   als_spende: boolean | null
+  /** Teilspende in € – erstattet wird nur der Rest */
+  spende_betrag: string | number | null
   kategorie: string | null
   bereich: string | null
   grund: string | null

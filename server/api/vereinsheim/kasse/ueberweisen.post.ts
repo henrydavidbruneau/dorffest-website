@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     if (a.als_spende) throw fail(409, 'spende', `„${a.titel}“ ist eine Aufwandsspende – da wird nichts überwiesen.`)
     if (a.bank_auftrag && !fehlgeschlagen.has(a.bank_auftrag)) throw fail(409, 'schon', `Für „${a.titel}“ läuft schon ein Überweisungsauftrag.`)
     if (!a.kontoinhaber_in || !ibanGueltig(a.iban)) throw fail(409, 'iban', `Bei „${a.titel}“ fehlen Kontoinhaber*in oder eine gültige IBAN.`)
-    return { auslage: a.id, name: a.kontoinhaber_in.slice(0, 70), iban: ibanNormal(a.iban), betrag: Math.round(Number(a.betrag) * 100) / 100, zweck: `Erstattung Auslage ${a.titel}`.slice(0, 140) }
+    return { auslage: a.id, name: a.kontoinhaber_in.slice(0, 70), iban: ibanNormal(a.iban), betrag: erstattung(a), zweck: `Erstattung Auslage ${a.titel}`.slice(0, 140) }
   })
   const summe = Math.round(posten.reduce((s, p) => s + p.betrag, 0) * 100) / 100
   const zugang = zugangFuer(kasse, person, 'ueberweisung')

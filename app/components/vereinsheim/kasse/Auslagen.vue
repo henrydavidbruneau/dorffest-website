@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Auslagen-Liste. Mitglieder und Vorstand: die eigenen mit Status. Kasse (Policy): alle, mit den Schritten
 // Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
-// „gespendet“ bei Aufwandsspenden; Ablehnen mit Grund.
+// „gespendet“ bei Aufwandsspenden (Teilspende: Auszahlen nur des Rests); Ablehnen mit Grund.
 import type { BankZugang, KasseAuslage } from '#shared/types/kasse'
 
 const props = defineProps<{ auslagen: KasseAuslage[], kasse: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
@@ -18,7 +18,7 @@ const projektFilter = ref('')
 const offen = (a: KasseAuslage) => a.status === 'eingereicht' || a.status === 'genehmigt'
 const imProjekt = (a: KasseAuslage) => !projektFilter.value || (projektFilter.value === 'verein' ? !a.projekt : String(a.projekt) === projektFilter.value)
 const liste = computed(() => props.auslagen.filter(a => imProjekt(a) && (filter.value === 'alle' || offen(a))))
-const summeOffen = computed(() => props.auslagen.filter(a => offen(a) && imProjekt(a)).reduce((s, a) => s + Number(a.betrag || 0), 0))
+const summeOffen = computed(() => props.auslagen.filter(a => offen(a) && imProjekt(a)).reduce((s, a) => s + erstattung(a), 0))
 const hatProjekte = computed(() => !!props.projekte && Object.keys(props.projekte).length > 0)
 const ausgaben = kategorienFuer('ausgabe')
 
@@ -49,7 +49,7 @@ async function aktion(a: KasseAuslage, was: 'genehmigen' | 'ablehnen' | 'ausgeza
 
 // Überweisung über die Bankanbindung (mehrere auf einmal = Sammelüberweisung, eine pushTAN)
 const ueberweisbar = (a: KasseAuslage) => a.status === 'genehmigt' && !a.als_spende && (!a.bank_auftrag || a.bank_auftrag.status === 'fehler') && !!a.iban && ibanGueltig(a.iban)
-const auswahlSumme = computed(() => props.auslagen.filter(a => markiert.value.has(a.id)).reduce((s, a) => s + Number(a.betrag), 0))
+const auswahlSumme = computed(() => props.auslagen.filter(a => markiert.value.has(a.id)).reduce((s, a) => s + erstattung(a), 0))
 function umschalten(id: number) {
   const neu = new Set(markiert.value)
   if (neu.has(id)) neu.delete(id)
@@ -110,6 +110,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <span v-if="kasse && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
             <span v-if="a.projekt" class="auslage__spende auslage__projekt">{{ projekte?.[String(a.projekt)] ?? 'Projekt' }}</span>
             <span v-if="a.als_spende" class="auslage__spende">Spende</span>
+            <span v-else-if="spendeTeil(a) > 0" class="auslage__spende" :title="`${euro(spendeTeil(a))} gespendet, ${euro(erstattung(a))} werden erstattet`">Teilspende {{ euro(spendeTeil(a)) }}</span>
             <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
             <p v-if="kasse && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
@@ -123,7 +124,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
               <span v-if="kasse && !a.belege.some(x => x.directus_files_id)" class="auslage__klein auslage__ohne">ohne Beleg</span>
             </p>
           </div>
-          <span class="auslage__betrag">{{ euro(a.betrag) }}</span>
+          <span class="auslage__betrag">{{ euro(a.betrag) }}<small v-if="!a.als_spende && spendeTeil(a) > 0" class="auslage__klein"><br>erstattet {{ euro(erstattung(a)) }}</small></span>
           <div class="auslage__status">
             <VereinsheimStempel :status="a.status" />
             <div v-if="kasse" class="auslage__knoepfe">
@@ -151,8 +152,9 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'gespendet', { datum: wahl.datum })">Als Spende buchen</BasisKnopf>
           </template>
           <template v-else>
-            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="Number(a.betrag)" :zweck="`Erstattung Auslage ${a.titel}`" />
-            <p v-else class="auslage__ohne">Keine gültige IBAN angegeben – bitte bei {{ wer(a) || 'der Person' }} nachfragen oder bar erstatten.</p>
+            <p v-if="spendeTeil(a) > 0">Teilspende: {{ wer(a) || 'Die Person' }} bekommt {{ euro(erstattung(a)) }} zurück und spendet {{ euro(spendeTeil(a)) }}. Gebucht werden Erstattung, gespendeter Teil und Spende. <strong>Danach eine Zuwendungsbestätigung über {{ euro(spendeTeil(a)) }} ausstellen.</strong></p>
+            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="erstattung(a)" :zweck="`Erstattung Auslage ${a.titel}`" />
+            <p v-if="!(a.iban && ibanGueltig(a.iban))" class="auslage__ohne">Keine gültige IBAN angegeben – bitte bei {{ wer(a) || 'der Person' }} nachfragen oder bar erstatten.</p>
             <BasisFeld v-model="wahl.datum" label="Ausgezahlt am" name="datum" type="date" />
             <div class="auslage__knoepfe auslage__knoepfe--zeile">
               <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>

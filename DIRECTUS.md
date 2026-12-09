@@ -355,6 +355,8 @@ Stammdaten wie oben, `mitglied_seit`, `austritt_zum`, `beitrag_jahr`,
 | `user_created` | Systemfeld | Mitglieder sehen nur ihre eigenen |
 
 Neue Felder (Kasse): `als_spende` (Aufwandsspende statt Erstattung, setzt die einreichende Person),
+`spende_betrag` (Teilspende in €: erstattet wird der Rest; gebucht werden Erstattung übers Konto,
+gespendeter Teil als Ausgabe ohne Geldfluss und die Spende ohne Geldfluss),
 `kategorie` + `bereich` (beim Genehmigen), `genehmigt_von`/`genehmigt_am`, `ausgezahlt_von`/
 `ausgezahlt_am`, `grund` (Ablehnung), `buchung` (M2O → `buchungen`), `bank_auftrag` (M2O →
 `bank_auftraege`). Status zusätzlich `gespendet`. Ab `kasse.freigabe_ab` darf niemand die eigene

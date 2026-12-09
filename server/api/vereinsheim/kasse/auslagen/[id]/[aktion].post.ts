@@ -3,6 +3,7 @@
 //   projekt = Projekt-ID oder null (Verein allgemein), fehlt es, bleibt die Zuordnung wie eingereicht
 // ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (z.B. per GiroCode überwiesen oder bar)
 // gespendet { datum? } – Aufwandsspende: Ausgabe + Spende ohne Geldfluss
+// Teilspende (spende_betrag): „ausgezahlt“ – erstattet wird nur der Rest, der Teil wird als Spende gebucht
 // Die einreichende Person bekommt jeweils eine Push-Nachricht.
 import { KATEGORIEN, BEREICHE, type Bereich } from '#shared/utils/kasse'
 
@@ -15,6 +16,9 @@ export default defineEventHandler(async (event) => {
   const kasse = await ladeKasse(event)
   const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${id}`, { query: { fields: AUSLAGE_FELDER } })
   const betrag = Number(a.betrag)
+  const erstattet = erstattung(a)
+  const spende = spendeTeil(a)
+  const davonSpende = spende > 0 && !a.als_spende ? ` – ${euroText(spende)} spendest du, danke!` : ''
   // Mitglied: Push aufs Handy · über die Projekt-Schnittstelle eingereicht: Ping an das System des Projekts
   const push = (titel: string, text: string) => (a.einreicher_name ? projektPing(a.id) : pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` }))
 
@@ -37,7 +41,7 @@ export default defineEventHandler(async (event) => {
       }
     }
     await directusPerson(event, `/items/auslagen/${id}`, { method: 'PATCH', body: { status: 'genehmigt', kategorie, bereich, ...(projekt !== undefined ? { projekt } : {}), genehmigt_von: person.id, genehmigt_am: new Date().toISOString() } })
-    await push('Auslage genehmigt', a.als_spende ? `„${a.titel}“ ist genehmigt – danke für deine Spende!` : `„${a.titel}“ (${euroText(betrag)}) ist genehmigt und wird bald überwiesen.`)
+    await push('Auslage genehmigt', a.als_spende ? `„${a.titel}“ ist genehmigt – danke für deine Spende!` : `„${a.titel}“ (${euroText(erstattet)}) ist genehmigt und wird bald überwiesen${davonSpende || '.'}`)
     return { ok: true }
   }
 
@@ -62,6 +66,6 @@ export default defineEventHandler(async (event) => {
   const datum = typeof body.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.datum) ? body.datum : heute()
   const buchung = await verbucheAuslage(event, kasse, a, { konto, datum, von: person.id })
   if (aktion === 'gespendet') await push('Danke für deine Spende!', `„${a.titel}“ ist als Aufwandsspende verbucht. Die Zuwendungsbestätigung kommt vom Verein.`)
-  else await push(konto === 'bar' ? 'Auslage bar erstattet' : 'Geld ist unterwegs', `„${a.titel}“ (${euroText(betrag)}) ist ${konto === 'bar' ? 'bar erstattet' : 'an dich überwiesen'}.`)
+  else await push(konto === 'bar' ? 'Auslage bar erstattet' : 'Geld ist unterwegs', `„${a.titel}“ (${euroText(erstattet)}) ist ${konto === 'bar' ? 'bar erstattet' : 'an dich überwiesen'}${davonSpende || '.'}`)
   return { ok: true, belegnummer: buchung.belegnummer }
 })

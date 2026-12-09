@@ -672,6 +672,7 @@ const COLLECTIONS = [
       str('iban', { width: 'half', max: 40 }),
       text('notiz'),
       bool('als_spende', { note: 'Aufwandsspende: verzichtet auf die Erstattung, bekommt eine Zuwendungsbestätigung' }),
+      decimal('spende_betrag', { note: 'Teilspende in €: erstattet wird nur der Rest, der Teil wird als Aufwandsspende gebucht' }),
       // ab hier setzt der Vorstand (Kasse im Vereinsheim)
       select('kategorie', KATEGORIEN, { note: 'beim Genehmigen' }),
       select('bereich', BEREICHE, { note: 'Steuerlicher Bereich, beim Genehmigen' }),
@@ -1011,7 +1012,7 @@ const PERMISSIONS = {
     // Projekt-Schnittstelle (/api/projekte/auslagen): Projekt am Schlüssel erkennen, Auslagen anlegen
     // und ihren Status zurückmelden – nur Auslagen mit Projekt, nur die nötigen Felder
     { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status', 'api_schluessel_hash', 'webhook_url'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'spende_betrag', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
     { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created'], permissions: { projekt: { _nnull: true } } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
     // Beim Verknüpfen der Belege liest Directus die Junction mit (auch beim Anlegen) – nur IDs, nichts Persönliches
@@ -1056,9 +1057,9 @@ const PERMISSIONS = {
     ...all('plenum_erinnerungen', ['read', 'delete']),
     // Erinnerungen verschicken: „nur das nächste“ danach abmelden, Versand vermerken
     { collection: 'plenum_erinnerungen', action: 'update', fields: ['abgemeldet_am', 'zuletzt_erinnert_am'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'projekt'] },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'spende_betrag', 'projekt'] },
     { collection: 'auslagen', action: 'read', fields: ['*'], permissions: OWN },
-    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'projekt'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
+    { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'spende_betrag', 'projekt'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
     { collection: 'auslagen_belege', action: 'read', fields: ['*'], permissions: { auslagen_id: OWN } },
     { collection: 'auslagen_belege', action: 'update', fields: ['*'], permissions: { auslagen_id: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } } },

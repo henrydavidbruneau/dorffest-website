@@ -26,13 +26,13 @@ const { data, refresh } = useAsyncData('vh-kassenbuch', async () => {
   const [auslagen, termine, mitglieder, projekte] = await Promise.all([
     vh.liste<KasseAuslage>('auslagen', {
       // Buchung und Bankauftrag darf nur die Kasse lesen
-      fields: `id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
+      fields: `id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
       sort: '-datum,-id',
     }).then(l => kasse ? l : l.map(a => ({ ...a, bank_auftrag: null, buchung: null }))).catch(() => vh.liste<KasseAuslage>('auslagen', {
       // ältere Directus-Stände ohne die neuen Felder (directus-setup.mjs noch nicht gelaufen)
       fields: 'id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,termin.titel,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download',
       sort: '-datum,-id',
-    }).then(l => l.map(a => ({ ...a, als_spende: null, kategorie: null, bereich: null, grund: null, ausgezahlt_am: null, bank_auftrag: null, buchung: null, genehmigt_von: null, projekt: null, einreicher_name: null, einreicher_email: null, projekt_freigabe: null })))),
+    }).then(l => l.map(a => ({ ...a, als_spende: null, spende_betrag: null, kategorie: null, bereich: null, grund: null, ausgezahlt_am: null, bank_auftrag: null, buchung: null, genehmigt_von: null, projekt: null, einreicher_name: null, einreicher_email: null, projekt_freigabe: null })))),
     vh.liste<{ id: number, titel: string, beginn: string | null }>('termine', { fields: 'id,titel,beginn', sort: '-beginn', limit: 60 }),
     kasse ? vh.liste<{ id: number, vorname: string, nachname: string }>('mitglieder', { fields: 'id,vorname,nachname', filter: { status: { _eq: 'aktiv' } }, sort: 'nachname' }) : Promise.resolve([]),
     // Projekte (z.B. DPAT) – vor dem Directus-Setup gibt es die Collection noch nicht

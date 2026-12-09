@@ -52,6 +52,7 @@ DPAT-Hinterzimmer (Server!)                         Vereinsheim (Königsdorf)
 | `kontoinhaber_in` | nein | Standard: `name` |
 | `iban` | ja, außer bei Spende | wird geprüft (Prüfsumme) |
 | `als_spende` | nein | `true` = Aufwandsspende: keine Erstattung, Spendenquittung |
+| `spende_betrag` | nein | Teilspende in Euro (größer 0, kleiner `betrag`): erstattet wird nur der Rest, der Teil wird als Aufwandsspende gebucht. Status am Ende `ausgezahlt` |
 | `notiz` | nein | z.B. Anlass/Termin, „Kassenzettel verloren, Eigenbeleg anbei“ |
 | `freigegeben_von` | empfohlen | wer im Projekt inhaltlich freigegeben hat |
 

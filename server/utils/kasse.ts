@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import type { PushAbo, PushNachricht } from './push'
-import { belegnummer, ibanNormal, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
+import { belegnummer, erstattung, ibanNormal, spendeTeil, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
 
 export interface KasseStand {
   freigabe_ab: number | string | null
@@ -30,6 +30,8 @@ export interface AuslageRoh {
   kontoinhaber_in: string | null
   iban: string | null
   als_spende: boolean | null
+  /** Teilspende in € (Rest wird erstattet) */
+  spende_betrag: string | number | null
   kategorie: string | null
   bereich: Bereich | null
   bank_auftrag: number | null
@@ -215,31 +217,42 @@ const auslageText = (a: AuslageRoh, name: string | null) => `Auslage ${name ? `$
 /**
  * Ausgezahlte bzw. gespendete Auslage ins Kassenbuch: Ausgabe (Kategorie vom Genehmigen),
  * bei Aufwandsspende zusätzlich die Spende als Einnahme – beides ohne Geldfluss.
+ * Teilspende: Erstattung als Ausgabe über das Konto, der gespendete Teil als Ausgabe + Spende
+ * ohne Geldfluss (Kontostand ändert sich nur um die Erstattung).
  */
 export async function verbucheAuslage(event: H3Event, kasse: KasseStand, a: AuslageRoh, { konto, datum, von }: { konto: Konto, datum: string, von: string }) {
-  const betrag = Math.abs(Number(a.betrag))
+  const spende = spendeTeil(a)
+  const erstattet = erstattung(a)
   const kategorie = a.kategorie && KATEGORIEN[a.kategorie] ? a.kategorie : 'sonstige_ausgabe'
   const bereich = a.bereich ?? KATEGORIEN[kategorie]!.bereich
   const belege = a.belege.map(b => b.directus_files_id).filter((b): b is string => !!b)
   const name = a.kontoinhaber_in || a.einreicher_name
-  const ausgabe = await bucheBuchung(event, kasse, {
-    datum, betrag: -betrag, konto: a.als_spende ? 'ohne' : konto, kategorie, bereich, text: auslageText(a, name),
-    gegenpartei: name, termin: a.termin, auslage: a.id, projekt: a.projekt, belege,
-  })
-  if (a.als_spende) {
+  const gemeinsam = { datum, kategorie, bereich, gegenpartei: name, termin: a.termin, auslage: a.id, projekt: a.projekt }
+  // erste Buchung trägt die Belege: Erstattung, bei voller Spende die (ganze) Ausgabe ohne Geldfluss
+  const ausgabe = await bucheBuchung(event, kasse, erstattet > 0
+    ? { ...gemeinsam, betrag: -erstattet, konto, text: auslageText(a, name), belege }
+    : { ...gemeinsam, betrag: -spende, konto: 'ohne', text: auslageText(a, name), belege })
+  if (spende > 0) {
+    let verzicht = ausgabe
+    if (erstattet > 0) {
+      verzicht = await bucheBuchung(event, kasse, {
+        ...gemeinsam, betrag: -spende, konto: 'ohne', text: `${auslageText(a, name)} (gespendeter Teil)`.slice(0, 200),
+        notiz: `Teil von ${ausgabe.belegnummer}, Belege dort`,
+      })
+    }
     await bucheBuchung(event, kasse, {
-      datum, betrag, konto: 'ohne', kategorie: 'spende', bereich: 'ideell', text: `Aufwandsspende ${name ?? ''} (Verzicht auf Erstattung ${ausgabe.belegnummer})`.trim().slice(0, 200),
+      datum, betrag: spende, konto: 'ohne', kategorie: 'spende', bereich: 'ideell', text: `Aufwandsspende ${name ?? ''} (Verzicht auf Erstattung ${verzicht.belegnummer})`.trim().slice(0, 200),
       gegenpartei: name, termin: a.termin, auslage: a.id, projekt: a.projekt, notiz: 'Zuwendungsbestätigung (Aufwandsspende) ausstellen',
     })
   }
   await directusPerson(event, `/items/auslagen/${a.id}`, {
     method: 'PATCH',
-    body: { status: a.als_spende ? 'gespendet' : 'ausgezahlt', ausgezahlt_von: von, ausgezahlt_am: datum, buchung: ausgabe.id },
+    body: { status: erstattet > 0 ? 'ausgezahlt' : 'gespendet', ausgezahlt_von: von, ausgezahlt_am: datum, buchung: ausgabe.id },
   })
   return ausgabe
 }
 
-export const AUSLAGE_FELDER = 'id,status,titel,betrag,datum,termin,kontoinhaber_in,iban,als_spende,kategorie,bereich,bank_auftrag,projekt,einreicher_name,belege.directus_files_id,user_created'
+export const AUSLAGE_FELDER = 'id,status,titel,betrag,datum,termin,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,bank_auftrag,projekt,einreicher_name,belege.directus_files_id,user_created'
 
 /** Push an alle Geräte einer Person (z.B. „Deine Auslage ist ausgezahlt“) – Fehler sind egal */
 export async function pushAn(userId: string | null, nachricht: PushNachricht) {
@@ -271,7 +284,7 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
       const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${p.auslage}`, { query: { fields: AUSLAGE_FELDER } }).catch(() => null)
       if (!a || a.status !== 'genehmigt') continue
       await verbucheAuslage(event, kasse, a, { konto: 'bank', datum: datum > (kasse.gesperrt_bis ?? '') ? datum : heute(), von })
-      await pushAn(a.user_created, { titel: 'Geld ist unterwegs', text: `„${a.titel}“ (${euroText(a.betrag)}) wurde dir überwiesen.`, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
+      await pushAn(a.user_created, { titel: 'Geld ist unterwegs', text: `„${a.titel}“ (${euroText(erstattung(a))}) wurde dir überwiesen.`, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
       if (a.projekt) await projektPing(a.id)
     }
     await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })

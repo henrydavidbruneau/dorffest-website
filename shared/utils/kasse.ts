@@ -150,3 +150,19 @@ export function vereinsRegelFuer(u: UmsatzText & { betrag: string | number }, re
 
 /** Einnahme-Kategorie, mit der Einzahlungen eines Projekts gebucht werden (Standard: Spende) */
 export const projektKategorie = (p: { kategorie_einnahme?: string | null }) => (p.kategorie_einnahme && KATEGORIEN[p.kategorie_einnahme]?.art === 'einnahme' ? p.kategorie_einnahme : 'spende')
+
+// ---------- Aufwandsspende (ganz oder teilweise) ----------
+
+type AuslageBetraege = { betrag: string | number | null, als_spende?: boolean | null, spende_betrag?: string | number | null }
+const cent = (n: number) => Math.round(n * 100) / 100
+
+/** Gespendeter Teil einer Auslage: alles bei als_spende, sonst spende_betrag (Teilspende), sonst 0 */
+export function spendeTeil(a: AuslageBetraege): number {
+  const betrag = Math.abs(Number(a.betrag) || 0)
+  if (a.als_spende) return cent(betrag)
+  const s = Number(a.spende_betrag) || 0
+  return s > 0 && s < betrag ? cent(s) : 0
+}
+
+/** Was tatsächlich erstattet wird (Betrag minus gespendeter Teil) */
+export const erstattung = (a: AuslageBetraege) => cent(Math.abs(Number(a.betrag) || 0) - spendeTeil(a))
