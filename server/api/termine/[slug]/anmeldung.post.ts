@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
     betreff: `Du bist angemeldet: ${termin.titel}`,
     tags: ['anmeldung'],
     text: [
-      `Hallo ${name},`,
+      `Hallo ${vorname(name) || name},`,
       '# Du bist ==dabei!==',
       `schön, dass du dabei bist! Wir haben dich für „${termin.titel}“ angemeldet${personen > 1 ? ` – mit ${personen} Personen` : ''}.`,
       `Wann: ${wann}\nWo: ${wo}${mitbringen ? `\n${termin.mitbringen_frage ? `Deine Antwort auf „${termin.mitbringen_frage}“` : 'Du bringst mit'}: ${mitbringen}` : ''}`,
