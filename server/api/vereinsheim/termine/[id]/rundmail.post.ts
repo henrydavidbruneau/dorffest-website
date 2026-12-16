@@ -1,6 +1,7 @@
 // POST /api/vereinsheim/termine/:id/rundmail – Mail an alle Angemeldeten (einzeln, ohne BCC)
 // und Protokoll in `termin_rundmails`. Läuft mit dem Token der Person (Recht: anmeldungen lesen).
 // Beim Plenum auf Wunsch auch an alle, die erinnert werden wollen (mit Abmelde-Link).
+// Platzhalter {link} im Text = persönlicher Link zum Anpassen der Personenzahl bzw. Austragen.
 export default defineEventHandler(async (event) => {
   rateLimit(event, 'vereinsheim-rundmail', 10)
   const id = Number(getRouterParam(event, 'id'))
@@ -13,8 +14,8 @@ export default defineEventHandler(async (event) => {
   if (!termin) throw fail(404, 'termin', 'Termin nicht gefunden')
   // regelmäßige Termine: nur die Anmeldungen der gewählten Runde (IDs aus der Liste)
   const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isInteger) : null
-  const anmeldungen = await directusPerson<{ name: string, email: string }[]>(event, '/items/anmeldungen', {
-    query: { fields: 'name,email', filter: { termin: { _eq: id }, status: { _eq: 'angemeldet' }, ...(ids ? { id: { _in: ids.length ? ids : [0] } } : {}) }, limit: -1 },
+  const anmeldungen = await directusPerson<{ id: number, name: string, email: string }[]>(event, '/items/anmeldungen', {
+    query: { fields: 'id,name,email', filter: { termin: { _eq: id }, status: { _eq: 'angemeldet' }, ...(ids ? { id: { _in: ids.length ? ids : [0] } } : {}) }, limit: -1 },
   })
   const abos = istPlenum(termin.slug) && body.mitErinnerung === true
     ? await directusPerson<PlenumAbo[]>(event, '/items/plenum_erinnerungen', {
@@ -22,16 +23,18 @@ export default defineEventHandler(async (event) => {
       })
     : []
   // jede Adresse nur einmal (Angemeldete zuerst, sie brauchen keinen Abmelde-Link)
-  const alle: { name: string | null, email: string, abo?: number }[] = [...anmeldungen, ...abos.map(a => ({ name: a.name, email: a.email, abo: a.id }))]
+  const alle: { id?: number, name: string | null, email: string, abo?: number }[] = [...anmeldungen, ...abos.map(a => ({ name: a.name, email: a.email, abo: a.id }))]
   const empfaenger = [...new Map(alle.filter(a => a.email).reverse().map(a => [a.email.toLowerCase(), a])).values()]
   let gesendet = 0
   for (const a of empfaenger) {
     const abmelden = a.abo ? await plenumAbmeldeLink(event, a.abo) : null
+    // {link} = persönlicher Link zum Anpassen der Anmeldung (ohne Anmeldung: Terminseite)
+    const link = (a.id ? await anpassenLink(event, a.id) : null) ?? `${seitenUrl(event)}/termine/${termin.slug}`
     await sendeMail({
       an: a.email,
       betreff,
       tags: ['rundmail'],
-      text: [`Hallo ${vorname(a.name) || 'du'},`, inhalt, GRUSS].join('\n\n'),
+      text: [`Hallo ${vorname(a.name) || 'du'},`, inhalt.replaceAll('{link}', link), GRUSS].join('\n\n'),
       ...(abmelden ? { abmelden } : {}),
     }).then(() => gesendet++, e => console.error('[rundmail]', a.email, e?.data ?? e))
   }

@@ -72,7 +72,8 @@ async function erinnerungLoeschen(e: Erinnerung) {
 
 // Vorschau der Rundmail, so wie sie bei der ersten Person ankommt
 const vorschauAn = computed(() => angemeldet.value[0] ?? nurErinnerung.value[0] ?? null)
-const vorschauText = computed(() => [`Hallo ${vorname(vorschauAn.value?.name) || 'du'},`, mail.text.trim() || '…', GRUSS].join('\n\n'))
+// {link} wird beim Versand je Person zum eigenen Anpassen-Link; in der Vorschau zeigt er auf die Terminseite
+const vorschauText = computed(() => [`Hallo ${vorname(vorschauAn.value?.name) || 'du'},`, (mail.text.trim() || '…').replaceAll('{link}', `${window.location.origin}/termine/${data.value?.termin.slug ?? ''}`), GRUSS].join('\n\n'))
 const vorschauHtml = computed(() => mailHtml(vorschauText.value, { basis: window.location.origin }))
 
 const kopfDatum = computed(() => (regelmaessig.value ? gewaehlt.value : data.value?.termin.beginn) || null)
@@ -205,7 +206,7 @@ watch(() => data.value?.termin, (t) => {
         <p>Jede*r bekommt die Mail einzeln mit persönlicher Anrede („Hallo …“) und unserem Gruß darunter.<template v-if="nurErinnerung.length"> Auch an die {{ nurErinnerung.length }}, die ans Plenum erinnert werden wollen (mit Abmelde-Link).</template></p>
         <form class="anm__form" @submit.prevent="rundmail">
           <BasisFeld v-model="mail.betreff" label="Betreff" name="betreff" required :maxlength="200" />
-          <BasisFeld v-model="mail.text" label="Text" name="text" required mehrzeilig :zeilen="7" hinweis="Leerzeile = neuer Absatz. **fett** · [Knopftext](https://…) allein in einer Zeile wird ein Knopf." />
+          <BasisFeld v-model="mail.text" label="Text" name="text" required mehrzeilig :zeilen="7" hinweis="Leerzeile = neuer Absatz. **fett** · [Knopftext](https://…) allein in einer Zeile wird ein Knopf. {link} = persönlicher Link zum Anpassen der Personenzahl, z.B. [Anmeldung anpassen]({link})" />
           <div v-if="vorschauAn" class="anm__vorschau" aria-live="polite">
             <p class="anm__vorschau-titel">Vorschau</p>
             <dl class="anm__vorschau-kopf">
