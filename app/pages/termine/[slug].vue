@@ -2,7 +2,7 @@
 const route = useRoute()
 const slug = computed(() => String(route.params.slug))
 
-const { data: termin, refresh } = await useTermin(slug)
+const { data: termin } = await useTermin(slug)
 if (!termin.value) {
   throw createError({ statusCode: 404, statusMessage: 'Termin nicht gefunden', fatal: true })
 }
@@ -42,11 +42,6 @@ onBeforeUnmount(() => beobachter?.disconnect())
 
 // zurück aus dem Austragen-Link der Anmeldebestätigung
 const ausgetragen = computed(() => route.query.ausgetragen === '1')
-// persönlicher Link (Bestätigungsmail, Rundmail): Personenzahl anpassen oder austragen (`?anpassen=<id>&sig=…`)
-const anpassen = computed(() => {
-  const { anpassen: id, sig } = route.query
-  return typeof id === 'string' && typeof sig === 'string' ? { id, sig } : null
-})
 
 const seitenUrl = useRequestURL()
 const kalender = computed(() => kalenderLinks(termin.value!, seitenUrl.origin))
@@ -106,7 +101,6 @@ useHead(() => ({
             <p v-if="ausgetragen" class="plakat__hinweis" role="status">
               Du bist ausgetragen, dein Platz ist wieder frei. Schade – vielleicht beim nächsten Mal!
             </p>
-            <TerminAnmeldungAnpassen v-else-if="anpassen" :id="anpassen.id" :sig="anpassen.sig" @erledigt="refresh()" />
 
             <div class="plakat__knoepfe">
               <BasisKnopf v-if="termin.anmeldung_aktiv && !termin.vergangen" to="#anmeldung" variante="hell">Anmelden</BasisKnopf>

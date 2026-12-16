@@ -682,7 +682,7 @@ Ohne echte E-Mail gibt es kein „Passwort vergessen“ – dann setzt ein Admin
   Der API-Schlüssel braucht in Brevo die Rechte für Kampagnen und Kontakte; der Absender muss verifiziert sein.
 - **Anmeldung anpassen/austragen:** Bestätigungsmail enthält einen persönlichen Link
   `GET /api/termine/austragen?id=…&sig=…` (signiert mit `NUXT_LINK_SECRET`, `anpassenLink()` in
-  `server/utils/anmeldungAnpassen.ts`) → Terminseite mit `?anpassen=<id>&sig=…` zeigt `<TerminAnmeldungAnpassen>`:
+  `server/utils/anmeldungAnpassen.ts`) → eigene Seite `/meine-anmeldung?id=…&sig=…` (Layout `schlicht`, `noindex`, `no-referrer`):
   Personenzahl ändern (mehr nur, solange Anmeldung offen, Termin nicht vorbei und Plätze frei; bei regelmäßigen
   Terminen nur Anmeldungen der aktuellen Runde) oder ganz austragen (`POST /api/termine/anpassen`, Stand über
   `GET /api/termine/anpassen/stand`). Server-Policy darf `anmeldungen.status` nur auf `abgemeldet` setzen und

@@ -11,9 +11,11 @@ export interface AnmeldungMitLink {
   slug: string | null
   /** höchstens möglich: mehr nur, solange der Termin noch kommt, die Anmeldung offen ist und Plätze frei sind */
   max: number
+  /** der Termin (nächstes Datum bei regelmäßigen), falls veröffentlicht */
+  termin_detail: TerminDetail | null
 }
 
-/** persönlicher Link zum Anpassen (führt über die GET-Route auf die Terminseite) */
+/** persönlicher Link zum Anpassen (führt über die GET-Route auf /meine-anmeldung) */
 export async function anpassenLink(event: H3Event, id: number): Promise<string | null> {
   if (!linkSchluesselDa()) return null
   return `${seitenUrl(event)}/api/termine/austragen?id=${id}&sig=${await signiere('anmeldung-austragen', id)}`
@@ -49,6 +51,7 @@ export async function ladeAnmeldungMitLink(id: unknown, sig: unknown): Promise<A
     status: anmeldung.status === 'abgemeldet' ? 'abgemeldet' : 'angemeldet',
     slug,
     max: Math.max(personen, max),
+    termin_detail: detail,
   }
 }
 
