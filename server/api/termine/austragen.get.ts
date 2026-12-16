@@ -1,15 +1,12 @@
-// GET /api/termine/austragen?id=…&sig=… – Link aus der Anmeldebestätigung („Klick hier, um dich wieder
-// auszutragen“). Setzt die Anmeldung auf `abgemeldet` (Platz wird frei) und führt zurück zum Termin.
+// GET /api/termine/austragen?id=…&sig=… – persönlicher Link aus der Anmeldebestätigung bzw. Rundmail ({link}).
+// Führt zur Terminseite, dort Personenzahl anpassen oder austragen (<TerminAnmeldungAnpassen>, POST /api/termine/anpassen).
+// Ist der Termin nicht mehr veröffentlicht, wird gleich ausgetragen (wie früher).
 export default defineEventHandler(async (event) => {
-  rateLimit(event, 'austragen', 20)
+  rateLimit(event, 'anpassen', 20)
   const { id, sig } = getQuery(event)
-  if (!await pruefeSignatur('anmeldung-austragen', id, sig)) return sendRedirect(event, '/?austragen=ungueltig#was-kommt')
-
-  const anmeldung = await directusServer<{ termin: number } | null>(`/items/anmeldungen/${Number(id)}`, { query: { fields: 'termin' } }).catch(() => null)
+  const anmeldung = await ladeAnmeldungMitLink(id, sig)
   if (!anmeldung) return sendRedirect(event, '/?austragen=ungueltig#was-kommt')
-  await directusServer(`/items/anmeldungen/${Number(id)}`, { method: 'PATCH', body: { status: 'abgemeldet' } })
-  const [termin] = await directusServer<{ slug: string }[]>('/items/termine', {
-    query: { fields: 'slug', filter: { id: { _eq: anmeldung.termin }, status: { _eq: 'published' } }, limit: 1 },
-  }).catch(() => [])
-  return sendRedirect(event, termin ? `/termine/${termin.slug}?ausgetragen=1` : '/?ausgetragen=1#was-kommt')
+  if (anmeldung.slug) return sendRedirect(event, `/termine/${anmeldung.slug}?anpassen=${anmeldung.id}&sig=${encodeURIComponent(String(sig))}#anpassen`)
+  if (anmeldung.status === 'angemeldet') await setzePersonen(anmeldung, 0)
+  return sendRedirect(event, '/?ausgetragen=1#was-kommt')
 })

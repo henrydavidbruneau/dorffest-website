@@ -680,9 +680,18 @@ Ohne echte E-Mail gibt es kein „Passwort vergessen“ – dann setzt ein Admin
   Antwort an die Kontakt-Adresse) und schickt sie sofort; `test: true` schickt nur an die eigene Adresse.
   `GET /api/vereinsheim/rundbrief` liefert Abonnent*innen-Zahl und die letzten Rundbriefe (aus Brevo).
   Der API-Schlüssel braucht in Brevo die Rechte für Kampagnen und Kontakte; der Absender muss verifiziert sein.
-- **Austragen aus der Anmeldung:** Bestätigungsmail enthält `GET /api/termine/austragen?id=…&sig=…`
-  (signiert mit `NUXT_LINK_SECRET`); Server-Policy darf `anmeldungen.status` nur auf `abgemeldet` setzen.
-  Zurück zum Termin mit Hinweis (`?ausgetragen=1`). Kreuzt man „Rundbrief (Newsletter)“ an, steht der
+- **Anmeldung anpassen/austragen:** Bestätigungsmail enthält einen persönlichen Link
+  `GET /api/termine/austragen?id=…&sig=…` (signiert mit `NUXT_LINK_SECRET`, `anpassenLink()` in
+  `server/utils/anmeldungAnpassen.ts`) → Terminseite mit `?anpassen=<id>&sig=…` zeigt `<TerminAnmeldungAnpassen>`:
+  Personenzahl ändern (mehr nur, solange Anmeldung offen, Termin nicht vorbei und Plätze frei; bei regelmäßigen
+  Terminen nur Anmeldungen der aktuellen Runde) oder ganz austragen (`POST /api/termine/anpassen`, Stand über
+  `GET /api/termine/anpassen/stand`). Server-Policy darf `anmeldungen.status` nur auf `abgemeldet` setzen und
+  `personen` (1–10) ändern. In der **Rundmail** an Angemeldete wird `{link}` je Person zu diesem Link
+  (z.B. `[Anmeldung anpassen]({link})`; ohne Anmeldung, etwa Plenum-Erinnerung: Terminseite).
+  **Doppelte Anmeldung** (gleiche Adresse, aktiv, bei regelmäßigen Terminen gleiche Runde): 409 `schon_angemeldet`
+  „Stattdessen Personenzahl anpassen?“ → Knopf schickt den Link per Mail (`POST /api/termine/:slug/anpassen-link`,
+  antwortet immer ok). Dafür darf der Server `anmeldungen.email` lesen (nur zum Filtern).
+  Kreuzt man „Rundbrief (Newsletter)“ an, steht der
   Newsletter-Bestätigungsknopf gleich mit in der Mail.
 - **Rundbriefe** (`rundbriefe`: `status` entwurf/verschickt, `betreff`, `text`, `verschickt_am`, `empfaenger_anzahl`,
   `brevo_kampagne`): Entwürfe speichert das Vereinsheim direkt (nur Vorstand), nach dem Versand schreibt die Route

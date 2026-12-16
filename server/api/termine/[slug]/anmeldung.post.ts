@@ -25,10 +25,12 @@ export default defineEventHandler(async (event) => {
   }
 
   await pruefeTurnstile(event, body)
+  // nicht doppelt anmelden: stattdessen Link zum Anpassen per Mail (POST /api/termine/:slug/anpassen-link)
+  if (await bestehendeAnmeldung(termin.slug, mail)) {
+    throw fail(409, 'schon_angemeldet', 'Du hast dich mit dieser Adresse bereits angemeldet. Stattdessen Personenzahl anpassen?')
+  }
   const neu = await directusAnlegen<{ id?: number }>('anmeldungen', { termin: termin.id, name, email: mail, personen, mitbringen })
-  const austragen = neu?.id && linkSchluesselDa()
-    ? `${seitenUrl(event)}/api/termine/austragen?id=${neu.id}&sig=${await signiere('anmeldung-austragen', neu.id)}`
-    : null
+  const anpassen = neu?.id ? await anpassenLink(event, neu.id) : null
   // zweite Box „über weitere Aktionen informieren“: Bestätigungslink für den Rundbrief gleich mit in die Mail (Double-Opt-in)
   const rundbrief = body.rundbrief === true && linkSchluesselDa()
     ? `${seitenUrl(event)}/api/newsletter/bestaetigen?email=${encodeURIComponent(mail)}&sig=${await signiere('newsletter', mail)}`
@@ -51,7 +53,9 @@ export default defineEventHandler(async (event) => {
       ...(kalender.ics
         ? ['**Zum Kalender hinzufügen:**', `[Google](${kalender.google}) · [Outlook](${kalender.outlook}) · [Apple / .ics](${kalender.ics})`]
         : [`[Alle Infos zum Termin](${seitenUrl(event)}/termine/${termin.slug})`]),
-      austragen ? `Du kannst doch nicht? [Klick hier, um dich wieder auszutragen](${austragen}).` : 'Du kannst doch nicht? Antworte einfach auf diese Mail, dann geben wir deinen Platz weiter.',
+      anpassen
+        ? `${personen > 1 ? 'Ihr werdet mehr oder weniger' : 'Du bringst noch wen mit'} – oder kannst doch nicht? [Hier kannst du deine Anmeldung anpassen oder dich austragen](${anpassen}).`
+        : 'Du kannst doch nicht? Antworte einfach auf diese Mail, dann geben wir deinen Platz weiter.',
       ...(rundbrief ? ['## Und unser ==Rundbrief?==', 'Du willst auch von weiteren Aktionen hören – schön! Bitte bestätige noch kurz, dass wir dir unseren Rundbrief schicken dürfen:', `[Ja, schickt mir den Rundbrief](${rundbrief})`] : []),
       GRUSS,
     ].join('\n\n'),

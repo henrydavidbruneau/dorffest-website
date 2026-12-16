@@ -118,12 +118,17 @@ export async function zaehleAnmeldungen(terminId: number, seit?: string | null):
   return Number(zeilen[0]?.sum.personen ?? 0) || 0
 }
 
+/** regelmäßige Termine: Beginn des Treffens davor – nur Anmeldungen danach gehören zur aktuellen Runde */
+export function anmeldeRundeSeit(roh: Termin, jetzt = Date.now()): string | null {
+  return wiederholt(roh) ? naechstesVorkommen(roh, jetzt)?.vorher ?? null : null
+}
+
 export async function ladeTerminDetail(slug: string): Promise<TerminDetail | null> {
   const roh = await ladeTerminRoh(slug)
   if (!roh) return null
   const jetzt = Date.now()
   const termin = aufNaechstesDatum(roh, jetzt)
-  const vorher = wiederholt(roh) ? naechstesVorkommen(roh, jetzt)?.vorher : null
+  const vorher = anmeldeRundeSeit(roh, jetzt)
   const plaetze_frei = termin.plaetze ? Math.max(0, termin.plaetze - await zaehleAnmeldungen(termin.id, vorher)) : null
   return {
     ...termin,

@@ -978,9 +978,11 @@ const PERMISSIONS = {
     { collection: 'termine', action: 'read', fields: ['*'], permissions: PUBLISHED },
     { collection: 'anmeldungen', action: 'create', fields: ['termin', 'name', 'email', 'personen', 'nachricht', 'mitbringen'], validation: { personen: { _between: [1, 10] } } },
     // date_created: Plätze bei regelmäßigen Terminen nur seit dem letzten Termin zählen
-    { collection: 'anmeldungen', action: 'read', fields: ['id', 'termin', 'personen', 'status', 'date_created'] },
-    // „Klick hier, um dich wieder auszutragen“ (signierter Link in der Bestätigungsmail): nur auf abgemeldet setzen
-    { collection: 'anmeldungen', action: 'update', fields: ['status'], validation: { status: { _eq: 'abgemeldet' } } },
+    // email: doppelte Anmeldungen erkennen („Du hast dich bereits angemeldet“) – nur zum Filtern, die Website gibt sie nie aus
+    { collection: 'anmeldungen', action: 'read', fields: ['id', 'termin', 'personen', 'status', 'date_created', 'email'] },
+    // persönlicher Link (Bestätigungsmail, Rundmail {link}): austragen oder Personenzahl ändern
+    // (mehr nur bei freien Plätzen – prüft die Route)
+    { collection: 'anmeldungen', action: 'update', fields: ['status', 'personen'], validation: { status: { _eq: 'abgemeldet' }, personen: { _between: [1, 10] } } },
     { collection: 'beitraege', action: 'create', fields: ['termin', 'name', 'was', 'email'] },
     // Wunschliste: Wünsche anlegen/lesen, Stimmen setzen und zurücknehmen (zählen per Aggregat)
     { collection: 'wuensche', action: 'create', fields: ['termin', 'text', 'name', 'waehler'] },

@@ -85,6 +85,21 @@ async function absenden() {
   if (!form.einwilligung) return (pruefFehler.value = 'Bitte stimm der Verarbeitung deiner Angaben zu.')
   await anmeldung.senden({ ...form, personen: Number(form.personen) })
 }
+
+// schon angemeldet → Link zum Anpassen an die Adresse schicken
+const schonAngemeldet = computed(() => !nurMitbringen.value && anmeldung.status.value === 'fehler' && anmeldung.code.value === 'schon_angemeldet')
+const anpassenLink = ref<'bereit' | 'sendet' | 'fertig' | 'fehler'>('bereit')
+watch(schonAngemeldet, () => (anpassenLink.value = 'bereit'))
+async function anpassenLinkSchicken() {
+  anpassenLink.value = 'sendet'
+  try {
+    await $fetch(`/api/termine/${props.termin.slug}/anpassen-link`, { method: 'POST', body: { email: form.email, website: form.website } })
+    anpassenLink.value = 'fertig'
+  }
+  catch {
+    anpassenLink.value = 'fehler'
+  }
+}
 </script>
 
 <template>
@@ -151,7 +166,17 @@ async function absenden() {
           <span>Haltet mich auch über weitere Aktionen auf dem Laufenden – mit eurem Rundbrief (Newsletter).</span>
         </label>
 
-        <p v-if="fehler" class="stoerer__fehler" role="alert">{{ fehler }}</p>
+        <div v-if="schonAngemeldet" class="stoerer__fehler stoerer__schon" role="alert">
+          <p>{{ fehler }}</p>
+          <p v-if="anpassenLink === 'fertig'">Wir haben dir einen Link an {{ form.email }} geschickt – schau in dein Postfach.</p>
+          <template v-else>
+            <button type="button" class="stoerer__schon-knopf" :disabled="anpassenLink === 'sendet'" @click="anpassenLinkSchicken">
+              {{ anpassenLink === 'sendet' ? 'Wird geschickt …' : 'Ja, Link zum Anpassen schicken' }}
+            </button>
+            <p v-if="anpassenLink === 'fehler'">Das hat nicht geklappt. Probier es gleich noch einmal.</p>
+          </template>
+        </div>
+        <p v-else-if="fehler" class="stoerer__fehler" role="alert">{{ fehler }}</p>
 
         <div class="stoerer__knoepfe">
           <button v-if="zweiSeiten && seite === 2" type="button" class="stoerer__zurueck" @click="zuSeite(1)">← zurück</button>
@@ -277,6 +302,29 @@ async function absenden() {
   background: var(--farbe-pfirsich);
   font-weight: var(--gewicht-text-mittel);
   color: #a3001b;
+}
+
+/* schon angemeldet: kein Fehler im engeren Sinn – lila statt rot, mit Knopf */
+.stoerer__schon {
+  display: grid;
+  gap: var(--abstand-2xs);
+  color: var(--farbe-lila);
+}
+
+.stoerer__schon p {
+  margin: 0;
+}
+
+.stoerer__schon-knopf {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--gewicht-text-fett);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .stoerer__danke {
