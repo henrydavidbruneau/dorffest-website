@@ -24,7 +24,8 @@ export type PlanungBereich = typeof PLANUNG_BEREICHE[number]['schluessel']
 export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? b
 
 /** Bereiche mit eigener Materialliste (dort steht „+ Material“) */
-export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung', 'programm', 'ort']
+// nicht bei Ort und Programm: Technik, Mobiliar usw. gehören zu Material & Technik
+export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung']
 
 export const MATERIAL_ARTEN = [
   { schluessel: 'haben', name: 'haben wir' },
