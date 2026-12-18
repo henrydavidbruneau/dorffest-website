@@ -127,7 +127,7 @@ export const texte = {
     intro: 'Mit deiner Mitgliedschaft machst du möglich, was wir im Dorf auf die Beine stellen. Mitmachen kannst du übrigens auch ohne Mitgliedschaft – beim offenen Plenum ist jede*r willkommen.',
     foerder: {
       titel: 'Fördermitglied',
-      text: 'Du unterstützt den Verein finanziell – dein Beitrag ist steuerlich absetzbar.',
+      text: 'Du unterstützt den Verein mit einem regelmäßigen Beitrag – ganz ohne Verpflichtungen.',
     },
     regulaer: {
       titel: 'Reguläres Mitglied',
