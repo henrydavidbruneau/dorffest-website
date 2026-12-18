@@ -169,6 +169,7 @@ onBeforeUnmount(() => {
 
 .ms__pause-titel {
   margin: 0 0 var(--abstand-m);
+  color: var(--farbe-creme);
   font-family: var(--schrift-display);
   font-size: clamp(2rem, 9vw, 3.5rem);
   font-weight: 900;
@@ -361,6 +362,7 @@ onBeforeUnmount(() => {
 
 .ms__titel {
   margin: 0.2rem 0 0;
+  color: var(--farbe-creme);
   font-family: var(--schrift-display);
   font-size: calc(clamp(2rem, 9vw, 3rem) * var(--ms-schrift));
   font-weight: 900;

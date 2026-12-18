@@ -315,6 +315,7 @@ onBeforeUnmount(() => {
 
 .bn__start-titel {
   margin: 0 0 2vh;
+  color: var(--farbe-creme);
   font-family: var(--schrift-display);
   font-size: clamp(2.5rem, 6.5vw, 7rem);
   font-weight: 900;
@@ -377,6 +378,7 @@ onBeforeUnmount(() => {
 
 .bn__titel {
   margin: 0;
+  color: var(--farbe-creme);
   font-family: var(--schrift-display);
   font-size: clamp(2rem, 5vh, 4.5rem);
   font-weight: 900;
