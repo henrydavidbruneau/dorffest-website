@@ -323,13 +323,18 @@ export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledig
   return !!material && istMaterialFrage(p) && material.some(m => m.bereich === p.bereich)
 }
 
-/** Material ist „fertig“: da – nach der Veranstaltung auch zurückgegeben und Gegenleistung erledigt */
+/**
+ * Material ist „fertig“, sobald es geregelt ist: zugesagt (bzw. „wird gekauft“), da oder zurück
+ * (Abholen steckt in der Aufgabe „Abholung und Transport planen“). Nach der Veranstaltung
+ * zusätzlich: Geliehenes zurückgegeben, Gegenleistung erledigt.
+ */
+const GEREGELT: MaterialStatus[] = ['zugesagt', 'da', 'zurueck']
 export function materialErledigt(m: MaterialFuerStand, vorbei: boolean) {
   const leihe = m.art === 'leihen' || m.art === 'mieten'
-  if (!vorbei) return m.status === 'da' || m.status === 'zurueck'
+  if (!vorbei) return GEREGELT.includes(m.status)
   if (leihe && m.status !== 'zurueck') return false
   if (m.konditionen?.trim() && !m.gegenleistung_erledigt) return false
-  return m.status === 'da' || m.status === 'zurueck'
+  return GEREGELT.includes(m.status)
 }
 
 export interface BereichStand {
