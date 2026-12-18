@@ -191,9 +191,24 @@ export function punkteAusVorlage(vorlage: VorlagePunkt[], start = 1) {
     janein: !!v.janein,
     bedingung: v.bedingung ?? null,
     vorlage: v.schluessel,
-    tage_vorher: v.tage ?? null,
+    // keine automatische Frist – `tage` ist nur ein Vorschlag beim Setzen („+ Fällig“)
+    tage_vorher: null,
     sort: start + i,
   }))
+}
+
+/** vorgeschlagene Frist (Tage vor der Veranstaltung) aus Schema F, falls es eine gibt */
+export function vorschlagTage(vorlage: string | null | undefined): number | null {
+  if (!vorlage) return null
+  return [...PLANUNG_VORLAGE, ...NACHBESPRECHUNG_VORLAGE].find(v => v.schluessel === vorlage)?.tage ?? null
+}
+
+/** „3 Wochen vorher“, „am Tag selbst“, „1 Woche danach“ */
+export function relativTageText(t: number) {
+  if (t === 0) return 'am Tag selbst'
+  const n = Math.abs(t)
+  const einheit = n % 7 === 0 && n >= 7 ? `${n / 7} ${n === 7 ? 'Woche' : 'Wochen'}` : `${n} ${n === 1 ? 'Tag' : 'Tage'}`
+  return t > 0 ? `${einheit} vorher` : `${einheit} danach`
 }
 
 /** Punkte für eine neue Planung (ohne `planung`, die setzt der Aufrufer) */
@@ -206,7 +221,8 @@ export function vorlagePunkte() {
     janein: !!v.janein,
     bedingung: v.bedingung ?? null,
     vorlage: v.schluessel,
-    tage_vorher: v.tage ?? null,
+    // keine automatische Frist – `tage` ist nur ein Vorschlag beim Setzen („+ Fällig“)
+    tage_vorher: null,
     sort: i + 1,
   }))
 }

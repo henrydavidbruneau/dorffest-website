@@ -14,7 +14,6 @@ const ids = computed(() => zustaendigeIds(props.punkt))
 const faellig = computed(() => faelligAm(props.punkt, pl.datum.value))
 const erledigt = computed(() => punktErledigt(props.punkt, pl.material.value))
 const ueber = computed(() => !erledigt.value && !!faellig.value && faellig.value < heuteIso())
-const bald = computed(() => !erledigt.value && !!faellig.value && !ueber.value && tageBis(faellig.value) <= 7)
 const kommentare = computed(() => pl.kommentarAnzahl.value[props.punkt.id] ?? 0)
 const unter = computed(() => props.punkt.unterpunkte ?? [])
 
@@ -51,7 +50,7 @@ function uebernehmen() {
     </button>
     <button v-if="sprung && zuReiter" type="button" class="af__sprung" @click="zuReiter(sprung.reiter)">{{ sprung.text }} →</button>
     <span class="af__meta">
-      <span v-if="faellig" class="af__datum" :class="{ 'af__datum--rot': ueber, 'af__datum--bald': bald }">{{ faelligText(faellig) }}</span>
+      <VereinsheimPlanungFaellig v-if="punkt.art === 'aufgabe' || faellig" :punkt="punkt" />
       <span v-if="punkt.kontakt" class="af__symbol" title="mit Kontakt">☎</span>
       <span v-if="unter.length" class="af__symbol" :title="`Unteraufgaben: ${unter.filter(u => u.erledigt).length} von ${unter.length} erledigt`">☑ {{ unter.filter(u => u.erledigt).length }}/{{ unter.length }}</span>
       <span v-if="punkt.links?.length || punkt.dateien?.length" class="af__symbol" title="Links/Dateien">📎</span>
@@ -160,16 +159,6 @@ function uebernehmen() {
   margin-left: auto;
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
-}
-
-.af__datum--bald {
-  color: var(--farbe-orange-text);
-  font-weight: var(--gewicht-text-mittel);
-}
-
-.af__datum--rot {
-  color: #a1260d;
-  font-weight: var(--gewicht-text-fett);
 }
 
 .af__wer {

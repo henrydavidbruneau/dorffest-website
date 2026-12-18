@@ -17,7 +17,6 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const punkt = computed(() => pl.punkte.value.find(p => p.id === props.punktId) ?? null)
 const ids = computed(() => (punkt.value ? zustaendigeIds(punkt.value) : []))
 const binDabei = computed(() => !!ich.value && ids.value.includes(ich.value.id))
-const faellig = computed(() => (punkt.value ? faelligAm(punkt.value, pl.datum.value) : null))
 const kontakt = computed(() => kontaktVon(punkt.value?.kontakt as number | null))
 
 // lokale Entwürfe der Textfelder (gespeichert beim Verlassen)
@@ -52,19 +51,6 @@ function umschalten(id: string) {
   pl.zustaendigeSetzen(punkt.value, ids.value.includes(id) ? ids.value.filter(i => i !== id) : [...ids.value, id])
 }
 
-// ---------- Fälligkeit ----------
-function faelligSetzen(wert: string) {
-  if (!punkt.value) return
-  pl.punktAendern(punkt.value.id, { faellig: wert || null })
-}
-const relativText = computed(() => {
-  const t = punkt.value?.tage_vorher
-  if (t === null || t === undefined) return ''
-  if (t === 0) return 'am Tag selbst'
-  const n = Math.abs(t)
-  const einheit = n % 7 === 0 && n >= 7 ? `${n / 7} ${n === 7 ? 'Woche' : 'Wochen'}` : `${n} ${n === 1 ? 'Tag' : 'Tage'}`
-  return t > 0 ? `${einheit} vorher` : `${einheit} danach`
-})
 
 // ---------- Kontakt + Mail ----------
 const kontaktNeu = reactive({ offen: false, name: '', ansprechperson: '', email: '', telefon: '' })
@@ -325,12 +311,8 @@ onMounted(() => {
           </ul>
         </div>
         <div>
-          <label class="vh-label" for="pd-faellig">Fällig</label>
-          <input id="pd-faellig" type="date" class="pd__feld pd__datum" :value="faellig ?? ''" @change="faelligSetzen(($event.target as HTMLInputElement).value)">
-          <p v-if="relativText && !punkt.faellig" class="pd__klein">{{ relativText }} – wandert mit, wenn sich das Datum ändert</p>
-          <p v-else-if="punkt.faellig && punkt.tage_vorher !== null" class="pd__klein">
-            festes Datum · <button type="button" class="vh-aktion" @click="pl.punktAendern(punkt.id, { faellig: null })">wieder {{ relativText }}</button>
-          </p>
+          <p class="vh-label">Fällig</p>
+          <VereinsheimPlanungFaellig :punkt="punkt" gross />
         </div>
       </section>
 

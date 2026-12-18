@@ -184,7 +184,8 @@ Aufgaben verteilen und abhaken.
   organisieren“, `erledigt`). Ja/Nein-Fragen (`janein`) schalten Aufgaben frei: `bedingung` = Schlüssel
   der Frage, die Aufgabe zählt erst bei Antwort „ja“ (z.B. Ausschank → Schankgenehmigung).
   `ausgeblendet` = zählt nicht mit (statt „betrifft uns nicht“). Fälligkeit: `tage_vorher` relativ zu
-  `planungen.datum` (wandert mit) oder festes `faellig`. Zuständige: M2M `zustaendige` über
+  `planungen.datum` (wandert mit) oder festes `faellig`; neue Punkte aus Schema F haben keine – die
+  `tage` der Vorlage sind nur der Vorschlag im Knopf „+ Fällig“ (`vorschlagTage()`). Zuständige: M2M `zustaendige` über
   `planung_punkte_personen` (abgewählte Zeilen werden gelöscht, `one_deselect_action: delete`).
   `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`), `unterpunkte` die Unteraufgaben
   (`[{ text, erledigt, faellig }]`, an der Aufgabe als „☑ 1/2“).
