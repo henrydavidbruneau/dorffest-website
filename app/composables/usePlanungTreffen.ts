@@ -159,7 +159,7 @@ export function usePlanungHelfende(planungId: number) {
   async function laden() {
     try {
       schichten.value = await vh.liste<SchichtVoll>('planung_schichten', {
-        fields: 'id,planung,titel,von,bis,plaetze,verantwortlich,vorlage,beschreibung,sort,helfende.id,helfende.schicht,helfende.name,helfende.person,helfende.kontakt',
+        fields: 'id,planung,titel,von,bis,plaetze,verantwortlich,vorlage,zeiten,intern,beschreibung,sort,helfende.id,helfende.schicht,helfende.zeit,helfende.name,helfende.person,helfende.kontakt',
         filter: { planung: { _eq: planungId } },
         sort: 'sort,von,id',
         deep: { helfende: { _sort: 'id' } },
@@ -172,7 +172,7 @@ export function usePlanungHelfende(planungId: number) {
   }
 
   const anzahl = computed(() => new Set(schichten.value.flatMap(s => s.helfende.map(h => h.person ?? h.name.toLowerCase()))).size)
-  const offenePlaetze = computed(() => schichten.value.reduce((n, s) => n + (s.plaetze ? Math.max(0, s.plaetze - s.helfende.length) : 0), 0))
+  const offenePlaetze = computed(() => schichten.value.reduce((n, s) => n + helferFrei(s, s.helfende), 0))
 
   async function mache(fn: () => Promise<unknown>) {
     try {
@@ -193,7 +193,7 @@ export function usePlanungHelfende(planungId: number) {
   } as Record<string, unknown>))
   const schichtAendern = (id: number, daten: Partial<PlanungSchicht>) => mache(() => vh.aendern('planung_schichten', id, daten as Record<string, unknown>))
   const schichtLoeschen = (id: number) => mache(() => vh.loeschen('planung_schichten', id))
-  const eintragen = (schicht: number, daten: { name: string, person?: string | null, kontakt?: string | null }) =>
+  const eintragen = (schicht: number, daten: { name: string, person?: string | null, kontakt?: string | null, zeit?: string | null }) =>
     mache(() => vh.anlegen('planung_helfende', { schicht, ...daten }))
   const austragen = (id: number) => mache(() => vh.loeschen('planung_helfende', id))
 

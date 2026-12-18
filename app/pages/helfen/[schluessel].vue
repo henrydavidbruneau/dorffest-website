@@ -11,19 +11,27 @@ const schluessel = computed(() => String(route.params.schluessel))
 const url = computed(() => `/api/helfen/${encodeURIComponent(schluessel.value)}`)
 const { data, error, refresh } = await useFetch<HelfenOeffentlich>(url, { key: `helfen-${schluessel.value}` })
 
-const gewaehlt = ref<number | null>(null)
+// gewählt: Aufgabe + ggf. Schicht („12:ab3cd“ bzw. „12:“ ohne Schichten)
+const gewaehlt = ref<string | null>(null)
+const schluesselVon = (s: Aufgabe, f: Fenster) => `${s.id}:${f.id ?? ''}`
 const form = reactive({ name: '', kontakt: '', website: '', turnstile: '' })
 watch(data, (d) => {
   if (d?.ichName && !form.name) form.name = d.ichName
 }, { immediate: true })
 
-const zeit = (s: { von: string | null, bis: string | null }) => s.von ? `${s.von}${s.bis ? `–${s.bis}` : ''} Uhr` : ''
-const voll = (s: HelfenOeffentlich['schichten'][number]) => !!s.plaetze && s.helfende.length >= s.plaetze
-const dabei = (s: HelfenOeffentlich['schichten'][number]) => s.helfende.some(h => h.meine)
+type Aufgabe = HelfenOeffentlich['schichten'][number]
+interface Fenster { id: string | null, von: string | null, bis: string | null }
+const zeit = (s: { von: string | null, bis: string | null }) => zeitText(s)
+// ohne Schichten gibt es genau ein „Fenster“ für die ganze Aufgabe
+const fenster = (s: Aufgabe): Fenster[] => (s.zeiten.length ? s.zeiten : [{ id: null, von: null, bis: null }])
+const leuteIn = (s: Aufgabe, f: Fenster) => s.helfende.filter(h => (h.zeit ?? null) === f.id)
+const voll = (s: Aufgabe, f?: Fenster) => helferVoll(s, s.helfende, f?.id ?? undefined)
+const dabei = (s: Aufgabe, f?: Fenster) => (f ? leuteIn(s, f) : s.helfende).some(h => h.meine)
 
 const { status, fehler, senden } = useFormular(url)
 async function absenden() {
-  await senden({ ...form, schicht: gewaehlt.value })
+  const [schicht, zeitId] = (gewaehlt.value ?? ':').split(':')
+  await senden({ ...form, schicht: Number(schicht), zeit: zeitId })
   if (status.value === 'fertig') {
     gewaehlt.value = null
     await refresh()
@@ -67,32 +75,46 @@ async function austragen(id: number) {
             <div class="hf__kopf">
               <h2 class="hf__name">{{ s.titel }}</h2>
               <span v-if="zeit(s)" class="hf__zeit">{{ zeit(s) }}</span>
-              <span class="hf__plaetze">{{ s.helfende.length }}{{ s.plaetze ? ` von ${s.plaetze}` : '' }} dabei</span>
+              <span v-if="!s.zeiten.length" class="hf__plaetze">{{ s.helfende.length }}{{ s.plaetze ? ` von ${s.plaetze}` : '' }} dabei</span>
             </div>
             <p v-if="s.beschreibung" class="hf__beschreibung">{{ s.beschreibung }}</p>
-            <ul v-if="s.helfende.length" class="hf__leute">
-              <li v-for="h in s.helfende" :key="h.id" :class="{ 'hf__ich': h.meine }">
-                {{ h.name }}
-                <button v-if="h.meine" type="button" class="hf__austragen" :aria-label="`${h.name} bei ${s.titel} austragen`" @click="austragen(h.id)">✕</button>
-              </li>
-            </ul>
-            <p v-if="dabei(s)" class="hf__ok">Du bist dabei ✋</p>
-            <BasisKnopf v-else-if="!voll(s) && gewaehlt !== s.id" variante="outline" groesse="klein" type="button" @click="gewaehlt = s.id">Ich helfe hier mit</BasisKnopf>
-            <p v-else-if="voll(s)" class="hf__ok">Schon genug Leute – danke!</p>
+            <details v-if="s.dekokonzept" class="hf__konzept">
+              <summary>Dekokonzept ansehen</summary>
+              <p>{{ s.dekokonzept }}</p>
+            </details>
+            <p v-if="s.zeiten.length" class="hf__beschreibung">In Schichten – such dir eine (oder mehrere) aus:</p>
 
-            <form v-if="gewaehlt === s.id" class="hf__formular" novalidate @submit.prevent="absenden">
-              <BasisFeld v-model="form.name" label="Dein Name" name="name" required autocomplete="name" :maxlength="80" />
-              <BasisFeld v-model="form.kontakt" label="Telefon oder E-Mail" name="kontakt" :maxlength="120" hinweis="Damit wir dich erreichen, falls sich was ändert. Sieht nur der Verein." />
-              <div class="nur-screenreader" aria-hidden="true">
-                <label>Website <input v-model="form.website" type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            <div v-for="f in fenster(s)" :key="f.id ?? 'ganz'" class="hf__fenster" :class="{ 'hf__fenster--mit': f.id }">
+              <div v-if="f.id" class="hf__kopf">
+                <span class="hf__zeit">{{ zeit(f) }}</span>
+                <span class="hf__plaetze">{{ leuteIn(s, f).length }}{{ s.plaetze ? ` von ${s.plaetze}` : '' }} dabei</span>
               </div>
-              <BasisTurnstile v-model="form.turnstile" />
-              <p v-if="status === 'fehler'" class="hf__fehler" role="alert">{{ fehler }}</p>
-              <div class="hf__aktionen">
-                <BasisKnopf type="submit" :disabled="status === 'sendet'">{{ status === 'sendet' ? 'Wird eingetragen …' : 'Eintragen' }}</BasisKnopf>
-                <button type="button" class="handlink" @click="gewaehlt = null">Abbrechen</button>
-              </div>
-            </form>
+              <ul v-if="leuteIn(s, f).length" class="hf__leute">
+                <li v-for="h in leuteIn(s, f)" :key="h.id" :class="{ 'hf__ich': h.meine }">
+                  {{ h.name }}
+                  <button v-if="h.meine" type="button" class="hf__austragen" :aria-label="`${h.name} bei ${s.titel}${f.id ? ` ${zeit(f)}` : ''} austragen`" @click="austragen(h.id)">✕</button>
+                </li>
+              </ul>
+              <p v-if="dabei(s, f)" class="hf__ok">Du bist dabei ✋</p>
+              <BasisKnopf v-else-if="!voll(s, f) && gewaehlt !== schluesselVon(s, f)" variante="outline" groesse="klein" type="button" @click="gewaehlt = schluesselVon(s, f)">
+                {{ f.id ? 'Diese Schicht übernehm ich' : 'Ich helfe hier mit' }}
+              </BasisKnopf>
+              <p v-else-if="voll(s, f)" class="hf__ok">Schon genug Leute – danke!</p>
+
+              <form v-if="gewaehlt === schluesselVon(s, f)" class="hf__formular" novalidate @submit.prevent="absenden">
+                <BasisFeld v-model="form.name" label="Dein Name" name="name" required autocomplete="name" :maxlength="80" />
+                <BasisFeld v-model="form.kontakt" label="Telefon oder E-Mail" name="kontakt" :maxlength="120" hinweis="Damit wir dich erreichen, falls sich was ändert. Sieht nur der Verein." />
+                <div class="nur-screenreader" aria-hidden="true">
+                  <label>Website <input v-model="form.website" type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                </div>
+                <BasisTurnstile v-model="form.turnstile" />
+                <p v-if="status === 'fehler'" class="hf__fehler" role="alert">{{ fehler }}</p>
+                <div class="hf__aktionen">
+                  <BasisKnopf type="submit" :disabled="status === 'sendet'">{{ status === 'sendet' ? 'Wird eingetragen …' : 'Eintragen' }}</BasisKnopf>
+                  <button type="button" class="handlink" @click="gewaehlt = null">Abbrechen</button>
+                </div>
+              </form>
+            </div>
           </li>
         </ul>
         <p v-if="austragenFehler" class="hf__fehler" role="alert">{{ austragenFehler }}</p>
@@ -198,6 +220,37 @@ async function austragen(id: number) {
   margin: 0;
   font-size: var(--groesse-s);
   line-height: 1.5;
+}
+
+.hf__konzept {
+  width: 100%;
+  font-size: var(--groesse-s);
+}
+
+.hf__konzept summary {
+  font-weight: 500;
+  color: var(--farbe-lila);
+  cursor: pointer;
+}
+
+.hf__konzept p {
+  margin: 0.4rem 0 0;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.hf__fenster {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  width: 100%;
+}
+
+.hf__fenster--mit {
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--farbe-flieder);
+  border-radius: 0 var(--radius-s, 0.5rem) var(--radius-s, 0.5rem) 0;
+  background: color-mix(in srgb, var(--farbe-flieder) 8%, transparent);
 }
 
 .hf__leute {

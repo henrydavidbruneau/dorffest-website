@@ -59,9 +59,9 @@ const nachPunkte = computed(() => punkte.value.filter(p => p.bereich === 'nachbe
 const istVorbei = computed(() => !!pl.datum.value && pl.datum.value <= heuteIso())
 const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
-  { key: 'dran', text: 'Was ist dran?', anzahl: stand.value.ueberfaellig || undefined },
+  { key: 'dran', text: 'Meine Tasks', anzahl: stand.value.ueberfaellig || undefined },
   { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
-  { key: 'helfende', text: 'Helfende', anzahl: hf.anzahl.value || undefined },
+  { key: 'helfende', text: 'Aufgaben vor Ort', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
   { key: 'raumplan', text: 'Raumplan' },
   { key: 'notizen', text: 'Notizen' },

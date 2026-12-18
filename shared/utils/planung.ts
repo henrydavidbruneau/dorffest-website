@@ -126,7 +126,6 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
 
   // Deko
   { schluessel: 'deko_material', bereich: 'deko', art: 'frage', titel: 'Welche Deko brauchen wir?' },
-  { schluessel: 'deko_abbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko abbauen', tage: -1 },
 
   // Verpflegung
   { schluessel: 'verp_material', bereich: 'verpflegung', art: 'frage', titel: 'Was brauchen wir für Essen und Trinken?', hinweis: 'z.B. Geschirr, Tassen, Kühlung, Wasserkocher' },
@@ -155,7 +154,7 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
 
   // Orga
   { schluessel: 'orga_leitung', bereich: 'orga', art: 'frage', titel: 'Wer hat die Gesamtleitung?' },
-  { schluessel: 'orga_helfer_plan', bereich: 'orga', art: 'aufgabe', titel: 'Helfer*innen-Plan aufstellen und Link teilen', tage: 14, hinweis: 'Im Reiter „Helfende“: Schichten anlegen, Link in die Gruppen schicken.' },
+  { schluessel: 'orga_helfer_plan', bereich: 'orga', art: 'aufgabe', titel: 'Helfer*innen-Plan aufstellen und Link teilen', tage: 14, hinweis: 'Im Reiter „Aufgaben vor Ort“: Aufgaben und Schichten anlegen, Link in die Gruppen schicken.' },
   // Treffen (Terminumfrage + TO) und Nachbesprechung haben eigene Reiter im Brett
 ]
 
@@ -175,6 +174,52 @@ export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
 ]
 
 /** Vorschläge für den Helfer*innen-Plan */
+// ---------- Schichten im Helfer*innen-Plan ----------
+
+/** eine Schicht innerhalb einer Helfer-Aufgabe, z.B. Ausschank 18:00–20:00 */
+export interface HelferZeit { id: string, von: string, bis: string }
+
+const minuten = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h ?? 0) * 60 + (m ?? 0)
+}
+const uhrzeit = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+export const neueZeitId = () => Math.random().toString(36).slice(2, 8)
+
+/** von–bis gleichmäßig in Schichten zu `dauer` Minuten teilen (die letzte darf kürzer sein; über Mitternacht geht) */
+export function zeitenAufteilen(von: string, bis: string, dauer: number): HelferZeit[] {
+  if (!von || !bis || dauer < 15) return []
+  const start = minuten(von)
+  let ende = minuten(bis)
+  if (ende <= start) ende += 24 * 60
+  const liste: HelferZeit[] = []
+  for (let t = start; t < ende && liste.length < 24; t += dauer) liste.push({ id: neueZeitId(), von: uhrzeit(t), bis: uhrzeit(Math.min(t + dauer, ende)) })
+  return liste
+}
+
+/** Schichten nach Uhrzeit (ohne leere) */
+export const zeitenSortiert = (zeiten: HelferZeit[] | null | undefined) =>
+  [...(zeiten ?? [])].filter(z => z.von).sort((a, b) => a.von.localeCompare(b.von))
+
+export const zeitText = (z: { von: string | null, bis: string | null }) => (z.von ? `${z.von}${z.bis ? `–${z.bis}` : ''} Uhr` : '')
+
+/** Ist die Aufgabe (bzw. eine Schicht darin) voll? Mit Schichten: erst, wenn alle voll sind. */
+export function helferVoll(s: { plaetze: number | null, zeiten?: HelferZeit[] | null }, helfende: { zeit?: string | null }[], zeit?: string) {
+  if (!s.plaetze) return false
+  const zeiten = zeitenSortiert(s.zeiten)
+  if (!zeiten.length) return helfende.length >= s.plaetze
+  const belegt = (id: string) => helfende.filter(h => h.zeit === id).length >= s.plaetze!
+  return zeit ? belegt(zeit) : zeiten.every(z => belegt(z.id))
+}
+
+/** freie Plätze einer Aufgabe (mit Schichten: Summe über alle Schichten) */
+export function helferFrei(s: { plaetze: number | null, zeiten?: HelferZeit[] | null }, helfende: { zeit?: string | null }[]) {
+  if (!s.plaetze) return 0
+  const zeiten = zeitenSortiert(s.zeiten)
+  if (!zeiten.length) return Math.max(0, s.plaetze - helfende.length)
+  return zeiten.reduce((n, z) => n + Math.max(0, s.plaetze! - helfende.filter(h => h.zeit === z.id).length), 0)
+}
+
 /** Helfer-Aufgabe, die automatisch entsteht, sobald es Deko-Material gibt */
 export const DEKORIEREN_VORLAGE = 'dekorieren'
 

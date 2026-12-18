@@ -259,7 +259,7 @@ export const PLANUNG_KEY: InjectionKey<PlanungKontext> = Symbol('planung')
 export const PLANUNG_REITER_KEY: InjectionKey<(reiter: string) => void> = Symbol('planung-reiter')
 /** Aufgaben aus Schema F, die eine eigene Funktion im Brett haben */
 export const AUFGABE_ZU_REITER: Record<string, { reiter: string, text: string }> = {
-  orga_helfer_plan: { reiter: 'helfende', text: 'Zum Helfer*innen-Plan' },
+  orga_helfer_plan: { reiter: 'helfende', text: 'Zu den Aufgaben vor Ort' },
 }
 
 /** im Brett: den Planungs-Stand der Seite holen */

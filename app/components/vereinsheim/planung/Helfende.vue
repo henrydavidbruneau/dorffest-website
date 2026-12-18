@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Reiter „Helfende“ im Planungsbrett: Aufgaben am Tag (Aufbau, Ausschank …) mit Uhrzeit und Plätzen.
+// Reiter „Aufgaben vor Ort“ im Planungsbrett: Aufgaben am Tag (Aufbau, Ausschank …) mit Uhrzeit und Plätzen.
 // Aus dem Vereinsheim mit „Ich bin dabei ✋“ oder jemanden eintragen; ohne Konto über den Link /helfen/….
 import type { PlanungSchicht } from '#shared/types/planung'
+import type { HelferZeit } from '#shared/utils/planung'
 import type { SchichtVoll } from '~/composables/usePlanungTreffen'
 
 const props = defineProps<{ hf: ReturnType<typeof usePlanungHelfende> }>()
@@ -25,7 +26,7 @@ async function kopieren() {
 }
 
 // ---------- Aufgaben ----------
-const leer = () => ({ titel: '', von: '', bis: '', plaetze: '' as string | number, verantwortlich: '', beschreibung: '' })
+const leer = () => ({ titel: '', von: '', bis: '', plaetze: '' as string | number, verantwortlich: '', beschreibung: '', zeiten: [] as HelferZeit[], intern: false })
 const form = reactive({ id: 0 as number | 'neu', ...leer() })
 const vorschlaege = computed(() => SCHICHT_VORSCHLAEGE.filter(v => !props.hf.schichten.value.some(s => s.titel.toLowerCase() === v.toLowerCase())))
 
@@ -33,7 +34,7 @@ function neuStarten(titel = '') {
   Object.assign(form, { id: 'neu', ...leer(), titel })
 }
 function bearbeiten(s: SchichtVoll) {
-  Object.assign(form, { id: s.id, titel: s.titel, von: s.von ?? '', bis: s.bis ?? '', plaetze: s.plaetze ?? '', verantwortlich: s.verantwortlich ?? '', beschreibung: s.beschreibung ?? '' })
+  Object.assign(form, { id: s.id, titel: s.titel, von: s.von ?? '', bis: s.bis ?? '', plaetze: s.plaetze ?? '', verantwortlich: s.verantwortlich ?? '', beschreibung: s.beschreibung ?? '', zeiten: zeitenSortiert(s.zeiten).map(z => ({ ...z })), intern: !!s.intern })
 }
 async function speichern() {
   if (!form.titel.trim()) return zeige('Wobei soll geholfen werden?', 'fehler')
@@ -44,6 +45,18 @@ async function speichern() {
     plaetze: form.plaetze === '' ? null : Number(form.plaetze),
     verantwortlich: form.verantwortlich || null,
     beschreibung: form.beschreibung.trim() || null,
+    zeiten: form.zeiten.filter(z => z.von).length ? zeitenSortiert(form.zeiten) : null,
+    intern: form.intern,
+  }
+  // Schichten weggenommen, in denen schon Leute stehen? Die fallen dann raus.
+  if (form.id !== 'neu') {
+    const alt = props.hf.schichten.value.find(s => s.id === form.id)
+    const bleiben = new Set((daten.zeiten ?? []).map(z => z.id))
+    const betroffen = (alt?.helfende ?? []).filter(h => (h.zeit ? !bleiben.has(h.zeit) : bleiben.size > 0))
+    if (betroffen.length) {
+      if (!window.confirm(`${betroffen.map(h => h.name).join(', ')} ${betroffen.length === 1 ? 'steht' : 'stehen'} in einer Schicht, die es so nicht mehr gibt, und ${betroffen.length === 1 ? 'wird' : 'werden'} ausgetragen. Weiter?`)) return
+      for (const h of betroffen) await props.hf.austragen(h.id)
+    }
   }
   const ok = form.id === 'neu' ? await props.hf.schichtAnlegen(daten) : await props.hf.schichtAendern(form.id, daten)
   if (ok) form.id = 0
@@ -54,18 +67,25 @@ async function loeschen(s: SchichtVoll) {
 }
 
 // ---------- Eintragen ----------
-const ichDabei = (s: SchichtVoll) => !!ich.value && s.helfende.some(h => h.person === ich.value!.id)
-const voll = (s: SchichtVoll) => !!s.plaetze && s.helfende.length >= s.plaetze
-async function ichHelfe(s: SchichtVoll) {
+// Ohne Schichten ist `zeit` leer; mit Schichten gehört jede*r zu genau einer
+interface Fenster { id: string | null, von: string | null, bis: string | null }
+const fenster = (s: SchichtVoll): Fenster[] => {
+  const z = zeitenSortiert(s.zeiten)
+  return z.length ? z : [{ id: null, von: null, bis: null }]
+}
+const leuteIn = (s: SchichtVoll, f: Fenster) => s.helfende.filter(h => (h.zeit ?? null) === f.id)
+const ichDabei = (s: SchichtVoll, f: Fenster) => !!ich.value && leuteIn(s, f).some(h => h.person === ich.value!.id)
+const voll = (s: SchichtVoll, f?: Fenster) => helferVoll(s, s.helfende, f?.id ?? undefined)
+async function ichHelfe(s: SchichtVoll, f: Fenster) {
   if (!ich.value) return
   const name = [ich.value.first_name, ich.value.last_name].filter(Boolean).join(' ') || 'Ich'
-  if (await props.hf.eintragen(s.id, { name, person: ich.value.id })) zeige(`Danke! Du bist bei „${s.titel}“ dabei ✋`)
+  if (await props.hf.eintragen(s.id, { name, person: ich.value.id, zeit: f.id })) zeige(`Danke! Du bist bei „${s.titel}“${f.von ? ` (${zeitText(f)})` : ''} dabei ✋`)
 }
-const jemand = reactive({ schicht: 0, name: '', kontakt: '' })
+const jemand = reactive({ schicht: 0, zeit: null as string | null, name: '', kontakt: '' })
 async function jemandEintragen() {
   if (!jemand.name.trim()) return
-  if (await props.hf.eintragen(jemand.schicht, { name: jemand.name.trim(), kontakt: jemand.kontakt.trim() || null })) {
-    Object.assign(jemand, { schicht: 0, name: '', kontakt: '' })
+  if (await props.hf.eintragen(jemand.schicht, { name: jemand.name.trim(), kontakt: jemand.kontakt.trim() || null, zeit: jemand.zeit })) {
+    Object.assign(jemand, { schicht: 0, zeit: null, name: '', kontakt: '' })
   }
 }
 async function austragen(id: number, name: string) {
@@ -80,7 +100,7 @@ async function hutAuf(s: SchichtVoll) {
 // „Dekorieren“: zeigt Dekokonzept und Deko-Material aus der Gestaltung
 const istDekorieren = (s: PlanungSchicht) => s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren'
 const dekoMaterial = computed(() => pl.material.value.filter(m => m.bereich === 'deko'))
-const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : ''} Uhr` : '')
+const zeit = (s: PlanungSchicht) => zeitText(s)
 </script>
 
 <template>
@@ -119,7 +139,9 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
           <div class="hf__kopf">
             <h3 class="hf__name">{{ s.titel }}</h3>
             <span v-if="zeit(s)" class="hf__zeit">{{ zeit(s) }}</span>
-            <span class="hf__plaetze" :class="{ 'hf__plaetze--offen': s.plaetze && !voll(s) }">{{ s.helfende.length }}{{ s.plaetze ? `/${s.plaetze}` : '' }}</span>
+            <span v-if="s.intern" class="hf__intern" title="Steht nicht auf der Seite zum Eintragen">nur intern</span>
+            <span v-if="!s.zeiten?.length" class="hf__plaetze" :class="{ 'hf__plaetze--offen': s.plaetze && !voll(s) }">{{ s.helfende.length }}{{ s.plaetze ? `/${s.plaetze}` : '' }}</span>
+            <span v-else class="hf__klein">{{ s.zeiten.length }} Schichten{{ s.plaetze ? ` à ${s.plaetze}` : '' }}</span>
             <span class="hf__aktionen">
               <button type="button" class="vh-aktion" @click="bearbeiten(s)">Bearbeiten</button>
               <button type="button" class="vh-aktion vh-aktion--gefahr" @click="loeschen(s)">Löschen</button>
@@ -135,7 +157,8 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
             </template>
           </p>
           <p v-if="s.beschreibung" class="hf__klein">{{ s.beschreibung }}</p>
-          <div v-if="istDekorieren(s)" class="hf__deko">
+          <details v-if="istDekorieren(s)" class="hf__deko">
+            <summary class="hf__deko-auf">Dekokonzept, Material &amp; Raumplan</summary>
             <p class="hf__deko-titel">Dekokonzept</p>
             <p v-if="pl.planung.value?.dekokonzept" class="hf__konzept">{{ pl.planung.value.dekokonzept }}</p>
             <p v-else class="hf__klein">Noch kein Konzept – steht dann hier (Bereich Gestaltung).</p>
@@ -151,25 +174,31 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
               <p class="hf__deko-titel">Raumplan</p>
               <VereinsheimPlanungRaumplanZeichnung :plan="pl.planung.value.raumplan" class="hf__raum" />
             </template>
-          </div>
-          <ul class="hf__leute">
-            <li v-for="h in s.helfende" :key="h.id" :title="h.kontakt ?? undefined">
-              <VereinsheimPlanungAvatare v-if="h.person" :ids="[h.person]" :groesse="20" />
-              {{ h.name }}<span v-if="h.kontakt" class="hf__kontakt"> · {{ h.kontakt }}</span>
-              <button type="button" class="hf__weg" :aria-label="`${h.name} austragen`" @click="austragen(h.id, h.name)">✕</button>
-            </li>
-            <li v-if="!s.helfende.length" class="hf__niemand">noch niemand</li>
-          </ul>
-          <form v-if="jemand.schicht === s.id" class="hf__zeile" @submit.prevent="jemandEintragen">
-            <input v-model="jemand.name" type="text" maxlength="80" placeholder="Name" aria-label="Name" required>
-            <input v-model="jemand.kontakt" type="text" maxlength="120" placeholder="Telefon oder Mail (optional)" aria-label="Telefon oder Mail">
-            <BasisKnopf type="submit" groesse="klein">Eintragen</BasisKnopf>
-            <button type="button" class="vh-aktion" @click="jemand.schicht = 0">Abbrechen</button>
-          </form>
-          <div v-else class="hf__knoepfe">
-            <BasisKnopf v-if="!ichDabei(s) && !voll(s)" groesse="klein" @click="ichHelfe(s)">Ich bin dabei ✋</BasisKnopf>
-            <span v-else-if="ichDabei(s)" class="hf__ich">Du bist dabei ✋</span>
-            <button type="button" class="vh-aktion" @click="Object.assign(jemand, { schicht: s.id, name: '', kontakt: '' })">+ jemanden eintragen</button>
+          </details>
+          <div v-for="f in fenster(s)" :key="f.id ?? 'ganz'" class="hf__fenster" :class="{ 'hf__fenster--mit': f.id }">
+            <p v-if="f.id" class="hf__fenster-kopf">
+              <strong>{{ zeitText(f) }}</strong>
+              <span class="hf__plaetze" :class="{ 'hf__plaetze--offen': s.plaetze && !voll(s, f) }">{{ leuteIn(s, f).length }}{{ s.plaetze ? `/${s.plaetze}` : '' }}</span>
+            </p>
+            <ul class="hf__leute">
+              <li v-for="h in leuteIn(s, f)" :key="h.id" :title="h.kontakt ?? undefined">
+                <VereinsheimPlanungAvatare v-if="h.person" :ids="[h.person]" :groesse="20" />
+                {{ h.name }}<span v-if="h.kontakt" class="hf__kontakt"> · {{ h.kontakt }}</span>
+                <button type="button" class="hf__weg" :aria-label="`${h.name} austragen`" @click="austragen(h.id, h.name)">✕</button>
+              </li>
+              <li v-if="!leuteIn(s, f).length" class="hf__niemand">noch niemand</li>
+            </ul>
+            <form v-if="jemand.schicht === s.id && jemand.zeit === f.id" class="hf__zeile" @submit.prevent="jemandEintragen">
+              <input v-model="jemand.name" type="text" maxlength="80" placeholder="Name" aria-label="Name" required>
+              <input v-model="jemand.kontakt" type="text" maxlength="120" placeholder="Telefon oder Mail (optional)" aria-label="Telefon oder Mail">
+              <BasisKnopf type="submit" groesse="klein">Eintragen</BasisKnopf>
+              <button type="button" class="vh-aktion" @click="jemand.schicht = 0">Abbrechen</button>
+            </form>
+            <div v-else class="hf__knoepfe">
+              <BasisKnopf v-if="!ichDabei(s, f) && !voll(s, f)" groesse="klein" @click="ichHelfe(s, f)">Ich bin dabei ✋</BasisKnopf>
+              <span v-else-if="ichDabei(s, f)" class="hf__ich">Du bist dabei ✋</span>
+              <button type="button" class="vh-aktion" @click="Object.assign(jemand, { schicht: s.id, zeit: f.id, name: '', kontakt: '' })">+ jemanden eintragen</button>
+            </div>
           </div>
         </template>
       </li>
@@ -220,6 +249,40 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
   padding: 0.6rem 0.75rem;
   border-radius: 0.6rem;
   background: var(--farbe-creme);
+}
+
+.hf__deko-auf {
+  font-size: var(--groesse-s);
+  font-weight: var(--gewicht-text-mittel);
+  color: var(--farbe-lila);
+  cursor: pointer;
+}
+
+.hf__fenster {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.hf__fenster--mit {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--farbe-flieder);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: color-mix(in srgb, var(--farbe-flieder) 7%, transparent);
+}
+
+.hf__fenster-kopf {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: var(--groesse-s);
+}
+
+.hf__intern {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--farbe-pfirsich);
+  font-size: var(--groesse-xs);
 }
 
 .hf__deko-titel {

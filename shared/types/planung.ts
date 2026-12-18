@@ -1,5 +1,5 @@
 import type { Raumplan } from '../utils/raumplan'
-import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich, PunktBereich, TreffenAntwort } from '../utils/planung'
+import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich, HelferZeit, PunktBereich, TreffenAntwort } from '../utils/planung'
 
 /** Person im Vereinsheim (Auswahl für Zuständige) */
 export interface PlanungPerson {
@@ -192,6 +192,10 @@ export interface PlanungSchicht {
   verantwortlich: string | null
   /** automatisch angelegt (z.B. `dekorieren`) */
   vorlage?: string | null
+  /** Schichten innerhalb der Aufgabe – dann gelten `plaetze` je Schicht */
+  zeiten?: HelferZeit[] | null
+  /** nur im Vereinsheim verteilen (nicht auf der Seite zum Eintragen) */
+  intern?: boolean
   beschreibung: string | null
   sort: number | null
 }
@@ -200,6 +204,8 @@ export interface PlanungSchicht {
 export interface PlanungHelfende {
   id: number
   schicht: number
+  /** ID der Schicht aus `zeiten` (leer = Aufgabe ohne Schichten) */
+  zeit?: string | null
   name: string
   person: string | null
   kontakt: string | null
@@ -221,6 +227,17 @@ export interface TreffenOeffentlich {
 export interface HelfenOeffentlich {
   titel: string
   datum: string | null
-  schichten: { id: number, titel: string, von: string | null, bis: string | null, plaetze: number | null, beschreibung: string | null, helfende: { id: number, name: string, meine: boolean }[] }[]
+  schichten: {
+    id: number
+    titel: string
+    von: string | null
+    bis: string | null
+    plaetze: number | null
+    beschreibung: string | null
+    zeiten: HelferZeit[]
+    /** nur bei „Dekorieren“: das Dekokonzept zum Aufklappen */
+    dekokonzept: string | null
+    helfende: { id: number, name: string, meine: boolean, zeit: string | null }[]
+  }[]
   ichName: string | null
 }

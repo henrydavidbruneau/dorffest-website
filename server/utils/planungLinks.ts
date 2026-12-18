@@ -98,15 +98,15 @@ export async function treffenAbstimmen(event: H3Event, schluessel: string, name:
 
 async function planungVon(schluessel: string) {
   if (!SCHLUESSEL_RE.test(schluessel)) throw fail(404, 'link', 'Diesen Link gibt es nicht (mehr).')
-  const [p] = await directusListe<{ id: number, titel: string, datum: string | null, status: string }>('planungen', { fields: 'id,titel,datum,status', filter: { helfer_schluessel: { _eq: schluessel } }, limit: 1 })
+  const [p] = await directusListe<{ id: number, titel: string, datum: string | null, status: string, dekokonzept: string | null }>('planungen', { fields: 'id,titel,datum,status,dekokonzept', filter: { helfer_schluessel: { _eq: schluessel } }, limit: 1 })
   if (!p || p.status !== 'aktiv') throw fail(404, 'link', 'Diesen Link gibt es nicht (mehr).')
   return p
 }
 
 async function schichtenVon(planungId: number) {
-  const schichten = await directusListe<PlanungSchicht>('planung_schichten', { fields: 'id,titel,von,bis,plaetze,beschreibung,sort', filter: { planung: { _eq: planungId } }, sort: 'sort,von,id' })
+  const schichten = await directusListe<PlanungSchicht>('planung_schichten', { fields: 'id,titel,von,bis,plaetze,beschreibung,sort,vorlage,zeiten', filter: { planung: { _eq: planungId }, intern: { _neq: true } }, sort: 'sort,von,id' })
   const helfende = schichten.length
-    ? await directusListe<{ id: number, schicht: number, name: string, waehler: string | null, person: string | null }>('planung_helfende', { fields: 'id,schicht,name,waehler,person', filter: { schicht: { _in: schichten.map(s => s.id) } }, sort: 'id' })
+    ? await directusListe<{ id: number, schicht: number, zeit: string | null, name: string, waehler: string | null, person: string | null }>('planung_helfende', { fields: 'id,schicht,zeit,name,waehler,person', filter: { schicht: { _in: schichten.map(s => s.id) } }, sort: 'id' })
     : []
   return { schichten, helfende }
 }
@@ -120,24 +120,30 @@ export async function helfenOeffentlich(event: H3Event, schluessel: string): Pro
     datum: p.datum,
     schichten: schichten.map(s => ({
       id: s.id, titel: s.titel, von: s.von, bis: s.bis, plaetze: s.plaetze, beschreibung: s.beschreibung,
-      helfende: helfende.filter(h => h.schicht === s.id).map(h => ({ id: h.id, name: h.name, meine: (!!waehler && h.waehler === waehler) || (!!ich && h.person === ich.id) })),
+      zeiten: zeitenSortiert(s.zeiten),
+      dekokonzept: (s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren') ? (p.dekokonzept?.trim() || null) : null,
+      helfende: helfende.filter(h => h.schicht === s.id).map(h => ({ id: h.id, name: h.name, zeit: h.zeit, meine: (!!waehler && h.waehler === waehler) || (!!ich && h.person === ich.id) })),
     })),
     ichName: ich?.name || null,
   }
 }
 
-export async function helfenEintragen(event: H3Event, schluessel: string, schichtId: number, name: string, kontakt: string) {
+export async function helfenEintragen(event: H3Event, schluessel: string, schichtId: number, zeitId: string, name: string, kontakt: string) {
   const p = await planungVon(schluessel)
   const { schichten, helfende } = await schichtenVon(p.id)
   const schicht = schichten.find(s => s.id === schichtId)
   if (!schicht) throw fail(404, 'schicht', 'Diese Aufgabe gibt es nicht (mehr).')
   const waehler = planungWaehler(event, true)!
   const ich = await angemeldet(event)
-  const dabei = helfende.filter(h => h.schicht === schicht.id)
+  // mit Schichten: genau eine davon wählen; Plätze gelten je Schicht
+  const zeiten = zeitenSortiert(schicht.zeiten)
+  const zeit = zeiten.length ? zeiten.find(z => z.id === zeitId) : null
+  if (zeiten.length && !zeit) throw fail(400, 'zeit', 'Welche Schicht magst du übernehmen?')
+  const dabei = helfende.filter(h => h.schicht === schicht.id && (h.zeit ?? null) === (zeit?.id ?? null))
   if (dabei.some(h => h.waehler === waehler || (!!ich && h.person === ich.id))) return { schon: true }
-  if (schicht.plaetze && dabei.length >= schicht.plaetze) throw fail(409, 'voll', 'Da sind schon genug Leute – schau, ob dich eine andere Aufgabe reizt.')
-  await directusAnlegen('planung_helfende', { schicht: schicht.id, name, kontakt: kontakt || null, waehler, person: ich?.id ?? null })
-  return { schon: false, planung: p, schicht }
+  if (schicht.plaetze && dabei.length >= schicht.plaetze) throw fail(409, 'voll', zeit ? 'In dieser Schicht sind schon genug Leute – vielleicht passt eine andere?' : 'Da sind schon genug Leute – schau, ob dich eine andere Aufgabe reizt.')
+  await directusAnlegen('planung_helfende', { schicht: schicht.id, zeit: zeit?.id ?? null, name, kontakt: kontakt || null, waehler, person: ich?.id ?? null })
+  return { schon: false, planung: p, schicht: { titel: zeit ? `${schicht.titel} ${zeitText(zeit)}` : schicht.titel } }
 }
 
 export async function helfenAustragen(event: H3Event, schluessel: string, helfendeId: number) {
