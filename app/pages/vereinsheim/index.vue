@@ -99,7 +99,7 @@ const kacheln = computed<Kachel[]>(() => {
     : pl?.naechste ? `${pl.naechste.titel}: ${countdownText(pl.naechste.datum)}.` : 'ToDos, Material und Kontakte für Veranstaltungen.'
   return [
     { titel: 'Termine', text: t ? `Als Nächstes: ${t.titel} am ${tagMonat(t.beginn)}.` : 'Gerade ist nichts geplant.', to: '/vereinsheim/termine', link: 'Zum Klemmbrett', icon: 'termine', neu: !!n?.anmeldungen, tape: 'links', farbe: 'gelb' },
-    { titel: 'Planung', text: planText, to: '/vereinsheim/planung', link: pl?.meine ? 'Meine Aufgaben' : 'Zur Planung', icon: 'planung', neu: !!pl?.meine, tape: 'rechts', farbe: 'flieder' },
+    { titel: 'Planung', text: planText, to: pl?.naechste ? `/vereinsheim/planung/${pl.naechste.id}` : '/vereinsheim/termine', link: pl?.meine ? 'Meine Aufgaben' : 'Zur Planung', icon: 'planung', neu: !!pl?.meine, tape: 'rechts', farbe: 'flieder' },
     { titel: 'Dorfanzeiger', text: 'Artikel schreiben, Leserbriefe lesen, Gastbeiträge prüfen.', to: '/vereinsheim/dorfanzeiger', link: 'Zum Redaktionstisch', icon: 'dorfanzeiger', neu: !!(n?.gastbeitraege || n?.leserbriefe), tape: 'mitte', farbe: 'flieder' },
     { titel: 'Ideensammlung', text: 'Vorschläge von außen, die Ideenwand und das Plenum.', to: '/vereinsheim/ideensammlung', link: 'Ideen sortieren', icon: 'ideen', neu: !!(n?.vorschlaege || n?.ideen), tape: 'rechts', farbe: 'gelb' },
     { titel: 'Über uns', text: 'Stimmen aus dem Verein und die Fragen auf der Startseite.', to: '/vereinsheim/ueber-uns', link: 'Stimmen & Fragen', icon: 'ueber', neu: false, tape: 'links', farbe: 'flieder' },

@@ -1,11 +1,15 @@
 <script setup lang="ts">
-// Termine: kommend / vergangen / Entwürfe, nach Monat gruppiert, mit Ort und Anmeldestand
+// Termine: kommend / vergangen / Entwürfe, nach Monat gruppiert, mit Ort und Anmeldestand.
+// Jeder Termin kann eine Planung haben (Mini-Wimpelkette → Planungsbrett) bzw. bekommt sie per Klick.
+import type { Planung, PlanungMaterial, PlanungPunkt } from '#shared/types/planung'
+
 definePageMeta({ layout: 'vereinsheim', middleware: 'vereinsheim' })
 useSeoMeta({ title: 'Termine · Vereinsheim', robots: 'noindex, nofollow' })
 
 interface TerminZeile { id: number, status: string, titel: string, slug: string, beginn: string | null, ende: string | null, datum_text: string | null, uhrzeit_folgt: boolean | null, ort: string | null, plaetze: number | null, anmeldung_aktiv: boolean, wiederholung?: string | null, wiederholung_bis?: string | null, im_fokus?: boolean | null }
 
 const { zeige, fehler } = useVereinsheimMeldung()
+const { ich } = useVereinsheimIch()
 const ansicht = ref<'kommend' | 'vergangen' | 'entwuerfe'>('kommend')
 
 const { data, refresh, status } = useAsyncData('vh-termine', async () => {
@@ -37,6 +41,38 @@ const { data, refresh, status } = useAsyncData('vh-termine', async () => {
     })
     .sort((a, b) => (Date.parse(a.beginn ?? '') || Infinity) - (Date.parse(b.beginn ?? '') || Infinity))
 }, { server: false, default: () => [] })
+
+// ---------- Planungen zu den Terminen ----------
+const { data: planungen, refresh: planungenNeu } = useAsyncData('vh-termine-planungen', async () => {
+  const [liste, punkte, material] = await Promise.all([
+    vh.liste<Planung>('planungen', { fields: 'id,status,titel,datum,termin', sort: 'datum,id' }),
+    vh.liste<PlanungPunkt>('planung_punkte', { fields: 'id,planung,bereich,art,antwort,erledigt,ausgeblendet,bedingung,vorlage,faellig,tage_vorher,zustaendige.directus_users_id', filter: { planung: { status: { _eq: 'aktiv' } } }, limit: -1 }),
+    vh.liste<PlanungMaterial>('planung_material', { fields: 'id,planung,bereich,art,status,konditionen,gegenleistung_erledigt', filter: { planung: { status: { _eq: 'aktiv' } } }, limit: -1 }),
+  ])
+  return liste.map((p) => {
+    const eigene = punkte.filter(x => x.planung === p.id)
+    const mat = material.filter(m => m.planung === p.id)
+    const meine = eigene.filter(x => punktSichtbar(x, eigene) && !punktErledigt(x, mat) && ich.value && zustaendigeIds(x).includes(ich.value.id)).length
+    return { ...p, stand: planungStand(eigene, mat, p.datum), meine }
+  })
+}, { server: false, default: () => [] })
+const planungZu = (id: number) => planungen.value.find(p => (typeof p.termin === 'object' ? p.termin?.id : p.termin) === id) ?? null
+const ohneTermin = computed(() => planungen.value.filter(p => !p.termin && p.status === 'aktiv'))
+
+const startet = ref<number | null>(null)
+async function planungStarten(t: TerminZeile) {
+  startet.value = t.id
+  try {
+    const datum = t.beginn ? new Date(t.beginn).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
+    const id = await planungAnlegen({ titel: t.titel, datum, termin: t.id })
+    await navigateTo(`/vereinsheim/planung/${id}`)
+  }
+  catch (e) {
+    fehler(e)
+    startet.value = null
+    await planungenNeu()
+  }
+}
 
 const istVorbei = (t: TerminZeile) => !!t.beginn && Date.parse(t.ende ?? t.beginn) + (t.ende ? 0 : 86_400_000) < Date.now()
 const liste = computed(() => {
@@ -121,7 +157,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
 
 <template>
   <div class="termine">
-    <VereinsheimKopf titel="Unsere" hervorhebung="Termine">
+    <VereinsheimKopf titel="Unsere" hervorhebung="Termine" zusatz="Termine für die Website und ihre Planung. Noch nicht spruchreif? Als Entwurf anlegen und schon mal planen.">
       <BasisKnopf to="/vereinsheim/termine/neu" groesse="klein" data-tour="termin-neu">+ Neuer Termin</BasisKnopf>
     </VereinsheimKopf>
 
@@ -162,6 +198,20 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <span v-if="t.rhythmus" class="termin__rhythmus">↻ {{ t.rhythmus }}</span>
               <VereinsheimStempel v-if="t.status !== 'published'" :status="t.status" />
             </p>
+            <NuxtLink v-if="planungZu(t.id)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`" class="termin__planung" :aria-label="`Planung von ${t.titel}`">
+              <VereinsheimPlanungWimpelkette :stand="planungZu(t.id)!.stand" klein class="termin__kette" />
+              <span class="termin__planung-text">
+                <strong>Planung</strong>
+                <span>{{ planungZu(t.id)!.stand.erledigt }}/{{ planungZu(t.id)!.stand.gesamt }}</span>
+                <span v-if="planungZu(t.id)!.stand.ueberfaellig" class="termin__rot">{{ planungZu(t.id)!.stand.ueberfaellig }} überfällig</span>
+                <span v-if="planungZu(t.id)!.meine" class="termin__meine">{{ planungZu(t.id)!.meine }} für dich</span>
+                <span v-if="planungZu(t.id)!.status !== 'aktiv'">abgeschlossen</span>
+                <span aria-hidden="true">→</span>
+              </span>
+            </NuxtLink>
+            <button v-else-if="ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
+              {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
+            </button>
           </div>
 
           <NuxtLink v-if="t.anmeldung_aktiv" :to="`/vereinsheim/termine/${t.id}/anmeldungen`" class="termin__anmeldungen">
@@ -188,6 +238,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
             <div class="termin__mehr">
               <button type="button" class="termin__mehr-knopf" :aria-expanded="menue === t.id" :aria-label="`Mehr zu ${t.titel}`" @click="menue = menue === t.id ? null : t.id">⋯</button>
               <ul v-if="menue === t.id" class="termin__menue">
+                <li v-if="planungZu(t.id)"><NuxtLink :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`">Planung</NuxtLink></li>
                 <li><NuxtLink :to="`/vereinsheim/termine/${t.id}/anmeldungen`">Anmeldungen &amp; Rundmail</NuxtLink></li>
                 <li><NuxtLink :to="`/vereinsheim/termine/${t.id}/verteiler`">Rundmail an Vereine</NuxtLink></li>
                 <li v-if="t.status === 'published'"><a :href="`/termine/${t.slug}`" target="_blank" rel="noopener">Auf der Website ansehen ↗</a></li>
@@ -197,6 +248,13 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
             </div>
           </div>
         </li>
+      </ul>
+    </section>
+
+    <section v-if="ohneTermin.length" class="monat">
+      <h2 class="monat__titel">Planungen ohne Termin</h2>
+      <ul class="termine__ohne">
+        <li v-for="p in ohneTermin" :key="p.id"><NuxtLink :to="`/vereinsheim/planung/${p.id}`">{{ p.titel }}</NuxtLink> · {{ p.stand.erledigt }}/{{ p.stand.gesamt }}</li>
       </ul>
     </section>
   </div>
@@ -235,6 +293,69 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
   align-items: center;
   gap: var(--abstand-xs) var(--abstand-m);
   padding: var(--abstand-s) var(--abstand-m);
+}
+
+.termin__planung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  margin-top: 0.45rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.6rem;
+  background: var(--farbe-creme);
+  color: var(--farbe-schwarz);
+  font-size: var(--groesse-xs);
+  text-decoration: none;
+}
+
+.termin__planung:hover {
+  border-color: var(--farbe-lila);
+}
+
+.termin__kette {
+  width: 9rem;
+}
+
+.termin__planung-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.6rem;
+}
+
+.termin__rot {
+  color: #a1260d;
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.termin__meine {
+  color: var(--farbe-lila);
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.termin__planen {
+  margin-top: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  border: 1.5px dashed var(--vh-rand-stark);
+  border-radius: 999px;
+  background: none;
+  color: var(--farbe-lila);
+  font: inherit;
+  font-size: var(--groesse-xs);
+  font-weight: var(--gewicht-text-mittel);
+  cursor: pointer;
+}
+
+.termin__planen:hover {
+  border-color: var(--farbe-lila);
+  background: #f6eef7;
+}
+
+.termine__ohne {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: var(--groesse-s);
 }
 
 /* Kalenderblatt */

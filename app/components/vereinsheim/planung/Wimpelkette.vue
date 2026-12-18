@@ -7,6 +7,8 @@ const props = withDefaults(defineProps<{
   /** klein für Listen und Dashboard: ohne Beschriftung, nicht klickbar */
   klein?: boolean
 }>(), { klein: false })
+// eigene IDs je Kette (mehrere Ketten auf einer Seite, z.B. in der Terminliste)
+const uid = `wk${useId()}`
 const emit = defineEmits<{ bereich: [schluessel: PlanungBereich] }>()
 
 const FARBEN = ['var(--farbe-lila)', 'var(--farbe-orange)', 'var(--farbe-flieder)', '#d8a400']
@@ -59,7 +61,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
   <div class="wk" :class="{ 'wk--klein': klein, 'wk--startklar': stand.startklar }">
     <svg :viewBox="`-4 0 ${breite + 8} ${H + 40}`" class="wk__svg" role="img" :aria-label="`Fortschritt: ${beschreibung}`">
       <defs>
-        <clipPath v-for="w in wimpel" :id="`wk-clip-${w.bereich}-${klein ? 'k' : 'g'}`" :key="w.bereich">
+        <clipPath v-for="w in wimpel" :id="`${uid}-${w.bereich}`" :key="w.bereich">
           <rect :x="-W / 2" :y="H * (1 - w.hoehe)" :width="W" :height="H * w.hoehe + 1" />
         </clipPath>
       </defs>
@@ -72,7 +74,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
         :style="{ transform: `translate(${w.x}px, ${w.y}px) rotate(${w.drehung}deg)` }"
       >
         <path :d="dreieck" class="wk__stoff" />
-        <path :d="dreieck" :fill="w.farbe" :clip-path="`url(#wk-clip-${w.bereich}-${klein ? 'k' : 'g'})`" class="wk__fuellung" />
+        <path :d="dreieck" :fill="w.farbe" :clip-path="`url(#${uid}-${w.bereich})`" class="wk__fuellung" />
         <path :d="dreieck" class="wk__rand" :stroke="w.farbe" />
         <text v-if="w.fertig && !w.leer" x="0" :y="H * 0.42" class="wk__haken" text-anchor="middle">✓</text>
         <circle v-if="w.ueberfaellig" :cx="W / 2 - 6" cy="10" r="7" class="wk__punkt" />

@@ -80,6 +80,7 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `planungen` | Veranstaltungen in Planung | – | alles | alles |
 | `planung_punkte` (+ `planung_punkte_personen`) | Fragen/Aufgaben einer Planung, Zuständige (M2M zu Usern) | – | alles | alles |
 | `planung_material` | Material einer Planung | – | alles | alles |
+| `inventar` | Lager: was der Verein besitzt, Lagerort / bei wem | – | alles | alles |
 | `planung_kommentare` | Verlauf an Punkten (Kommentare, verschickte Mails) | – | create, read; update/delete **eigene** | alles |
 
 Dateien (`directus_files`): Ordner `termine`, `artikel`, `gastbeitraege`, `stimmen`, `belege`, `planung` (Belege nur
@@ -168,9 +169,12 @@ vorbefüllt, Vorschau, dann `POST /api/vereinsheim/termine/:id/verteiler-mail` �
 gemeinsamer Anrede im Text, Brevo-Tag `verteiler`, Protokoll in `verteiler_mails` (`termin` M2O, SET NULL).
 Läuft mit dem Token der Person (alle Mitglieder).
 
-### Planung (`kontakte`, `planungen`, `planung_*`)
-Veranstaltungen gemeinsam planen (Vereinsheim → **Planung**, `/vereinsheim/planung`). Alle Mitglieder dürfen
-Planungen anlegen, Aufgaben verteilen und abhaken.
+### Planung (`kontakte`, `inventar`, `planungen`, `planung_*`)
+Veranstaltungen gemeinsam planen. Jede Planung hängt an einem **Termin** (Vereinsheim → Termine:
+Mini-Wimpelkette je Termin bzw. „+ Planung starten“; noch nicht spruchreif = Termin als Entwurf).
+Titel und Datum kommen vom Termin (beim Öffnen des Bretts nachgezogen). `/vereinsheim/planung` leitet
+auf die Termine um, das Brett ist `/vereinsheim/planung/:id`. Alle Mitglieder dürfen Planungen anlegen,
+Aufgaben verteilen und abhaken.
 - **Feste Bereiche** und **Schema F** stehen im Code (`shared/utils/planung.ts`: `PLANUNG_BEREICHE`,
   `PLANUNG_VORLAGE`): Ort, Programm, Material & Technik, Deko, Verpflegung, Rechtliches, Presse &
   Öffentlichkeit, Orga. Eine neue Planung bekommt alle Vorlage-Punkte (`vorlage` = Schlüssel).
@@ -180,8 +184,14 @@ Planungen anlegen, Aufgaben verteilen und abhaken.
   `ausgeblendet` = zählt nicht mit (statt „betrifft uns nicht“). Fälligkeit: `tage_vorher` relativ zu
   `planungen.datum` (wandert mit) oder festes `faellig`. Zuständige: M2M `zustaendige` über
   `planung_punkte_personen` (abgewählte Zeilen werden gelöscht, `one_deselect_action: delete`).
-  `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`).
-- `planung_material`: `art` haben/leihen/mieten/kaufen, `status` idee → angefragt → zugesagt → da →
+  `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`), `unterpunkte` die Unteraufgaben
+  (`[{ text, erledigt, faellig }]`, an der Aufgabe als „☑ 1/2“).
+- **Material = Antwort auf „Was brauchen wir?“:** In Material & Technik, Deko und Verpflegung ist je eine
+  Frage (`MATERIAL_FRAGEN`: `mat_technik`, `deko_material`, `verp_material`) selbst die Materialliste:
+  eintippen + Enter legt `planung_material` mit `art = offen` („woher?“) an, Treffer aus dem Lager werden
+  vorgeschlagen (→ `art = haben`, `inventar`). Geklärt, sobald Material da ist oder „Brauchen wir nicht“
+  (`antwort = 'brauchen wir nicht'`).
+- `planung_material`: `art` offen/haben/leihen/mieten/kaufen, `inventar` = Ding aus dem Lager, `status` idee → angefragt → zugesagt → da →
   zurückgegeben (Zurück nur bei leihen/mieten), `quelle` = Kontakt, `konditionen` (Gegenleistung, nach der
   Veranstaltung abzuhaken: `gegenleistung_erledigt`), `kosten`, `zustaendig` (eine Person). Gekauftes →
   „Auslage einreichen“ (Kasse, über `?neu=1&titel=…&betrag=…&termin=…` vorausgefüllt).
@@ -195,6 +205,9 @@ Planungen anlegen, Aufgaben verteilen und abhaken.
   Zuständigen (nie man selbst), Link `/vereinsheim/planung/:id?punkt=…` öffnet die Karte.
 - `kontakte`: Adressbuch mit `gepflegt_von` (wer den Draht hat), gepflegt unter Diverses → Kontakte
   oder direkt aus einer Aufgabe/einem Material („+ Neuer Kontakt“).
+- `inventar` (Diverses → Lager, `/vereinsheim/lager`): `name`, `menge`, `kategorie` (Technik & Möbel,
+  Deko, Küche & Ausschank, Sonstiges), `lagerort`, `bei_person`; zeigt, in welchen aktiven Planungen
+  etwas eingeplant ist.
 - Auswahl der Zuständigen: aktive User mit `benutzername` (Mitglied liest dafür zusätzlich `status`, `role`).
 
 ### Vereinsheim: Termine

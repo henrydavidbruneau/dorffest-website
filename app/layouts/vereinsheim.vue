@@ -12,7 +12,6 @@ const slug = (to: string) => to.split('/').pop() || 'dashboard'
 const reiter = computed<Reiter[]>(() => [
   { text: 'Dashboard', to: '/vereinsheim' },
   { text: 'Termine', to: '/vereinsheim/termine' },
-  { text: 'Planung', to: '/vereinsheim/planung' },
   { text: 'Dorfanzeiger', to: '/vereinsheim/dorfanzeiger' },
   { text: 'Kasse', to: '/vereinsheim/kassenbuch' },
   ...(ich.value?.vorstand ? [{ text: 'Post', to: '/vereinsheim/post' }] : []),
@@ -21,12 +20,14 @@ const reiter = computed<Reiter[]>(() => [
 const diverses = computed<Reiter[]>(() => [
   { text: 'Ideensammlung', to: '/vereinsheim/ideensammlung' },
   { text: 'Kontakte', to: '/vereinsheim/kontakte' },
+  { text: 'Lager', to: '/vereinsheim/lager' },
   { text: 'Verteiler', to: '/vereinsheim/verteiler' },
   { text: 'Über uns', to: '/vereinsheim/ueber-uns' },
   ...(ich.value?.vorstand ? [{ text: 'Mitglieder', to: '/vereinsheim/mitglieder' }] : []),
 ])
 
-const aktiv = (to: string) => (to === '/vereinsheim' ? route.path === to : route.path.startsWith(to))
+// Planungsbretter gehören zu den Terminen
+const aktiv = (to: string) => (to === '/vereinsheim' ? route.path === to : route.path.startsWith(to) || (to === '/vereinsheim/termine' && route.path.startsWith('/vereinsheim/planung')))
 const diversesAktiv = computed(() => diverses.value.some(r => aktiv(r.to)))
 const vollbreit = computed(() => !!route.meta.vollbreit)
 

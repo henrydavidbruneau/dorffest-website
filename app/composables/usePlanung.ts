@@ -1,11 +1,12 @@
 // Planung im Vereinsheim: eine Veranstaltung mit Punkten (Schema F), Material, Kommentaren.
 // Alles über /api/vereinsheim/d/… mit dem Token der angemeldeten Person. Änderungen gehen sofort
 // in den lokalen Stand (fühlt sich flott an) und werden bei einem Fehler neu geladen.
-import type { Kontakt, Planung, PlanungKommentar, PlanungMaterial, PlanungPerson, PlanungPunkt } from '#shared/types/planung'
+import type { Inventar, Kontakt, Planung, PlanungKommentar, PlanungMaterial, PlanungPerson, PlanungPunkt } from '#shared/types/planung'
 import type { InjectionKey } from 'vue'
 
-export const PUNKT_FELDER = 'id,planung,bereich,art,titel,notiz,hinweis,antwort,janein,bedingung,vorlage,erledigt,ausgeblendet,faellig,tage_vorher,kontakt,zustaendige.directus_users_id,links,dateien,sort,date_created'
-export const MATERIAL_FELDER = 'id,planung,bereich,was,menge,art,status,quelle,konditionen,gegenleistung_erledigt,kosten,zustaendig,notiz,sort'
+export const PUNKT_FELDER = 'id,planung,bereich,art,titel,notiz,hinweis,antwort,janein,bedingung,vorlage,erledigt,ausgeblendet,faellig,tage_vorher,kontakt,zustaendige.directus_users_id,links,dateien,unterpunkte,sort,date_created'
+export const MATERIAL_FELDER = 'id,planung,bereich,was,menge,art,status,quelle,inventar,konditionen,gegenleistung_erledigt,kosten,zustaendig,notiz,sort'
+export const INVENTAR_FELDER = 'id,name,menge,kategorie,lagerort,bei_person,notiz'
 const KONTAKT_FELDER = 'id,name,ansprechperson,email,telefon,gepflegt_von,notiz'
 
 /** Zuständige als ID-Liste (Directus liefert die Junction) */
@@ -52,6 +53,26 @@ export function useKontakte() {
   return { kontakte, laden, anlegen, kontakt }
 }
 
+/** Lager: was der Verein besitzt */
+export function useInventar() {
+  const inventar = useState<Inventar[]>('planung-inventar', () => [])
+  async function laden() {
+    inventar.value = await vh.liste<Inventar>('inventar', { fields: INVENTAR_FELDER, sort: 'name', limit: -1 })
+    return inventar.value
+  }
+  const stueck = (id: number | Inventar | null | undefined) => (id && typeof id === 'object' ? id : inventar.value.find(i => i.id === id) ?? null)
+  /** passende Dinge aus dem Lager zu einem Suchwort (Teilwörter, Groß/klein egal) */
+  function suchen(wort: string, kategorie?: string) {
+    const w = wort.trim().toLowerCase()
+    if (w.length < 2) return []
+    return inventar.value
+      .filter(i => i.name.toLowerCase().includes(w) || w.split(/\s+/).some(t => t.length > 3 && i.name.toLowerCase().includes(t)))
+      .sort((a, b) => Number(b.kategorie === kategorie) - Number(a.kategorie === kategorie))
+      .slice(0, 5)
+  }
+  return { inventar, laden, stueck, suchen }
+}
+
 export function usePlanung(id: number) {
   const { fehler } = useVereinsheimMeldung()
   const planung = ref<Planung | null>(null)
@@ -64,11 +85,21 @@ export function usePlanung(id: number) {
   async function laden() {
     try {
       const [p, pk, m, k] = await Promise.all([
-        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,notiz,date_created' }),
+        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,date_created' }),
         vh.liste<PlanungPunkt>('planung_punkte', { fields: PUNKT_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<PlanungMaterial>('planung_material', { fields: MATERIAL_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<{ punkt: number, count: { id: number } }>('planung_kommentare', { 'filter': { punkt: { planung: { _eq: id } } }, 'aggregate[count]': 'id', 'groupBy': 'punkt' }).catch(() => []),
       ])
+      // Titel und Datum kommen vom Termin, wenn es einen gibt (Fristen wandern so mit)
+      const t = typeof p.termin === 'object' ? p.termin : null
+      if (t) {
+        const tDatum = t.beginn ? new Date(t.beginn).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : null
+        if (t.titel !== p.titel || tDatum !== p.datum) {
+          vh.aendern('planungen', id, { titel: t.titel, datum: tDatum }).catch(() => {})
+          p.titel = t.titel
+          p.datum = tDatum
+        }
+      }
       planung.value = p
       punkte.value = pk
       material.value = m
@@ -200,7 +231,7 @@ export function usePlanung(id: number) {
 }
 
 /** Neue Planung mit allen Punkten aus Schema F */
-export async function planungAnlegen(daten: { titel: string, datum: string | null, termin: number | null }) {
+export async function planungAnlegen(daten: { titel: string, datum: string | null, termin: number }) {
   const neu = await vh.anlegen<{ id: number }>('planungen', { ...daten, status: 'aktiv' })
   await vh.anlegenViele('planung_punkte', vorlagePunkte().map(p => ({ ...p, planung: neu.id })))
   return neu.id

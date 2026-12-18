@@ -12,10 +12,11 @@ const { zeige } = useVereinsheimMeldung()
 
 const ids = computed(() => zustaendigeIds(props.punkt))
 const faellig = computed(() => faelligAm(props.punkt, pl.datum.value))
-const erledigt = computed(() => punktErledigt(props.punkt))
+const erledigt = computed(() => punktErledigt(props.punkt, pl.material.value))
 const ueber = computed(() => !erledigt.value && !!faellig.value && faellig.value < heuteIso())
 const bald = computed(() => !erledigt.value && !!faellig.value && !ueber.value && tageBis(faellig.value) <= 7)
 const kommentare = computed(() => pl.kommentarAnzahl.value[props.punkt.id] ?? 0)
+const unter = computed(() => props.punkt.unterpunkte ?? [])
 
 function abhaken() {
   const jetzt = !props.punkt.erledigt
@@ -47,6 +48,7 @@ function uebernehmen() {
     <span class="af__meta">
       <span v-if="faellig" class="af__datum" :class="{ 'af__datum--rot': ueber, 'af__datum--bald': bald }">{{ faelligText(faellig) }}</span>
       <span v-if="punkt.kontakt" class="af__symbol" title="mit Kontakt">☎</span>
+      <span v-if="unter.length" class="af__symbol" :title="`Unteraufgaben: ${unter.filter(u => u.erledigt).length} von ${unter.length} erledigt`">☑ {{ unter.filter(u => u.erledigt).length }}/{{ unter.length }}</span>
       <span v-if="punkt.links?.length || punkt.dateien?.length" class="af__symbol" title="Links/Dateien">📎</span>
       <span v-if="kommentare" class="af__symbol" :title="`${kommentare} Einträge im Verlauf`">💬 {{ kommentare }}</span>
       <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="26" />

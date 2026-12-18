@@ -443,6 +443,7 @@ const COLLECTIONS = [
       { field: 'zustaendige', type: 'alias', meta: { interface: 'list-m2m', special: ['m2m'], note: 'zuständig', options: { template: '{{directus_users_id.first_name}}' } }, schema: null, alias: true },
       { field: 'links', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: '[{ titel, url }]' }, schema: {} },
       { field: 'dateien', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: '[{ id, name }] – Dateien im Ordner „planung“' }, schema: {} },
+      { field: 'unterpunkte', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Unteraufgaben: [{ text, erledigt, faellig }]' }, schema: {} },
       sort(),
       ...systemFields(),
     ],
@@ -478,6 +479,21 @@ const COLLECTIONS = [
     relations: [{ field: 'punkt', related_collection: 'planung_punkte', schema: { on_delete: 'CASCADE' } }],
   },
   {
+    collection: 'inventar',
+    meta: { icon: 'warehouse', note: 'Lager des Vereins: was wir besitzen und wo es steht bzw. bei wem (Vereinsheim → Diverses → Lager).', display_template: '{{name}}' },
+    fields: [
+      idField(),
+      str('name', { required: true, width: 'half', max: 160, note: 'z.B. „Bierzeltgarnitur“, „Lichterkette 10 m“' }),
+      str('menge', { width: 'half', max: 60, note: 'z.B. „6 Stück“' }),
+      select('kategorie', [['material', 'Technik & Möbel'], ['deko', 'Deko'], ['verpflegung', 'Küche & Ausschank'], ['sonstiges', 'Sonstiges']], { def: 'material' }),
+      str('lagerort', { width: 'half', max: 160, note: 'z.B. „Keller Gemeindehaus, Regal 2“' }),
+      m2o('bei_person', 'directus_users', { type: 'uuid', note: 'liegt bei …', template: '{{first_name}} {{last_name}}' }),
+      text('notiz', { note: 'Zustand, Besonderheiten' }),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'bei_person', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } }],
+  },
+  {
     collection: 'planung_material',
     meta: { icon: 'inventory_2', note: 'Material einer Planung: haben, leihen, mieten, kaufen – mit Quelle und Konditionen.', display_template: '{{was}}', sort_field: 'sort' },
     fields: [
@@ -486,9 +502,10 @@ const COLLECTIONS = [
       select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Deko'], ['verpflegung', 'Verpflegung']], { def: 'material' }),
       str('was', { required: true, max: 160 }),
       str('menge', { width: 'half', max: 60 }),
-      select('art', [['haben', 'haben wir'], ['leihen', 'leihen'], ['mieten', 'mieten'], ['kaufen', 'kaufen']], { def: 'leihen' }),
+      select('art', [['offen', 'woher? (noch offen)'], ['haben', 'haben wir'], ['leihen', 'leihen'], ['mieten', 'mieten'], ['kaufen', 'kaufen']], { def: 'leihen' }),
       select('status', [['idee', 'Idee'], ['angefragt', 'angefragt'], ['zugesagt', 'zugesagt'], ['da', 'da / gekauft'], ['zurueck', 'zurückgegeben']], { def: 'idee' }),
       m2o('quelle', 'kontakte', { note: 'woher', template: '{{name}}' }),
+      m2o('inventar', 'inventar', { note: 'aus unserem Lager', template: '{{name}}' }),
       str('konditionen', { max: 200, note: 'Gegenleistung, z.B. „2 Kästen Bier“' }),
       bool('gegenleistung_erledigt'),
       decimal('kosten', { note: '€ (geschätzt bzw. bezahlt)' }),
@@ -500,6 +517,7 @@ const COLLECTIONS = [
     relations: [
       { field: 'planung', related_collection: 'planungen', meta: { one_field: 'material' }, schema: { on_delete: 'CASCADE' } },
       { field: 'quelle', related_collection: 'kontakte', schema: { on_delete: 'SET NULL' } },
+      { field: 'inventar', related_collection: 'inventar', schema: { on_delete: 'SET NULL' } },
       { field: 'zustaendig', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
     ],
   },
@@ -1182,6 +1200,7 @@ const PERMISSIONS = {
     ...all('verein', ['read']),
     // Planung: alle planen mit, alle dürfen anlegen und verteilen; Kommentare nur eigene ändern
     ...all('kontakte'),
+    ...all('inventar'),
     ...all('planungen'),
     ...all('planung_punkte'),
     ...all('planung_punkte_personen'),

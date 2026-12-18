@@ -8,6 +8,7 @@ const emit = defineEmits<{ speichern: [daten: Partial<PlanungMaterial>], abbrech
 const { ich } = useVereinsheimIch()
 const { personen } = usePlanungPersonen()
 const { kontakte, anlegen: kontaktAnlegen } = useKontakte()
+const { inventar } = useInventar()
 const { fehler } = useVereinsheimMeldung()
 
 const m = props.start
@@ -18,6 +19,7 @@ const form = reactive({
   art: (m?.art ?? 'leihen') as MaterialArt,
   status: (m?.status ?? 'idee') as MaterialStatus,
   quelle: String(idVon(m?.quelle)),
+  inventar: String(idVon(m?.inventar)),
   neueQuelle: '',
   konditionen: m?.konditionen ?? '',
   kosten: m?.kosten === null || m?.kosten === undefined ? '' : String(m.kosten).replace('.', ','),
@@ -49,9 +51,11 @@ async function absenden() {
     }
   }
   emit('speichern', {
-    was: form.was.trim(), menge: form.menge.trim() || null, art: form.art, status: form.status, quelle,
+    was: form.was.trim(), menge: form.menge.trim() || null, art: form.art, status: form.status,
+    quelle: form.art === 'haben' || form.art === 'offen' ? null : quelle,
+    inventar: form.art === 'haben' && form.inventar ? Number(form.inventar) : null,
     konditionen: (form.art === 'leihen' || form.art === 'mieten') ? form.konditionen.trim() || null : null,
-    kosten: form.art === 'haben' ? null : kosten,
+    kosten: form.art === 'haben' || form.art === 'offen' ? null : kosten,
     zustaendig: form.zustaendig || null, notiz: form.notiz.trim() || null, bereich: form.bereich,
   })
 }
@@ -83,7 +87,14 @@ async function absenden() {
           <option v-for="s in materialStatusFuer(form.art)" :key="s" :value="s">{{ materialStatusName(s, form.art) }}</option>
         </select>
       </label>
-      <label v-if="form.art !== 'haben'" class="mf__feld">
+      <label v-if="form.art === 'haben' && inventar.length" class="mf__feld">
+        <span class="vh-label">Aus dem Lager</span>
+        <select v-model="form.inventar">
+          <option value="">–</option>
+          <option v-for="i in inventar" :key="i.id" :value="String(i.id)">{{ i.name }}{{ i.lagerort ? ` (${i.lagerort})` : '' }}</option>
+        </select>
+      </label>
+      <label v-if="form.art !== 'haben' && form.art !== 'offen'" class="mf__feld">
         <span class="vh-label">{{ form.art === 'kaufen' ? 'Wo (Kontakt)' : 'Von wem' }}</span>
         <select v-model="form.quelle">
           <option value="">–</option>
@@ -108,7 +119,7 @@ async function absenden() {
         <span class="vh-label">Gegenleistung / Konditionen</span>
         <input v-model="form.konditionen" maxlength="200" placeholder="z.B. 2 Kästen Bier, Abholung bis 18 Uhr">
       </label>
-      <label v-if="form.art !== 'haben'" class="mf__feld">
+      <label v-if="form.art !== 'haben' && form.art !== 'offen'" class="mf__feld">
         <span class="vh-label">Kosten (€)</span>
         <input v-model="form.kosten" inputmode="decimal" maxlength="12" placeholder="geschätzt">
       </label>

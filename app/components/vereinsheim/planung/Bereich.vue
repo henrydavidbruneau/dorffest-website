@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Ein Bereich des Planungsbretts (Ort, Programm, …): „Zu klären“ (Fragen, direkt beantworten),
-// „Zu organisieren“ (Aufgaben abhaken, öffnen) und – wo es passt – die Materialliste.
+// „Zu organisieren“ (Aufgaben abhaken, öffnen). Bei Material & Technik, Deko und Verpflegung ist die
+// Frage „Was brauchen wir?“ selbst die Materialliste (eintippen + Enter, Vorschläge aus dem Lager).
 // Aufgaben mit Bedingung erscheinen erst, wenn die Ja/Nein-Frage mit „ja“ beantwortet ist.
 import type { PlanungPunkt } from '#shared/types/planung'
 
@@ -17,7 +18,15 @@ const fragen = computed(() => sichtbar.value.filter(p => p.art === 'frage'))
 const aufgaben = computed(() => sichtbar.value.filter(p => p.art === 'aufgabe'))
 const ausgeblendet = computed(() => eigene.value.filter(p => p.ausgeblendet))
 const zeigeAusgeblendete = ref(false)
-const mitMaterial = computed(() => MATERIAL_BEREICHE.includes(props.bereich))
+const erledigt = (p: PlanungPunkt) => punktErledigt(p, pl.material.value)
+const materialDa = computed(() => pl.material.value.some(m => m.bereich === props.bereich))
+function brauchenNicht(f: PlanungPunkt) {
+  pl.punktAendern(f.id, { antwort: f.antwort === MATERIAL_NICHTS ? null : MATERIAL_NICHTS })
+}
+// sobald etwas eingetragen ist, gilt „Brauchen wir nicht“ nicht mehr
+function materialAngelegt(f: PlanungPunkt) {
+  if (f.antwort === MATERIAL_NICHTS) pl.punktAendern(f.id, { antwort: null })
+}
 
 // Freitext-Antworten: lokal tippen, beim Verlassen speichern
 const antworten = reactive<Record<number, string>>({})
@@ -35,7 +44,7 @@ function janein(f: PlanungPunkt, wert: 'ja' | 'nein') {
 const faellig = (p: PlanungPunkt) => faelligAm(p, pl.datum.value)
 const ueberfaellig = (p: PlanungPunkt) => {
   const f = faellig(p)
-  return !punktErledigt(p) && !!f && f < heuteIso()
+  return !erledigt(p) && !!f && f < heuteIso()
 }
 
 // schnell anlegen
@@ -76,13 +85,25 @@ async function neuSpeichern() {
       <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
         <ul class="br__liste">
-          <li v-for="f in fragen" :key="f.id" class="br__frage" :class="{ 'br__frage--klar': punktErledigt(f), 'br__frage--rot': ueberfaellig(f) }">
+          <li v-for="f in fragen" :key="f.id" class="br__frage" :class="{ 'br__frage--klar': erledigt(f), 'br__frage--rot': ueberfaellig(f), 'br__frage--material': istMaterialFrage(f) }">
             <div class="br__frage-kopf">
-              <span class="br__marke" aria-hidden="true">{{ punktErledigt(f) ? '✓' : '?' }}</span>
-              <button type="button" class="br__titeltext" @click="emit('oeffnen', f.id)">{{ f.titel }}</button>
+              <span class="br__marke" aria-hidden="true">{{ erledigt(f) ? '✓' : '?' }}</span>
+              <span class="br__titeltext">{{ f.titel }}</span>
               <span v-if="pl.kommentarAnzahl.value[f.id]" class="br__zahl" :title="`${pl.kommentarAnzahl.value[f.id]} Kommentare`">💬 {{ pl.kommentarAnzahl.value[f.id] }}</span>
+              <VereinsheimPlanungAvatare v-if="zustaendigeIds(f).length" :ids="zustaendigeIds(f)" :groesse="22" />
+              <button type="button" class="br__details" :aria-label="`Details zu „${f.titel}“: Zuständige, Kommentare, Links`" title="Zuständige, Kommentare, Links …" @click="emit('oeffnen', f.id)">Details ›</button>
             </div>
-            <div v-if="f.janein" class="br__janein" role="group" :aria-label="f.titel">
+            <div v-if="istMaterialFrage(f)" class="br__material">
+              <p v-if="f.hinweis && !materialDa" class="br__hinweis">{{ f.hinweis }}</p>
+              <p v-if="f.antwort === MATERIAL_NICHTS && !materialDa" class="br__nichts">
+                Brauchen wir nicht. <button type="button" class="vh-aktion" @click="brauchenNicht(f)">Doch</button>
+              </p>
+              <template v-else>
+                <VereinsheimPlanungMaterialListe :bereich="bereich" schnell @angelegt="materialAngelegt(f)" />
+                <button v-if="!materialDa" type="button" class="vh-aktion br__nichts-knopf" @click="brauchenNicht(f)">Brauchen wir nicht</button>
+              </template>
+            </div>
+            <div v-else-if="f.janein" class="br__janein" role="group" :aria-label="f.titel">
               <button v-for="w in (['ja', 'nein'] as const)" :key="w" type="button" :aria-pressed="f.antwort === w" @click="janein(f, w)">{{ w === 'ja' ? 'Ja' : 'Nein' }}</button>
             </div>
             <template v-else>
@@ -101,11 +122,6 @@ async function neuSpeichern() {
           </li>
         </ul>
         <p v-else class="br__leer">Nichts zu organisieren.</p>
-      </div>
-
-      <div v-if="mitMaterial" class="br__gruppe">
-        <h3 class="br__unter">Material</h3>
-        <VereinsheimPlanungMaterialListe :bereich="bereich" />
       </div>
 
       <form v-if="neu.art" class="br__neu" @submit.prevent="neuSpeichern">
@@ -258,6 +274,48 @@ async function neuSpeichern() {
   }
 }
 
+.br__frage--material {
+  grid-template-columns: 1fr;
+}
+
+.br__material {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.br__hinweis,
+.br__nichts {
+  margin: 0;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.br__nichts-knopf {
+  justify-self: start;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.br__details {
+  flex: none;
+  margin-left: auto;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--vh-rand-stark);
+  border-radius: 999px;
+  background: var(--farbe-weiss);
+  color: var(--farbe-lila);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: var(--gewicht-text-mittel);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.br__details:hover {
+  border-color: var(--farbe-lila);
+  background: #f6eef7;
+}
+
 .br__frage--klar {
   background: var(--farbe-weiss);
 }
@@ -268,7 +326,7 @@ async function neuSpeichern() {
 
 .br__frage-kopf {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
   min-width: 0;
 }
@@ -291,19 +349,8 @@ async function neuSpeichern() {
 }
 
 .br__titeltext {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
+  min-width: 0;
   font-size: var(--groesse-s);
-  text-align: left;
-  cursor: pointer;
-}
-
-.br__titeltext:hover {
-  color: var(--farbe-lila);
-  text-decoration: underline;
 }
 
 .br__zahl {

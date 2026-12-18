@@ -16,19 +16,20 @@ const { planung, punkte, stand, laedt, nichtGefunden } = pl
 const { ich } = useVereinsheimIch()
 const { laden: personenLaden } = usePlanungPersonen()
 const { laden: kontakteLaden } = useKontakte()
+const { laden: inventarLaden } = useInventar()
 const { zeige, fehler } = useVereinsheimMeldung()
 
 useSeoMeta({ title: () => `${planung.value?.titel ?? 'Planung'} · Vereinsheim`, robots: 'noindex, nofollow' })
 
 onMounted(async () => {
-  await Promise.all([pl.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => [])])
+  await Promise.all([pl.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
   // Bereiche mit Offenem aufklappen, fertige zu
   for (const b of stand.value.bereiche) offen[b.bereich] = !b.fertig || b.gesamt === 0
 })
 
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
-const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p)))
+const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p, pl.material.value)))
 const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
   { key: 'dran', text: 'Was ist dran?', anzahl: stand.value.ueberfaellig || undefined },
@@ -109,15 +110,15 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
   <div class="pb">
     <p v-if="laedt" class="vh-leer">Wird geladen …</p>
     <div v-else-if="nichtGefunden || !planung" class="vh-karte vh-leer">
-      Diese Planung gibt es nicht (mehr). <NuxtLink to="/vereinsheim/planung">Zur Übersicht</NuxtLink>
+      Diese Planung gibt es nicht (mehr). <NuxtLink to="/vereinsheim/termine">Zu den Terminen</NuxtLink>
     </div>
     <template v-else>
-      <VereinsheimKopf :titel="planung.titel" :zurueck="{ to: '/vereinsheim/planung', text: 'Alle Planungen' }">
+      <VereinsheimKopf :titel="planung.titel" :zurueck="{ to: '/vereinsheim/termine', text: 'Termine' }">
         <template #meta>
-          <span>{{ datumText }}</span>
-          <template v-if="terminInfo"> · <NuxtLink :to="`/vereinsheim/termine/${terminInfo.id}`" class="pb__termin">Termin auf der Website</NuxtLink></template>
+          <span>Planung · {{ datumText }}</span>
         </template>
-        <BasisKnopf variante="hell" groesse="klein" @click="bearbeitenStarten">Bearbeiten</BasisKnopf>
+        <BasisKnopf v-if="terminInfo" :to="`/vereinsheim/termine/${terminInfo.id}`" variante="hell" groesse="klein">Termin bearbeiten</BasisKnopf>
+        <BasisKnopf v-else variante="hell" groesse="klein" @click="bearbeitenStarten">Bearbeiten</BasisKnopf>
         <BasisKnopf variante="hell" groesse="klein" @click="abschliessen">{{ planung.status === 'abgeschlossen' ? 'Wieder öffnen' : 'Abschließen' }}</BasisKnopf>
       </VereinsheimKopf>
 
@@ -194,9 +195,6 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
   margin-bottom: 0;
 }
 
-.pb__termin {
-  color: inherit;
-}
 
 .pb__bearbeiten {
   display: grid;

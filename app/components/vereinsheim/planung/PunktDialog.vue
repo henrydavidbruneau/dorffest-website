@@ -2,7 +2,7 @@
 // Eine Aufgabe oder Frage im Detail: Antwort, Zuständige („Ich übernehm das ✋“), Fälligkeit,
 // Kontakt (mit „Mail schreiben“ über kontakt@…), Beschreibung, Links, Dateien und Verlauf
 // (Kommentare + verschickte Mails). Speichert jedes Feld beim Verlassen.
-import type { PlanungKommentar, PlanungLink, PlanungDatei } from '#shared/types/planung'
+import type { PlanungKommentar, PlanungLink, PlanungDatei, PlanungUnterpunkt } from '#shared/types/planung'
 
 const props = defineProps<{ punktId: number | null }>()
 const emit = defineEmits<{ zu: [] }>()
@@ -122,6 +122,27 @@ async function mailSenden() {
   }
   mail.sendet = false
 }
+
+// ---------- Unteraufgaben ----------
+const unterNeu = reactive({ text: '', faellig: '' })
+const unterFeld = ref<HTMLInputElement | null>(null)
+function unterSetzen(liste: PlanungUnterpunkt[]) {
+  if (punkt.value) pl.punktAendern(punkt.value.id, { unterpunkte: liste })
+}
+function unterHinzufuegen() {
+  const text = unterNeu.text.trim()
+  if (!text || !punkt.value) return
+  unterSetzen([...(punkt.value.unterpunkte ?? []), { text, erledigt: false, faellig: unterNeu.faellig || null }])
+  Object.assign(unterNeu, { text: '', faellig: '' })
+  unterFeld.value?.focus()
+}
+function unterAbhaken(i: number) {
+  unterSetzen((punkt.value?.unterpunkte ?? []).map((u, j) => (j === i ? { ...u, erledigt: !u.erledigt } : u)))
+}
+function unterEntfernen(i: number) {
+  unterSetzen((punkt.value?.unterpunkte ?? []).filter((_, j) => j !== i))
+}
+const unterUeber = (u: PlanungUnterpunkt) => !u.erledigt && !!u.faellig && u.faellig < heuteIso()
 
 // ---------- Links + Dateien ----------
 const linkNeu = reactive({ offen: false, titel: '', url: '' })
@@ -361,6 +382,28 @@ onMounted(() => {
       <section class="pd__block">
         <label class="vh-label" for="pd-notiz">Beschreibung</label>
         <textarea id="pd-notiz" v-model="entwurf.notiz" class="pd__feld" rows="3" placeholder="Was ist zu tun, was ist abgesprochen?" @blur="speichereTexte" />
+      </section>
+
+      <!-- Unteraufgaben -->
+      <section v-if="punkt.art === 'aufgabe'" class="pd__block">
+        <h3 class="vh-label">Unteraufgaben<span v-if="punkt.unterpunkte?.length" class="pd__klein"> · {{ punkt.unterpunkte.filter(u => u.erledigt).length }}/{{ punkt.unterpunkte.length }}</span></h3>
+        <ul v-if="punkt.unterpunkte?.length" class="pd__unter">
+          <li v-for="(u, i) in punkt.unterpunkte" :key="i" :class="{ 'pd__unter--fertig': u.erledigt }">
+            <label>
+              <input type="checkbox" :checked="u.erledigt" @change="unterAbhaken(i)">
+              <span>{{ u.text }}</span>
+            </label>
+            <span v-if="u.faellig" class="pd__klein" :class="{ 'pd__rot': unterUeber(u) }">{{ faelligText(u.faellig) }}</span>
+            <button type="button" class="pd__weg" :aria-label="`${u.text} entfernen`" @click="unterEntfernen(i)">✕</button>
+          </li>
+        </ul>
+        <form class="pd__unter-neu" @submit.prevent="unterHinzufuegen">
+          <label class="nur-screenreader" for="pd-unter">Neue Unteraufgabe</label>
+          <input id="pd-unter" ref="unterFeld" v-model="unterNeu.text" class="pd__feld" maxlength="200" placeholder="z.B. Playlist nachreichen">
+          <label class="nur-screenreader" for="pd-unter-datum">bis wann (optional)</label>
+          <input id="pd-unter-datum" v-model="unterNeu.faellig" class="pd__feld pd__unter-datum" type="date" title="bis wann (optional)">
+          <BasisKnopf type="submit" groesse="klein" variante="outline">+</BasisKnopf>
+        </form>
       </section>
 
       <!-- Links + Dateien -->
@@ -673,6 +716,58 @@ textarea.pd__feld {
 .pd__kontakt p {
   margin: 0.5rem 0;
   font-size: var(--groesse-xs);
+}
+
+.pd__unter {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.pd__unter li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.5rem;
+  background: var(--farbe-weiss);
+  font-size: var(--groesse-xs);
+}
+
+.pd__unter label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.pd__unter--fertig label span {
+  color: var(--vh-gedaempft);
+  text-decoration: line-through;
+}
+
+.pd__rot {
+  color: #a1260d;
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.pd__unter-neu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pd__unter-neu > .pd__feld:first-of-type {
+  flex: 1 1 12rem;
+}
+
+.pd__unter-datum {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .pd__anhaenge {

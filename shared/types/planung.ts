@@ -1,4 +1,4 @@
-import type { MaterialArt, MaterialStatus, PlanungBereich } from '../utils/planung'
+import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich } from '../utils/planung'
 
 /** Person im Vereinsheim (Auswahl für Zuständige) */
 export interface PlanungPerson {
@@ -29,7 +29,7 @@ export interface Planung {
   titel: string
   /** Veranstaltungsdatum YYYY-MM-DD (null = steht noch nicht fest) */
   datum: string | null
-  termin: number | { id: number, titel: string, slug: string } | null
+  termin: number | { id: number, titel: string, slug: string, beginn?: string | null } | null
   notiz: string | null
   date_created?: string
 }
@@ -37,6 +37,13 @@ export interface Planung {
 export interface PlanungLink {
   titel: string
   url: string
+}
+
+export interface PlanungUnterpunkt {
+  text: string
+  erledigt: boolean
+  /** YYYY-MM-DD */
+  faellig: string | null
 }
 
 export interface PlanungDatei {
@@ -72,6 +79,8 @@ export interface PlanungPunkt {
   zustaendige: { directus_users_id: string | PlanungPerson }[]
   links: PlanungLink[] | null
   dateien: PlanungDatei[] | null
+  /** Unteraufgaben, z.B. „Playlist an die GEMA nachreichen“ */
+  unterpunkte: PlanungUnterpunkt[] | null
   sort: number | null
   date_created?: string
 }
@@ -97,6 +106,8 @@ export interface PlanungMaterial {
   status: MaterialStatus
   /** woher (Kontakt) */
   quelle: number | Kontakt | null
+  /** aus unserem Lager */
+  inventar: number | Inventar | null
   /** Konditionen/Gegenleistung, z.B. „2 Kästen Bier“ */
   konditionen: string | null
   gegenleistung_erledigt: boolean
@@ -104,4 +115,18 @@ export interface PlanungMaterial {
   zustaendig: string | PlanungPerson | null
   notiz: string | null
   sort: number | null
+}
+
+/** Directus-Collection `inventar`: was der Verein besitzt und wo es ist */
+export interface Inventar {
+  id: number
+  name: string
+  menge: string | null
+  kategorie: InventarKategorie
+  /** z.B. „Keller Gemeindehaus, Regal 2“ */
+  lagerort: string | null
+  /** liegt bei dieser Person */
+  bei_person: string | PlanungPerson | null
+  notiz: string | null
+  date_created?: string
 }

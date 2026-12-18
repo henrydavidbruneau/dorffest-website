@@ -23,11 +23,29 @@ export type PlanungBereich = typeof PLANUNG_BEREICHE[number]['schluessel']
 
 export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? b
 
-/** Bereiche mit eigener Materialliste (dort steht „+ Material“) */
-// nicht bei Ort und Programm: Technik, Mobiliar usw. gehören zu Material & Technik
+/** Bereiche mit eigener Materialliste (nicht bei Ort und Programm: Technik, Möbel usw. gehören zu Material & Technik) */
 export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung']
 
+/**
+ * Material entsteht als Antwort auf die Frage „Was brauchen wir?“ des jeweiligen Bereichs:
+ * jede Zeile der Antwort ist ein Eintrag in `planung_material`. Die Frage ist geklärt, sobald
+ * etwas eingetragen ist oder „Brauchen wir nicht“ gewählt wurde (antwort = MATERIAL_NICHTS).
+ */
+export const MATERIAL_FRAGEN: Partial<Record<PlanungBereich, string>> = { material: 'mat_technik', deko: 'deko_material', verpflegung: 'verp_material' }
+export const MATERIAL_NICHTS = 'brauchen wir nicht'
+export const istMaterialFrage = (p: Pick<PlanungPunkt, 'vorlage' | 'bereich'>) => !!p.vorlage && MATERIAL_FRAGEN[p.bereich] === p.vorlage
+
+/** Kategorien im Lager – passen zu den Material-Bereichen */
+export const INVENTAR_KATEGORIEN = [
+  { schluessel: 'material', name: 'Technik & Möbel' },
+  { schluessel: 'deko', name: 'Deko' },
+  { schluessel: 'verpflegung', name: 'Küche & Ausschank' },
+  { schluessel: 'sonstiges', name: 'Sonstiges' },
+] as const
+export type InventarKategorie = typeof INVENTAR_KATEGORIEN[number]['schluessel']
+
 export const MATERIAL_ARTEN = [
+  { schluessel: 'offen', name: 'woher?' },
   { schluessel: 'haben', name: 'haben wir' },
   { schluessel: 'leihen', name: 'leihen' },
   { schluessel: 'mieten', name: 'mieten' },
@@ -44,10 +62,12 @@ export const MATERIAL_STATUS = [
 ] as const
 export type MaterialStatus = typeof MATERIAL_STATUS[number]['schluessel']
 
-/** Bei „kaufen“ heißt „da“ = gekauft */
+/** Bei „kaufen“ heißt „da“ = gekauft; bei „haben“ heißt „Idee“ = eingeplant */
 export function materialStatusName(status: MaterialStatus, art: MaterialArt) {
   if (art === 'kaufen' && status === 'da') return 'gekauft'
   if (art === 'kaufen' && status === 'zugesagt') return 'wird gekauft'
+  if (art === 'haben' && status === 'idee') return 'eingeplant'
+  if (art === 'offen') return 'noch offen'
   return MATERIAL_STATUS.find(s => s.schluessel === status)?.name ?? status
 }
 
@@ -55,6 +75,7 @@ export function materialStatusName(status: MaterialStatus, art: MaterialArt) {
 export function materialStatusFuer(art: MaterialArt): MaterialStatus[] {
   if (art === 'haben') return ['idee', 'da']
   if (art === 'kaufen') return ['idee', 'zugesagt', 'da']
+  if (art === 'offen') return ['idee']
   return ['idee', 'angefragt', 'zugesagt', 'da', 'zurueck']
 }
 
@@ -97,18 +118,19 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   { schluessel: 'prog_moderationstext', bereich: 'programm', art: 'aufgabe', titel: 'Moderation vorbereiten', tage: 5 },
 
   // Material & Technik
-  { schluessel: 'mat_technik', bereich: 'material', art: 'frage', titel: 'Welche Technik brauchen wir (Ton, Licht, Leinwand)?' },
-  { schluessel: 'mat_eigen', bereich: 'material', art: 'frage', titel: 'Was haben wir selbst im Lager?' },
+  { schluessel: 'mat_technik', bereich: 'material', art: 'frage', titel: 'Welche Technik und Möbel brauchen wir?', hinweis: 'z.B. Ton, Licht, Leinwand, Bänke, Pavillons' },
   { schluessel: 'mat_transport', bereich: 'material', art: 'aufgabe', titel: 'Abholung und Transport planen', tage: 7 },
   { schluessel: 'mat_rueckgabe', bereich: 'material', art: 'aufgabe', titel: 'Alles zurückgeben, Gegenleistungen erledigen', tage: -3 },
 
   // Deko
+  { schluessel: 'deko_material', bereich: 'deko', art: 'frage', titel: 'Welche Deko brauchen wir?' },
   { schluessel: 'deko_motto', bereich: 'deko', art: 'frage', titel: 'Gibt es ein Motto oder eine Stimmung?' },
   { schluessel: 'deko_wer', bereich: 'deko', art: 'frage', titel: 'Wer dekoriert?' },
   { schluessel: 'deko_aufbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko aufbauen', tage: 0 },
   { schluessel: 'deko_abbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko abbauen', tage: -1 },
 
   // Verpflegung
+  { schluessel: 'verp_material', bereich: 'verpflegung', art: 'frage', titel: 'Was brauchen wir für Essen und Trinken?', hinweis: 'z.B. Geschirr, Tassen, Kühlung, Wasserkocher' },
   { schluessel: 'verp_essen', bereich: 'verpflegung', art: 'frage', titel: 'Gibt es Essen?', janein: true },
   { schluessel: 'verp_essen_orga', bereich: 'verpflegung', art: 'aufgabe', titel: 'Essen bzw. Kuchenspenden organisieren', bedingung: 'verp_essen', tage: 14 },
   { schluessel: 'verp_ausschank', bereich: 'verpflegung', art: 'frage', titel: 'Gibt es Ausschank (Getränke gegen Geld oder Spende)?', janein: true },
@@ -119,8 +141,10 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   { schluessel: 'recht_schank', bereich: 'rechtliches', art: 'aufgabe', titel: 'Schankgenehmigung (Gestattung) beantragen', bedingung: 'verp_ausschank', tage: 28, hinweis: `Beim Ordnungsamt. ${PRUEFEN}` },
   { schluessel: 'recht_musik', bereich: 'rechtliches', art: 'frage', titel: 'Wird öffentlich Musik gespielt oder gesungen?', janein: true },
   { schluessel: 'recht_gema', bereich: 'rechtliches', art: 'aufgabe', titel: 'Bei der GEMA anmelden', bedingung: 'recht_musik', tage: 14, hinweis: `Vor der Veranstaltung online anmelden, danach die Setlist melden. ${PRUEFEN}` },
-  { schluessel: 'recht_oeffentlich', bereich: 'rechtliches', art: 'frage', titel: 'Findet es auf öffentlichem Grund statt?', janein: true },
-  { schluessel: 'recht_ordnungsamt', bereich: 'rechtliches', art: 'aufgabe', titel: 'Beim Ordnungsamt anmelden bzw. Sondernutzung beantragen', bedingung: 'recht_oeffentlich', tage: 28, hinweis: PRUEFEN },
+  { schluessel: 'recht_oeffentlich', bereich: 'rechtliches', art: 'frage', titel: 'Braucht es eine Genehmigung vom Ordnungsamt?', janein: true, hinweis: 'z.B. auf öffentlichem Grund (Sondernutzung) oder mit Ausschank' },
+  { schluessel: 'recht_ordnungsamt', bereich: 'rechtliches', art: 'aufgabe', titel: 'Genehmigung beim Ordnungsamt beantragen', bedingung: 'recht_oeffentlich', tage: 28, hinweis: PRUEFEN },
+  { schluessel: 'recht_politisch', bereich: 'rechtliches', art: 'frage', titel: 'Ist es eine politische Veranstaltung?', janein: true, hinweis: 'z.B. Kundgebung oder Demo unter freiem Himmel' },
+  { schluessel: 'recht_polizei', bereich: 'rechtliches', art: 'aufgabe', titel: 'Bei der Polizei anmelden (Versammlung)', bedingung: 'recht_politisch', hinweis: `Versammlungen unter freiem Himmel spätestens 48 Stunden vor der Bekanntgabe anmelden – also bevor ihr öffentlich dazu einladet. ${PRUEFEN}` },
   { schluessel: 'recht_versicherung', bereich: 'rechtliches', art: 'frage', titel: 'Sind wir über die Vereinsversicherung abgedeckt?' },
 
   // Presse & Öffentlichkeit
@@ -218,8 +242,11 @@ export function punktSichtbar(p: PunktFuerStand, punkte: PunktFuerStand[]) {
   return antwortenNachVorlage(punkte).get(p.bedingung) === 'ja'
 }
 
-export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledigt'>) {
-  return p.art === 'frage' ? !!p.antwort?.trim() : !!p.erledigt
+/** Erledigt? Frage = beantwortet (Material-Frage: auch, sobald Material eingetragen ist) */
+export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledigt' | 'vorlage' | 'bereich'>, material?: Pick<PlanungMaterial, 'bereich'>[]) {
+  if (p.art !== 'frage') return !!p.erledigt
+  if (p.antwort?.trim()) return true
+  return !!material && istMaterialFrage(p) && material.some(m => m.bereich === p.bereich)
 }
 
 /** Material ist „fertig“: da – nach der Veranstaltung auch zurückgegeben und Gegenleistung erledigt */
@@ -257,10 +284,10 @@ export function planungStand(punkte: PunktFuerStand[], material: MaterialFuerSta
     const eigene = punkte.filter(p => p.bereich === schluessel && punktSichtbar(p, punkte))
     const mat = material.filter(m => m.bereich === schluessel)
     const gesamt = eigene.length + mat.length
-    const fertigePunkte = eigene.filter(punktErledigt).length
+    const fertigePunkte = eigene.filter(p => punktErledigt(p, material)).length
     const erledigt = fertigePunkte + mat.filter(m => materialErledigt(m, vorbei)).length
     const ueberfaellig = eigene.filter((p) => {
-      if (punktErledigt(p)) return false
+      if (punktErledigt(p, material)) return false
       const f = faelligAm(p, datum)
       return !!f && f < heute
     }).length

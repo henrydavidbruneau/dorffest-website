@@ -1,16 +1,20 @@
 <script setup lang="ts">
 // Materialliste einer Planung: haben / leihen / mieten / kaufen, mit Quelle (Kontakt), Konditionen,
 // Kosten und wer sich kümmert. Ohne `bereich` = alles, mit Filter (Reiter „Material“).
+// `schnell` (in der Frage „Was brauchen wir?“): eintippen + Enter legt an, Treffer aus dem Lager
+// werden vorgeschlagen („haben wir“, mit Lagerort).
 // Gekauft → „Auslage einreichen“ (Kasse, vorausgefüllt). Nach der Veranstaltung: Zurückgeben und
 // Gegenleistungen zählen erst, wenn sie erledigt sind.
-import type { PlanungMaterial } from '#shared/types/planung'
+import type { Inventar, PlanungMaterial } from '#shared/types/planung'
 
-const props = defineProps<{ bereich?: PlanungBereich }>()
+const props = defineProps<{ bereich?: PlanungBereich, schnell?: boolean }>()
+const emit = defineEmits<{ angelegt: [] }>()
 
 const pl = usePlanungKontext()
 const { ich } = useVereinsheimIch()
 const { name } = usePlanungPersonen()
 const { kontakt: kontaktVon } = useKontakte()
+const { stueck, suchen } = useInventar()
 const { zeige } = useVereinsheimMeldung()
 
 const filterBereich = ref<'' | PlanungBereich>('')
@@ -58,6 +62,27 @@ function auslageLink(m: PlanungMaterial) {
   return `/vereinsheim/kassenbuch?${q}`
 }
 
+// ---------- schnell eintragen (mit Lager-Vorschlägen) ----------
+const schnellText = ref('')
+const vorschlaege = computed(() => (props.schnell ? suchen(schnellText.value, props.bereich) : []))
+const schnellFeld = ref<HTMLInputElement | null>(null)
+async function schnellAnlegen(aus?: Inventar) {
+  const was = aus?.name ?? schnellText.value.trim()
+  if (!was || !props.bereich) return
+  schnellText.value = ''
+  const ok = await pl.materialAnlegen(aus
+    ? { bereich: props.bereich, was, menge: aus.menge, art: 'haben', status: 'idee', inventar: aus.id }
+    : { bereich: props.bereich, was, art: 'offen', status: 'idee' })
+  if (ok) emit('angelegt')
+  schnellFeld.value?.focus()
+}
+const wo = (i: Inventar | null) => {
+  if (!i) return ''
+  const person = i.bei_person ? name(typeof i.bei_person === 'object' ? i.bei_person.id : i.bei_person) : ''
+  return [i.lagerort, person && `bei ${person}`].filter(Boolean).join(' · ')
+}
+const lagerVon = (m: PlanungMaterial) => stueck(m.inventar as number | null)
+
 const offenNachher = (m: PlanungMaterial) => vorbei.value && !materialErledigt(m, true)
 const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null)?.name
 </script>
@@ -91,6 +116,7 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
               <span v-if="!bereich" class="ml__bereich">{{ bereichName(m.bereich) }}</span>
             </p>
             <p class="ml__meta">
+              <span v-if="lagerVon(m)">📦 {{ wo(lagerVon(m)) || 'aus dem Lager' }}</span>
               <span v-if="kontaktName(m)">von {{ kontaktName(m) }}</span>
               <span v-if="m.konditionen" class="ml__kond">
                 <label v-if="vorbei"><input type="checkbox" :checked="m.gegenleistung_erledigt" @change="pl.materialAendern(m.id, { gegenleistung_erledigt: !m.gegenleistung_erledigt })"> Gegenleistung: {{ m.konditionen }}</label>
@@ -104,7 +130,8 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
             </p>
           </div>
           <div class="ml__seite">
-            <label class="ml__status">
+            <button v-if="m.art === 'offen'" type="button" class="ml__woher" @click="offen = m.id">Woher? →</button>
+            <label v-else class="ml__status">
               <span class="nur-screenreader">Stand von {{ m.was }}</span>
               <select :value="m.status" class="ml__auswahl" @change="pl.materialAendern(m.id, { status: ($event.target as HTMLSelectElement).value as MaterialStatus })">
                 <option v-for="s in materialStatusFuer(m.art)" :key="s" :value="s">{{ materialStatusName(s, m.art) }}</option>
@@ -116,7 +143,7 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
                 <span>{{ name(zustaendigId(m)) }}</span>
               </template>
               <button v-if="!zustaendigId(m) || zustaendigId(m) === ich?.id" type="button" class="vh-aktion" @click="ichKuemmere(m)">
-                {{ zustaendigId(m) === ich?.id ? 'doch nicht' : m.art === 'kaufen' ? 'Ich kauf’s ✋' : m.art === 'haben' ? 'Ich bring’s mit ✋' : 'Ich kümmere mich ✋' }}
+                {{ zustaendigId(m) === ich?.id ? 'doch nicht' : m.art === 'kaufen' ? 'Ich kauf’s ✋' : m.art === 'haben' ? 'Ich bring’s mit ✋' : m.art === 'offen' ? 'Ich besorg’s ✋' : 'Ich kümmere mich ✋' }}
               </button>
             </span>
             <span class="ml__aktionen">
@@ -129,12 +156,26 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
         <VereinsheimPlanungMaterialFormular v-else :start="m" :bereich="m.bereich" @speichern="speichern" @abbrechen="offen = null" @loeschen="loeschen(m)" />
       </li>
     </ul>
-    <p v-else-if="offen !== 'neu'" class="ml__leer">{{ bereich ? 'Noch kein Material.' : 'Noch nichts auf der Liste.' }}</p>
+    <p v-else-if="offen !== 'neu' && !schnell" class="ml__leer">{{ bereich ? 'Noch kein Material.' : 'Noch nichts auf der Liste.' }}</p>
+
+    <form v-if="schnell" class="ml__schnell" @submit.prevent="schnellAnlegen()">
+      <label :for="`schnell-${bereich}`" class="nur-screenreader">Was brauchen wir noch?</label>
+      <input :id="`schnell-${bereich}`" ref="schnellFeld" v-model="schnellText" maxlength="160" autocomplete="off" :placeholder="liste.length ? '+ noch etwas …' : 'Eintippen und Enter, z.B. Mikrofone'">
+      <ul v-if="vorschlaege.length" class="ml__vorschlaege" aria-label="Haben wir im Lager">
+        <li v-for="i in vorschlaege" :key="i.id">
+          <button type="button" @click="schnellAnlegen(i)">
+            📦 <strong>{{ i.name }}</strong><span v-if="i.menge"> · {{ i.menge }}</span>
+            <small>haben wir{{ wo(i) ? ` – ${wo(i)}` : '' }}</small>
+          </button>
+        </li>
+      </ul>
+    </form>
 
     <VereinsheimPlanungMaterialFormular v-if="offen === 'neu'" :start="null" :bereich="bereich ?? (filterBereich || 'material')" class="ml__neu" @speichern="speichern" @abbrechen="offen = null" />
 
     <div class="ml__fuss">
-      <button v-if="offen !== 'neu'" type="button" class="vh-aktion" @click="offen = 'neu'">+ Material</button>
+      <button v-if="offen !== 'neu' && !schnell" type="button" class="vh-aktion" @click="offen = 'neu'">+ Material</button>
+      <span v-else />
       <span v-if="summe > 0" class="ml__summe">Summe: <strong>{{ euro(summe) }}</strong></span>
     </div>
   </div>
@@ -235,6 +276,76 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
   background: var(--farbe-creme);
   border: 1px solid var(--vh-rand);
   font-size: 0.75rem;
+}
+
+.ml__art--offen {
+  background: var(--farbe-gelb);
+  border-color: #e7c55a;
+}
+
+.ml__woher {
+  padding: 0.3rem 0.7rem;
+  border: 1.5px dashed var(--farbe-orange);
+  border-radius: 999px;
+  background: #fff8ea;
+  color: var(--farbe-orange-text);
+  font: inherit;
+  font-weight: var(--gewicht-text-mittel);
+  cursor: pointer;
+}
+
+.ml__schnell {
+  position: relative;
+  margin-top: 0.5rem;
+}
+
+.ml__schnell input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1.5px dashed var(--vh-rand-stark);
+  border-radius: 0.6rem;
+  background: var(--farbe-weiss);
+  font: inherit;
+}
+
+.ml__schnell input:focus {
+  border-style: solid;
+  border-color: var(--farbe-lila);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(122 42 126 / 0.18);
+}
+
+.ml__vorschlaege {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ml__vorschlaege button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.4rem;
+  width: 100%;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #b8dcc3;
+  border-radius: 0.5rem;
+  background: #effaf2;
+  font: inherit;
+  font-size: var(--groesse-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ml__vorschlaege button:hover {
+  border-color: #1f7a3a;
+}
+
+.ml__vorschlaege small {
+  color: var(--vh-gedaempft);
 }
 
 .ml__art--kaufen {
