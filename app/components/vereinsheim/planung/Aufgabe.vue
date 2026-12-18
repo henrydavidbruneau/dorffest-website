@@ -18,6 +18,10 @@ const bald = computed(() => !erledigt.value && !!faellig.value && !ueber.value &
 const kommentare = computed(() => pl.kommentarAnzahl.value[props.punkt.id] ?? 0)
 const unter = computed(() => props.punkt.unterpunkte ?? [])
 
+// Aufgaben mit eigener Funktion im Brett (z.B. Helfer*innen-Plan) springen direkt dorthin
+const zuReiter = inject(PLANUNG_REITER_KEY, null)
+const sprung = computed(() => (props.punkt.vorlage ? AUFGABE_ZU_REITER[props.punkt.vorlage] ?? null : null))
+
 function abhaken() {
   const jetzt = !erledigt.value
   pl.punktAendern(props.punkt.id, { erledigt: jetzt })
@@ -45,6 +49,7 @@ function uebernehmen() {
       <span v-if="mitBereich" class="af__bereich">{{ bereichName(punkt.bereich) }}</span>
       {{ punkt.titel }}
     </button>
+    <button v-if="sprung && zuReiter" type="button" class="af__sprung" @click="zuReiter(sprung.reiter)">{{ sprung.text }} →</button>
     <span class="af__meta">
       <span v-if="faellig" class="af__datum" :class="{ 'af__datum--rot': ueber, 'af__datum--bald': bald }">{{ faelligText(faellig) }}</span>
       <span v-if="punkt.kontakt" class="af__symbol" title="mit Kontakt">☎</span>
@@ -67,6 +72,23 @@ function uebernehmen() {
   border: 1px solid var(--vh-rand);
   border-radius: 0.6rem;
   background: var(--farbe-weiss);
+}
+
+.af__sprung {
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--farbe-lila);
+  border-radius: 999px;
+  background: none;
+  color: var(--farbe-lila);
+  font: inherit;
+  font-size: var(--groesse-xs);
+  font-weight: var(--gewicht-text-mittel);
+  cursor: pointer;
+}
+
+.af__sprung:hover {
+  background: var(--farbe-lila);
+  color: var(--farbe-weiss);
 }
 
 .af--rot {

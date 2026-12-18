@@ -32,6 +32,11 @@ onMounted(async () => {
 
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
+provide(PLANUNG_REITER_KEY, async (r: string) => {
+  reiter.value = r
+  await nextTick()
+  document.querySelector('.pb__reiter')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+})
 const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p, pl.material.value)))
 // Nachbesprechung: ab dem Tag der Veranstaltung (oder wenn sie schon angelegt ist)
 const nachPunkte = computed(() => punkte.value.filter(p => p.bereich === 'nachbesprechung'))

@@ -253,6 +253,12 @@ export async function planungAnlegen(daten: { titel: string, datum: string | nul
 
 export type PlanungKontext = ReturnType<typeof usePlanung>
 export const PLANUNG_KEY: InjectionKey<PlanungKontext> = Symbol('planung')
+/** im Brett: zu einem Reiter springen (z.B. aus einer Aufgabe zum Helfer*innen-Plan) */
+export const PLANUNG_REITER_KEY: InjectionKey<(reiter: string) => void> = Symbol('planung-reiter')
+/** Aufgaben aus Schema F, die eine eigene Funktion im Brett haben */
+export const AUFGABE_ZU_REITER: Record<string, { reiter: string, text: string }> = {
+  orga_helfer_plan: { reiter: 'helfende', text: 'Zum Helfer*innen-Plan' },
+}
 
 /** im Brett: den Planungs-Stand der Seite holen */
 export function usePlanungKontext() {
