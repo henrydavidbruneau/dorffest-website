@@ -99,7 +99,7 @@ async function bearbeitenSpeichern() {
 }
 async function abschliessen() {
   const fertig = planung.value?.status === 'abgeschlossen'
-  if (!fertig && !window.confirm('Planung abschließen? Sie wandert in „Abgeschlossen“ und bleibt als Vorlage erhalten.')) return
+  if (!fertig && !window.confirm('Planung abschließen? Sie wandert in „Abgeschlossen“ und bleibt als Vorlage erhalten. Die Namen aus Terminumfragen und Helfer*innen-Plan werden in der Nacht gelöscht.')) return
   await pl.planungAendern({ status: fertig ? 'aktiv' : 'abgeschlossen' })
   zeige(fertig ? 'Wieder aktiv.' : 'Abgeschlossen. Danke an alle! 💜')
 }

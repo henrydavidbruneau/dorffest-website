@@ -63,7 +63,7 @@ Mails an unsere Kontaktadresse landen in unserem Postfach bei der **IONOS SE**, 
 
 Leserbriefe im Dorfanzeiger, Zettel auf der Ideenwand und Wünsche auf Wunschlisten bei Terminen werden **öffentlich auf dieser Website angezeigt** – zusammen mit dem Namen, den du dazu angibst (bei Wunschlisten ist der Name freiwillig). Du kannst auch nur einen Vornamen oder ein Kürzel verwenden. Wir behalten uns vor, Beiträge zu kürzen oder zu entfernen. Wenn du möchtest, dass dein Beitrag gelöscht wird, schreib uns. Rechtsgrundlage ist deine Einwilligung durch das Absenden (Art. 6 Abs. 1 lit. a DSGVO).
 
-Terminumfragen und Helfer*innen-Pläne erreichst du nur über einen Link, den wir in unseren Gruppen teilen. Dein Name ist dort für alle mit dem Link sichtbar. Eine Telefonnummer oder E-Mail-Adresse beim Helfer*innen-Plan ist freiwillig und nur für den Verein sichtbar, damit wir dich bei Änderungen erreichen. Wenn du deinen Eintrag gelöscht haben möchtest, trag dich aus oder schreib uns.
+Terminumfragen und Helfer*innen-Pläne erreichst du nur über einen Link, den wir in unseren Gruppen teilen. Dein Name ist dort für alle mit dem Link sichtbar. Eine Telefonnummer oder E-Mail-Adresse beim Helfer*innen-Plan ist freiwillig und nur für den Verein sichtbar, damit wir dich bei Änderungen erreichen. Sobald wir die Planung der Veranstaltung abschließen, werden Antworten und Einträge automatisch gelöscht, spätestens aber nach einem Jahr. Wenn du deinen Eintrag schon vorher gelöscht haben möchtest, trag dich aus oder schreib uns.
 
 ### Gastbeiträge für den Dorfanzeiger
 

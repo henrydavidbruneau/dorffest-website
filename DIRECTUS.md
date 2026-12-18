@@ -225,6 +225,9 @@ Aufgaben verteilen und abhaken.
   `/helfen/:schluessel` (`planungen.helfer_schluessel`, abschaltbar) zum Eintragen ohne Konto,
   `POST /api/helfen/:schluessel` (volle Aufgaben → 409) und `…/austragen` (nur eigene: gleicher Browser
   oder angemeldete Person). Neue Helfende → Push an alle Vereinsheim-Geräte. Server: `server/utils/planungLinks.ts`.
+  **Löschen:** Flow „Aufräumen: Umfragen und Helfende nach Abschluss löschen“ (täglich 3:15 Uhr) löscht
+  `planung_treffen_stimmen` und `planung_helfende` abgeschlossener Planungen, spätestens nach einem Jahr
+  (steht so in der Datenschutzerklärung).
 - **Nachbesprechung:** Punkte mit `bereich = 'nachbesprechung'` aus `NACHBESPRECHUNG_VORLAGE`, angelegt
   per Knopf, sobald das Datum erreicht ist (Reiter „Nachbesprechung“; Terminliste: „🎉 Nachbesprechung“ an
   vergangenen Terminen mit Planung). Zählen nicht in der Wimpelkette.

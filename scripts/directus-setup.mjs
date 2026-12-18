@@ -1171,6 +1171,18 @@ const FLOWS = [
       { key: 'antraege', name: 'Mitgliedsanträge', type: 'item-delete', options: { collection: 'mitgliedsantraege', permissions: '$full', query: { filter: { _and: [{ status: { _eq: 'abgelehnt' } }, alt('entschieden_am')] }, limit: -1 } } },
     ],
   },
+  {
+    // Namen aus den Links ohne Konto (Terminumfrage, Helfer*innen-Plan) nicht länger als nötig aufheben
+    name: 'Aufräumen: Umfragen und Helfende nach Abschluss löschen',
+    icon: 'cleaning_services',
+    description: 'Täglich um 3:15 Uhr: Antworten auf Terminumfragen und Einträge im Helfer*innen-Plan von abgeschlossenen Planungen, spätestens nach einem Jahr.',
+    trigger: 'schedule',
+    options: { cron: '0 15 3 * * *' },
+    operations: [
+      { key: 'stimmen', name: 'Umfrage-Antworten', type: 'item-delete', options: { collection: 'planung_treffen_stimmen', permissions: '$full', query: { filter: { _or: [{ treffen: { planung: { status: { _eq: 'abgeschlossen' } } } }, { date_created: { _lt: '$NOW(-1 year)' } }] }, limit: -1 } } },
+      { key: 'helfende', name: 'Helfende', type: 'item-delete', options: { collection: 'planung_helfende', permissions: '$full', query: { filter: { _or: [{ schicht: { planung: { status: { _eq: 'abgeschlossen' } } } }, { date_created: { _lt: '$NOW(-1 year)' } }] }, limit: -1 } } },
+    ],
+  },
 ]
 
 /* ── Policies & Rechte ─────────────────────────────────── */
