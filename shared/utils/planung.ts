@@ -279,8 +279,30 @@ export function punktSichtbar(p: PunktFuerStand, punkte: PunktFuerStand[]) {
 }
 
 /** Erledigt? Frage = beantwortet (Material-Frage: auch, sobald Material eingetragen ist) */
-export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledigt' | 'vorlage' | 'bereich'>, material?: Pick<PlanungMaterial, 'bereich'>[]) {
-  if (p.art !== 'frage') return !!p.erledigt
+/** Aufgabe „Alles zurückgeben, Gegenleistungen erledigen“: zeigt die Dinge zum Abhaken */
+export const RUECKGABE_VORLAGE = 'mat_rueckgabe'
+type MaterialFuerRueckgabe = Pick<PlanungMaterial, 'bereich'> & Partial<Pick<PlanungMaterial, 'id' | 'art' | 'status' | 'konditionen' | 'gegenleistung_erledigt'>>
+// nur, was wir auch wirklich bekommen haben (nicht bloß angefragt)
+const bekommen = (m: MaterialFuerRueckgabe) => m.status === 'zugesagt' || m.status === 'da' || m.status === 'zurueck'
+
+/** Was nach der Veranstaltung zurück muss bzw. welche Gegenleistungen offen sind */
+export function rueckgabeListe<T extends MaterialFuerRueckgabe>(material: T[]) {
+  return {
+    zurueck: material.filter(m => (m.art === 'leihen' || m.art === 'mieten') && bekommen(m)),
+    gegen: material.filter(m => !!m.konditionen?.trim() && bekommen(m)),
+  }
+}
+
+export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledigt' | 'vorlage' | 'bereich'>, material?: MaterialFuerRueckgabe[]) {
+  if (p.art !== 'frage') {
+    if (p.erledigt) return true
+    // Rückgabe: erledigt, sobald alles zurück ist und alle Gegenleistungen abgehakt sind
+    if (p.vorlage === RUECKGABE_VORLAGE && material) {
+      const { zurueck, gegen } = rueckgabeListe(material)
+      return zurueck.length + gegen.length > 0 && zurueck.every(m => m.status === 'zurueck') && gegen.every(m => m.gegenleistung_erledigt)
+    }
+    return false
+  }
   if (p.antwort?.trim()) return true
   return !!material && istMaterialFrage(p) && material.some(m => m.bereich === p.bereich)
 }

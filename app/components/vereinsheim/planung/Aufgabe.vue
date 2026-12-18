@@ -19,7 +19,7 @@ const kommentare = computed(() => pl.kommentarAnzahl.value[props.punkt.id] ?? 0)
 const unter = computed(() => props.punkt.unterpunkte ?? [])
 
 function abhaken() {
-  const jetzt = !props.punkt.erledigt
+  const jetzt = !erledigt.value
   pl.punktAendern(props.punkt.id, { erledigt: jetzt })
   if (jetzt) zeige('Erledigt! 🎉')
 }
@@ -36,7 +36,7 @@ function uebernehmen() {
       v-if="punkt.art === 'aufgabe'"
       type="checkbox"
       class="af__haken"
-      :checked="punkt.erledigt"
+      :checked="erledigt"
       :aria-label="`${punkt.titel} erledigt`"
       @change="abhaken"
     >

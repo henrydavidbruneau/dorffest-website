@@ -197,6 +197,9 @@ Aufgaben verteilen und abhaken.
   zurückgegeben (Zurück nur bei leihen/mieten), `quelle` = Kontakt, `konditionen` (Gegenleistung, nach der
   Veranstaltung abzuhaken: `gegenleistung_erledigt`), `kosten`, `zustaendig` (eine Person). Gekauftes →
   „Auslage einreichen“ (Kasse, über `?neu=1&titel=…&betrag=…&termin=…` vorausgefüllt).
+- **Rückgabe:** Die Aufgabe `mat_rueckgabe` („Alles zurückgeben, Gegenleistungen erledigen“) zeigt als
+  Checkliste alle geliehenen/gemieteten Dinge (Haken = `status = zurueck`) und alle Gegenleistungen
+  (`gegenleistung_erledigt`) – nur Material, das zugesagt/da ist (`rueckgabeListe()`). Alles abgehakt = Aufgabe erledigt.
 - **Fortschritt** (`planungStand()`): je Bereich erledigt/gesamt aus sichtbaren Punkten + Material;
   nach dem Datum zählen Leihgaben erst zurückgegeben und Gegenleistungen erst erledigt. Alles fertig =
   „Startklar!“ (Wimpelkette, `<VereinsheimPlanungWimpelkette>`).

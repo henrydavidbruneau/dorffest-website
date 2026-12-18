@@ -124,6 +124,7 @@ async function neuSpeichern() {
         <ul v-if="aufgaben.length" class="br__liste">
           <li v-for="a in aufgaben" :key="a.id">
             <VereinsheimPlanungAufgabe :punkt="a" @oeffnen="emit('oeffnen', a.id)" />
+            <VereinsheimPlanungRueckgabeListe v-if="a.vorlage === RUECKGABE_VORLAGE" kompakt />
           </li>
         </ul>
         <p v-else class="br__leer">Nichts zu organisieren.</p>

@@ -384,6 +384,12 @@ onMounted(() => {
         <textarea id="pd-notiz" v-model="entwurf.notiz" class="pd__feld" rows="3" placeholder="Was ist zu tun, was ist abgesprochen?" @blur="speichereTexte" />
       </section>
 
+      <!-- Rückgabe: Dinge und Gegenleistungen aus der Materialliste -->
+      <section v-if="punkt.vorlage === RUECKGABE_VORLAGE" class="pd__block">
+        <h3 class="vh-label">Zurückgeben &amp; Gegenleistungen</h3>
+        <VereinsheimPlanungRueckgabeListe />
+      </section>
+
       <!-- Unteraufgaben -->
       <section v-if="punkt.art === 'aufgabe'" class="pd__block">
         <h3 class="vh-label">Unteraufgaben<span v-if="punkt.unterpunkte?.length" class="pd__klein"> · {{ punkt.unterpunkte.filter(u => u.erledigt).length }}/{{ punkt.unterpunkte.length }}</span></h3>
