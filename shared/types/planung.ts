@@ -183,6 +183,8 @@ export interface PlanungSchicht {
   von: string | null
   bis: string | null
   plaetze: number | null
+  /** hat den Hut auf (Person aus der Orga) */
+  verantwortlich: string | null
   beschreibung: string | null
   sort: number | null
 }

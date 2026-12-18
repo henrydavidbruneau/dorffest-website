@@ -25,7 +25,7 @@ async function kopieren() {
 }
 
 // ---------- Aufgaben ----------
-const leer = () => ({ titel: '', von: '', bis: '', plaetze: '' as string | number, beschreibung: '' })
+const leer = () => ({ titel: '', von: '', bis: '', plaetze: '' as string | number, verantwortlich: '', beschreibung: '' })
 const form = reactive({ id: 0 as number | 'neu', ...leer() })
 const vorschlaege = computed(() => SCHICHT_VORSCHLAEGE.filter(v => !props.hf.schichten.value.some(s => s.titel.toLowerCase() === v.toLowerCase())))
 
@@ -33,7 +33,7 @@ function neuStarten(titel = '') {
   Object.assign(form, { id: 'neu', ...leer(), titel })
 }
 function bearbeiten(s: SchichtVoll) {
-  Object.assign(form, { id: s.id, titel: s.titel, von: s.von ?? '', bis: s.bis ?? '', plaetze: s.plaetze ?? '', beschreibung: s.beschreibung ?? '' })
+  Object.assign(form, { id: s.id, titel: s.titel, von: s.von ?? '', bis: s.bis ?? '', plaetze: s.plaetze ?? '', verantwortlich: s.verantwortlich ?? '', beschreibung: s.beschreibung ?? '' })
 }
 async function speichern() {
   if (!form.titel.trim()) return zeige('Wobei soll geholfen werden?', 'fehler')
@@ -42,6 +42,7 @@ async function speichern() {
     von: form.von || null,
     bis: form.bis || null,
     plaetze: form.plaetze === '' ? null : Number(form.plaetze),
+    verantwortlich: form.verantwortlich || null,
     beschreibung: form.beschreibung.trim() || null,
   }
   const ok = form.id === 'neu' ? await props.hf.schichtAnlegen(daten) : await props.hf.schichtAendern(form.id, daten)
@@ -70,6 +71,11 @@ async function jemandEintragen() {
 async function austragen(id: number, name: string) {
   if (!window.confirm(`${name} austragen?`)) return
   await props.hf.austragen(id)
+}
+const { name: personName } = usePlanungPersonen()
+async function hutAuf(s: SchichtVoll) {
+  if (!ich.value) return
+  if (await props.hf.schichtAendern(s.id, { verantwortlich: ich.value.id })) zeige(`Du hast bei „${s.titel}“ den Hut auf 🎩`)
 }
 const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : ''} Uhr` : '')
 </script>
@@ -116,6 +122,15 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
               <button type="button" class="vh-aktion vh-aktion--gefahr" @click="loeschen(s)">Löschen</button>
             </span>
           </div>
+          <p class="hf__hut">
+            <template v-if="s.verantwortlich">
+              🎩 Hut auf: <VereinsheimPlanungAvatare :ids="[s.verantwortlich]" :groesse="20" /> <strong>{{ personName(s.verantwortlich) }}</strong>
+            </template>
+            <template v-else>
+              <span class="hf__rot">🎩 Noch niemand hat den Hut auf.</span>
+              <button type="button" class="vh-aktion" @click="hutAuf(s)">Ich übernehme das</button>
+            </template>
+          </p>
           <p v-if="s.beschreibung" class="hf__klein">{{ s.beschreibung }}</p>
           <ul class="hf__leute">
             <li v-for="h in s.helfende" :key="h.id" :title="h.kontakt ?? undefined">
@@ -200,6 +215,19 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
   border-radius: 0.45rem;
   font: inherit;
   font-size: var(--groesse-s);
+}
+
+.hf__hut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: var(--groesse-s);
+}
+
+.hf__rot {
+  color: #a1260d;
 }
 
 .hf__summe {

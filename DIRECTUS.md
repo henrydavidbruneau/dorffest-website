@@ -223,7 +223,7 @@ Aufgaben verteilen und abhaken.
   Umfrage. Tagesordnung `planung_to` (abhaken; aufklappbar mit `unterpunkte` = `[{ text, erledigt }]` und `notiz` = Ausführung/Protokoll, „Alle aufklappen (Protokoll)“ fürs Mitschreiben im Treffen). Das nächste Treffen steht oben im Brett; vorbei = 6 h
   nach `beginn` (dann unter „Frühere Treffen“).
 - **Helfende** (Reiter „Helfende“, `<VereinsheimPlanungHelfende>`): `planung_schichten` (Titel, `von`/`bis`
-  als HH:MM, `plaetze`, Beschreibung), `planung_helfende` (`name`, `person` bei Vereinsheim-Leuten,
+  als HH:MM, `plaetze`, `verantwortlich` = wer aus der Orga „den Hut aufhat“, Beschreibung; Vorschläge inkl. Dekorieren), `planung_helfende` (`name`, `person` bei Vereinsheim-Leuten,
   `kontakt` nur fürs Vereinsheim, `waehler`). „Ich bin dabei ✋“ im Vereinsheim; Link
   `/helfen/:schluessel` (`planungen.helfer_schluessel`, abschaltbar) zum Eintragen ohne Konto,
   `POST /api/helfen/:schluessel` (volle Aufgaben → 409) und `…/austragen` (nur eigene: gleicher Browser

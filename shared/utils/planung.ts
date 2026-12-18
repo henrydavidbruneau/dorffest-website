@@ -128,7 +128,6 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   // Deko
   { schluessel: 'deko_material', bereich: 'deko', art: 'frage', titel: 'Welche Deko brauchen wir?' },
   { schluessel: 'deko_motto', bereich: 'deko', art: 'frage', titel: 'Gibt es ein Motto oder eine Stimmung?' },
-  { schluessel: 'deko_wer', bereich: 'deko', art: 'frage', titel: 'Wer dekoriert?' },
   { schluessel: 'deko_aufbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko aufbauen', tage: 0 },
   { schluessel: 'deko_abbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko abbauen', tage: -1 },
 
@@ -148,13 +147,12 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   { schluessel: 'recht_ordnungsamt', bereich: 'rechtliches', art: 'aufgabe', titel: 'Genehmigung beim Ordnungsamt beantragen', bedingung: 'recht_oeffentlich', tage: 28, hinweis: PRUEFEN },
   { schluessel: 'recht_politisch', bereich: 'rechtliches', art: 'frage', titel: 'Ist es eine politische Veranstaltung?', janein: true, hinweis: 'z.B. Kundgebung oder Demo unter freiem Himmel' },
   { schluessel: 'recht_polizei', bereich: 'rechtliches', art: 'aufgabe', titel: 'Bei der Polizei anmelden (Versammlung)', bedingung: 'recht_politisch', hinweis: `Versammlungen unter freiem Himmel spätestens 48 Stunden vor der Bekanntgabe anmelden – also bevor ihr öffentlich dazu einladet. ${PRUEFEN}` },
-  { schluessel: 'recht_versicherung', bereich: 'rechtliches', art: 'frage', titel: 'Sind wir über die Vereinsversicherung abgedeckt?' },
 
   // Presse & Öffentlichkeit
-  { schluessel: 'presse_zielgruppe', bereich: 'presse', art: 'frage', titel: 'Wen wollen wir erreichen?' },
+  { schluessel: 'presse_melden', bereich: 'presse', art: 'frage', titel: 'Soll die Veranstaltung an die Presse gemeldet werden?', janein: true },
   { schluessel: 'presse_website', bereich: 'presse', art: 'aufgabe', titel: 'Termin auf der Website anlegen', tage: 35 },
   { schluessel: 'presse_grafik', bereich: 'presse', art: 'aufgabe', titel: 'Share-Grafik erstellen', tage: 21 },
-  { schluessel: 'presse_mail', bereich: 'presse', art: 'aufgabe', titel: 'Pressemail schreiben und verschicken', tage: 21 },
+  { schluessel: 'presse_mail', bereich: 'presse', art: 'aufgabe', titel: 'Pressemail schreiben und verschicken', tage: 21, bedingung: 'presse_melden' },
   { schluessel: 'presse_social', bereich: 'presse', art: 'aufgabe', titel: 'Social Media und Infochannel bespielen', tage: 14 },
   { schluessel: 'presse_plakate', bereich: 'presse', art: 'aufgabe', titel: 'Plakate drucken und aufhängen', tage: 14 },
 
@@ -178,7 +176,7 @@ export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
 ]
 
 /** Vorschläge für den Helfer*innen-Plan */
-export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
+export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Dekorieren', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
 
 /** Antwort in einer Terminumfrage */
 export type TreffenAntwort = 'ja' | 'vielleicht' | 'nein'

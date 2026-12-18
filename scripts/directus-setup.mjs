@@ -596,11 +596,15 @@ const COLLECTIONS = [
       str('von', { width: 'half', max: 5, note: 'HH:MM' }),
       str('bis', { width: 'half', max: 5, note: 'HH:MM' }),
       int('plaetze', { note: 'wie viele Leute (leer = egal)' }),
+      m2o('verantwortlich', 'directus_users', { type: 'uuid', note: 'hat den Hut auf (aus der Orga)', template: '{{first_name}} {{last_name}}' }),
       str('beschreibung', { max: 300 }),
       sort(),
       { field: 'helfende', type: 'alias', meta: { interface: 'list-o2m', special: ['o2m'], note: 'Wer hilft', options: { template: '{{name}}' } }, schema: null, alias: true },
     ],
-    relations: [{ field: 'planung', related_collection: 'planungen', meta: { one_field: 'schichten' }, schema: { on_delete: 'CASCADE' } }],
+    relations: [
+      { field: 'planung', related_collection: 'planungen', meta: { one_field: 'schichten' }, schema: { on_delete: 'CASCADE' } },
+      { field: 'verantwortlich', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
+    ],
   },
   {
     collection: 'planung_helfende',
