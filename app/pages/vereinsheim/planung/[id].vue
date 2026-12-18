@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown + nächstes Treffen,
-// darunter Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Was ist dran?“ (alles
-// Offene nach Fälligkeit), „Treffen“ (Terminumfrage + TO), „Helfende“ (Helfer*innen-Plan mit Link),
+// darunter Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Meine Tasks“ (was mir
+// zugewiesen und offen ist, nach Fälligkeit), „Treffen“ (Terminumfrage + TO), „Aufgaben vor Ort“ (mit Link),
 // „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
 // ?punkt=ID öffnet eine Karte direkt (Push-Benachrichtigungen verlinken so).
 import type { PlanungPunkt } from '#shared/types/planung'
@@ -63,7 +63,7 @@ const nachPunkte = computed(() => punkte.value.filter(p => p.bereich === 'nachbe
 const istVorbei = computed(() => !!pl.datum.value && pl.datum.value <= heuteIso())
 const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
-  { key: 'dran', text: 'Meine Tasks', anzahl: stand.value.ueberfaellig || undefined },
+  { key: 'dran', text: 'Meine Tasks', anzahl: meineOffen.value.length || undefined },
   { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
   { key: 'helfende', text: 'Aufgaben vor Ort', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
@@ -94,12 +94,11 @@ const offenerPunkt = computed<number | null>({
   },
 })
 
-// ---------- Was ist dran? ----------
-const nurMeine = ref(false)
+// ---------- Meine Tasks: nur was mir zugewiesen und noch offen ist ----------
+const meineOffen = computed(() => offenePunkte.value.filter(p => !!ich.value && zustaendigeIds(p).includes(ich.value.id)))
 const dranGruppen = computed(() => {
   const heute = heuteIso()
-  const liste = offenePunkte.value
-    .filter(p => !nurMeine.value || (ich.value && zustaendigeIds(p).includes(ich.value.id)))
+  const liste = meineOffen.value
     .map(p => ({ p, f: faelligAm(p, pl.datum.value) }))
     .sort((a, b) => (a.f ?? '9999').localeCompare(b.f ?? '9999'))
   const gruppen: { titel: string, punkte: PlanungPunkt[], rot?: boolean }[] = [
@@ -212,10 +211,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
       </div>
 
       <div v-else-if="reiter === 'dran'" class="pb__dran">
-        <label class="pb__meine">
-          <input v-model="nurMeine" type="checkbox"> Nur meine
-        </label>
-        <p v-if="!dranGruppen.length" class="vh-karte vh-leer">{{ nurMeine ? 'Bei dir ist gerade nichts offen. 🎉' : 'Alles erledigt! 🎉' }}</p>
+        <p v-if="!dranGruppen.length" class="vh-karte vh-leer">Bei dir ist gerade nichts offen. 🎉 Übernimm eine Aufgabe in den Bereichen mit „Ich übernehm das ✋“, dann steht sie hier.</p>
         <section v-for="g in dranGruppen" :key="g.titel" class="pb__gruppe">
           <h2 class="pb__gruppentitel" :class="{ 'pb__rot': g.rot }">{{ g.titel }} <span>{{ g.punkte.length }}</span></h2>
           <ul class="pb__liste">
@@ -374,15 +370,6 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 .pb__dran {
   display: grid;
   gap: var(--abstand-s);
-}
-
-.pb__meine {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  justify-self: end;
-  font-size: var(--groesse-xs);
-  cursor: pointer;
 }
 
 .pb__gruppentitel {

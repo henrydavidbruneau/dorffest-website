@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Eine Zeile „Zu organisieren“ (bzw. offene Frage in „Was ist dran?“): Häkchen, Titel (öffnet die
+// Eine Zeile „Zu organisieren“ (bzw. offene Frage in „Meine Tasks“): Häkchen, Titel (öffnet die
 // Karte), Fälligkeit, Zuständige, Kommentare, Kontakt. Ohne Zuständige leuchtet „Wer macht's?“.
 import type { PlanungPunkt } from '#shared/types/planung'
 

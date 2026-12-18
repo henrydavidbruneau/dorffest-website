@@ -178,7 +178,23 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
     <section v-for="g in gruppen" v-else :key="g.titel" class="monat">
       <h2 class="monat__titel">{{ g.titel }}</h2>
       <ul class="monat__liste">
-        <li v-for="t in g.termine" :key="t.id" class="termin vh-karte">
+        <li v-for="t in g.termine" :key="t.id" class="termin-zeile" :class="{ 'termin-zeile--nextup': nextupMoeglich }">
+          <!-- Nextup (Stern) steht links neben der Karte, nicht darin -->
+          <button
+            v-if="nextupMoeglich && t.status === 'published'"
+            type="button"
+            class="termin__nextup"
+            :class="{ 'termin__nextup--an': t.im_fokus }"
+            :aria-pressed="!!t.im_fokus"
+            :aria-label="`${t.titel} im Nextup auf der Startseite zeigen`"
+            :title="t.im_fokus ? 'Steht im Nextup auf der Startseite – zum Entfernen klicken' : 'Im Nextup auf der Startseite zeigen'"
+            @click="nextup(t)"
+          >
+            <span aria-hidden="true" class="termin__stern">{{ t.im_fokus ? '★' : '☆' }}</span>
+            <span class="termin__nextup-text">Nextup</span>
+          </button>
+          <span v-else-if="nextupMoeglich" class="termin__nextup-platz" aria-hidden="true" />
+          <div class="termin vh-karte">
           <NuxtLink :to="`/vereinsheim/termine/${t.id}`" class="termin__datum" :aria-label="`${t.titel} bearbeiten`">
             <template v-if="t.beginn">
               <span class="termin__wochentag">{{ wochentagKurz(t.beginn) }}</span>
@@ -216,17 +232,6 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <button v-else-if="!planungZu(t.id) && ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
                 {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
               </button>
-              <button
-                v-if="nextupMoeglich && t.status === 'published'"
-                type="button"
-                class="termin__nextup"
-                :class="{ 'termin__nextup--an': t.im_fokus }"
-                :aria-pressed="!!t.im_fokus"
-                :title="t.im_fokus ? 'Steht im Nextup auf der Startseite – zum Entfernen klicken' : 'Im Nextup auf der Startseite zeigen'"
-                @click="nextup(t)"
-              >
-                <span aria-hidden="true">{{ t.im_fokus ? '★' : '☆' }}</span> Nextup
-              </button>
             </div>
           </div>
 
@@ -251,6 +256,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
                 <li><button type="button" class="termin__weg" @click="loeschen(t)">Löschen</button></li>
               </ul>
             </div>
+          </div>
           </div>
         </li>
       </ul>
@@ -492,7 +498,7 @@ a.termin__anmeldungen:hover {
   margin-top: 0.45rem;
 }
 
-/* Nextup bleibt neben der Planungs-Kachel; die Kachel bricht notfalls innen um */
+/* Planungs-Kachel bricht notfalls innen um */
 @media (min-width: 40rem) {
   .termin__leiste {
     flex-wrap: nowrap;
@@ -503,9 +509,6 @@ a.termin__anmeldungen:hover {
     min-width: 0;
   }
 
-  .termin__leiste > .termin__nextup {
-    flex-shrink: 0;
-  }
 }
 
 .termin__aktionen {
@@ -514,28 +517,52 @@ a.termin__anmeldungen:hover {
   gap: var(--abstand-2xs);
 }
 
-.termin__nextup {
-  display: inline-flex;
+.termin-zeile {
+  display: block;
+}
+
+.termin-zeile--nextup {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.45rem 0.8rem;
-  border: 1px solid var(--vh-rand);
-  border-radius: 999px;
-  background: var(--farbe-weiss);
+  gap: var(--abstand-s);
+}
+
+/* Stern + „Nextup“ untereinander, links neben der Karte */
+.termin__nextup {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0.45rem 0.3rem;
+  border: 1px dashed var(--vh-rand-stark);
+  border-radius: 0.8rem;
+  background: transparent;
+  color: var(--vh-gedaempft);
   font: inherit;
   font-size: var(--groesse-xs);
   font-weight: var(--gewicht-text-mittel);
-  white-space: nowrap;
   cursor: pointer;
 }
 
+.termin__stern {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
 .termin__nextup:hover {
-  background: var(--farbe-pfirsich);
+  border-style: solid;
+  background: var(--farbe-weiss);
+  color: inherit;
 }
 
 .termin__nextup--an {
-  border-color: var(--farbe-orange);
+  border: 1px solid var(--farbe-orange);
   background: var(--farbe-gelb);
+  color: var(--farbe-schwarz, #1a1a1a);
+}
+
+.termin__nextup--an .termin__stern {
+  color: var(--farbe-orange-text);
 }
 
 .termin__mehr {
@@ -598,6 +625,15 @@ a.termin__anmeldungen:hover {
 }
 
 @media (max-width: 48rem) {
+  .termin-zeile--nextup {
+    grid-template-columns: 3.4rem minmax(0, 1fr);
+    gap: var(--abstand-xs);
+  }
+
+  .termin__nextup-text {
+    font-size: 0.65rem;
+  }
+
   .termin {
     grid-template-columns: 3.5rem minmax(0, 1fr);
     padding: var(--abstand-s);
