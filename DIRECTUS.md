@@ -76,8 +76,13 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `bank_umsaetze` | Kontoumsätze (CSV-Import / Bank-Dienst) | – | – | create, read, update (Bank: create, read) |
 | `bank_auftraege` | Aufträge an den Bank-Dienst (Abruf, Überweisung) | – | – | create, read, update (Bank: read, Status setzen) |
 | `verein` (Singleton) | Kontakt, Konto, Infochannel-Link | read | read | alles |
+| `kontakte` | Adressbuch (Locations, Leihgeber*innen, Presse, Ämter) | – | alles | alles |
+| `planungen` | Veranstaltungen in Planung | – | alles | alles |
+| `planung_punkte` (+ `planung_punkte_personen`) | Fragen/Aufgaben einer Planung, Zuständige (M2M zu Usern) | – | alles | alles |
+| `planung_material` | Material einer Planung | – | alles | alles |
+| `planung_kommentare` | Verlauf an Punkten (Kommentare, verschickte Mails) | – | create, read; update/delete **eigene** | alles |
 
-Dateien (`directus_files`): Ordner `termine`, `artikel`, `gastbeitraege`, `stimmen`, `belege` (Belege nur
+Dateien (`directus_files`): Ordner `termine`, `artikel`, `gastbeitraege`, `stimmen`, `belege`, `planung` (Belege nur
 Vorstand + Ersteller*in lesbar). Server darf Dateien lesen, die an veröffentlichten Inhalten hängen.
 
 ---
@@ -162,6 +167,35 @@ vorbefüllt, Vorschau, dann `POST /api/vereinsheim/termine/:id/verteiler-mail` �
 (doppelte nur einmal), als **schlichte Textmail** (`sendeMail({ nurText: true })`, kein Website-Look) mit
 gemeinsamer Anrede im Text, Brevo-Tag `verteiler`, Protokoll in `verteiler_mails` (`termin` M2O, SET NULL).
 Läuft mit dem Token der Person (alle Mitglieder).
+
+### Planung (`kontakte`, `planungen`, `planung_*`)
+Veranstaltungen gemeinsam planen (Vereinsheim → **Planung**, `/vereinsheim/planung`). Alle Mitglieder dürfen
+Planungen anlegen, Aufgaben verteilen und abhaken.
+- **Feste Bereiche** und **Schema F** stehen im Code (`shared/utils/planung.ts`: `PLANUNG_BEREICHE`,
+  `PLANUNG_VORLAGE`): Ort, Programm, Material & Technik, Deko, Verpflegung, Rechtliches, Presse &
+  Öffentlichkeit, Orga. Eine neue Planung bekommt alle Vorlage-Punkte (`vorlage` = Schlüssel).
+- `planung_punkte`: `art` = `frage` („zu klären“, erledigt = `antwort` gefüllt) oder `aufgabe` („zu
+  organisieren“, `erledigt`). Ja/Nein-Fragen (`janein`) schalten Aufgaben frei: `bedingung` = Schlüssel
+  der Frage, die Aufgabe zählt erst bei Antwort „ja“ (z.B. Ausschank → Schankgenehmigung).
+  `ausgeblendet` = zählt nicht mit (statt „betrifft uns nicht“). Fälligkeit: `tage_vorher` relativ zu
+  `planungen.datum` (wandert mit) oder festes `faellig`. Zuständige: M2M `zustaendige` über
+  `planung_punkte_personen` (abgewählte Zeilen werden gelöscht, `one_deselect_action: delete`).
+  `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`).
+- `planung_material`: `art` haben/leihen/mieten/kaufen, `status` idee → angefragt → zugesagt → da →
+  zurückgegeben (Zurück nur bei leihen/mieten), `quelle` = Kontakt, `konditionen` (Gegenleistung, nach der
+  Veranstaltung abzuhaken: `gegenleistung_erledigt`), `kosten`, `zustaendig` (eine Person). Gekauftes →
+  „Auslage einreichen“ (Kasse, über `?neu=1&titel=…&betrag=…&termin=…` vorausgefüllt).
+- **Fortschritt** (`planungStand()`): je Bereich erledigt/gesamt aus sichtbaren Punkten + Material;
+  nach dem Datum zählen Leihgaben erst zurückgegeben und Gegenleistungen erst erledigt. Alles fertig =
+  „Startklar!“ (Wimpelkette, `<VereinsheimPlanungWimpelkette>`).
+- **Mail aus einer Aufgabe:** `POST /api/vereinsheim/planung/mail` (alle Mitglieder) schickt über das
+  Kontakt-Postfach (`sendePost`, wie „Post“), Antworten landen dort; an der Aufgabe entsteht ein Eintrag
+  `planung_kommentare` mit `art = mail`.
+- **Push:** `POST /api/vereinsheim/planung/benachrichtigen` – neu Zugeteilte bzw. bei Kommentaren alle
+  Zuständigen (nie man selbst), Link `/vereinsheim/planung/:id?punkt=…` öffnet die Karte.
+- `kontakte`: Adressbuch mit `gepflegt_von` (wer den Draht hat), gepflegt unter Diverses → Kontakte
+  oder direkt aus einer Aufgabe/einem Material („+ Neuer Kontakt“).
+- Auswahl der Zuständigen: aktive User mit `benutzername` (Mitglied liest dafür zusätzlich `status`, `role`).
 
 ### Vereinsheim: Termine
 - Liste aller Termine (kommend / vergangen / Entwürfe) mit Datum, Status, Anmeldezahl,
@@ -539,7 +573,7 @@ Flow „Push: Post-Benachrichtigungen bei Rollenwechsel aus“ (mit Test-User ge
     `abgemeldet_am` (Double-Opt-in)
 - **`Mitglied`:** wie in der Tabelle. Auslagen: eigene lesen, bearbeiten nur solange
   `eingereicht`. Dateien: alles außer fremden Belegen lesen/bearbeiten, hochladen (nicht
-  löschen). Ordner lesen. User: `id`, Name, `email`, `avatar`, `benutzername` aller lesen; eigenes
+  löschen). Ordner lesen. User: `id`, Name, `email`, `avatar`, `benutzername`, `status`, `role` aller lesen; eigenes
   Konto (Name, E-Mail, Passwort, Avatar) bearbeiten.
 - **`Vorstand`:** alles auf allen Collections außer der Kasse (`auslagen`, `auslagen_belege`,
   `kasse`, `projekte`, `buchungen`, `bank_*`) – von `kasse` nur `kontostand`, `kontostand_am`,

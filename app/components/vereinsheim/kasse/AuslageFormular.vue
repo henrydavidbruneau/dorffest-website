@@ -7,19 +7,26 @@ const emit = defineEmits<{ fertig: [], abbrechen: [] }>()
 
 const { ich, laden } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
+const route = useRoute()
 
-const leer = () => ({
-  titel: '',
-  betrag: '' as string | number,
+// Vorausfüllen aus der Adresse (z.B. „Auslage einreichen“ an gekauftem Material in der Planung)
+const ausAdresse = (k: string) => (typeof route.query[k] === 'string' ? route.query[k] as string : '')
+const leer = (start = false) => ({
+  titel: start ? ausAdresse('titel').slice(0, 160) : '',
+  betrag: (start ? ausAdresse('betrag') : '') as string | number,
   datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }),
-  termin: '',
+  termin: start && ausAdresse('termin') in props.termine ? ausAdresse('termin') : '',
   projekt: '',
   kontoinhaber_in: ich.value?.kontoinhaber_in || [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' '),
   iban: ibanLesbar(ich.value?.iban),
   notiz: '',
   spende: 0,
 })
-const neu = reactive(leer())
+const neu = reactive(leer(true))
+// Termine kommen evtl. erst nach dem Öffnen an
+watch(() => props.termine, (t) => {
+  if (!neu.termin && ausAdresse('termin') in t) neu.termin = ausAdresse('termin')
+})
 const belege = ref<File[]>([])
 const merken = ref(true)
 const verloren = ref(false)

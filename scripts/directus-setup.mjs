@@ -194,7 +194,7 @@ const STATUS_PUBLISH = [['published', 'Veröffentlicht'], ['draft', 'Entwurf'], 
 const archive = { archive_field: 'status', archive_value: 'archived', unarchive_value: 'draft', archive_app_filter: true }
 const DOT = 'Nur über den Server-Token anlegbar, nie öffentlich.'
 
-const FOLDERS = ['termine', 'artikel', 'gastbeitraege', 'stimmen', 'belege', 'profilbilder', 'rundbrief']
+const FOLDERS = ['termine', 'artikel', 'gastbeitraege', 'stimmen', 'belege', 'profilbilder', 'rundbrief', 'planung']
 
 // Kasse: Kategorien und steuerliche Bereiche (gleiche Liste wie shared/utils/kasse.ts)
 const BEREICHE = [['ideell', 'Ideeller Bereich'], ['vermoegen', 'Vermögensverwaltung'], ['zweckbetrieb', 'Zweckbetrieb'], ['wirtschaftlich', 'Wirtschaftl. Geschäftsbetrieb'], ['neutral', 'Neutral (Bestand/Umbuchung)']]
@@ -387,6 +387,120 @@ const COLLECTIONS = [
       int('empfaenger_anzahl'),
       int('brevo_kampagne', { note: 'ID der Kampagne in Brevo (für Zustell-/Öffnungszahlen)' }),
       ...systemFields(),
+    ],
+  },
+
+  /* Planung (Vereinsheim → Planung): Veranstaltungen mit Schema F, Material, Kontakte */
+  {
+    collection: 'kontakte',
+    meta: { icon: 'contacts', note: 'Adressbuch des Vereins: Locations, Leihgeber*innen, Presse, Ämter … (Vereinsheim → Diverses → Kontakte).', display_template: '{{name}}' },
+    fields: [
+      idField(),
+      str('name', { required: true, width: 'half', max: 160, note: 'Organisation oder Person, z.B. „Pfadfinder*innen Königsdorf“' }),
+      str('ansprechperson', { width: 'half', max: 120 }),
+      email('email'),
+      str('telefon', { width: 'half', max: 60 }),
+      m2o('gepflegt_von', 'directus_users', { type: 'uuid', note: 'wer aus dem Verein den Draht hat', template: '{{first_name}} {{last_name}}' }),
+      text('notiz', { note: 'z.B. Konditionen, Erfahrungen' }),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'gepflegt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } }],
+  },
+  {
+    collection: 'planungen',
+    meta: { icon: 'checklist', note: 'Planung einer Veranstaltung (Vereinsheim → Planung). Punkte aus Schema F: shared/utils/planung.ts.', display_template: '{{titel}}' },
+    fields: [
+      idField(),
+      select('status', [['aktiv', 'Aktiv'], ['abgeschlossen', 'Abgeschlossen']], { def: 'aktiv' }),
+      str('titel', { required: true, max: 160 }),
+      date('datum', { note: 'Veranstaltungsdatum (leer = steht noch nicht fest)' }),
+      m2o('termin', 'termine', { note: 'Termin auf der Website (optional)', template: '{{titel}}' }),
+      markdown('notiz'),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } }],
+  },
+  {
+    collection: 'planung_punkte',
+    meta: { icon: 'task_alt', note: 'Fragen („zu klären“) und Aufgaben („zu organisieren“) einer Planung.', display_template: '{{titel}}', sort_field: 'sort' },
+    fields: [
+      idField(),
+      m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
+      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Deko'], ['verpflegung', 'Verpflegung'], ['rechtliches', 'Rechtliches'], ['presse', 'Presse & Öffentlichkeit'], ['orga', 'Orga']], { def: 'orga' }),
+      select('art', [['frage', 'Zu klären'], ['aufgabe', 'Zu organisieren']], { def: 'aufgabe' }),
+      str('titel', { required: true, max: 200 }),
+      markdown('notiz'),
+      str('hinweis', { max: 300, note: 'aus der Vorlage' }),
+      text('antwort', { note: 'Antwort auf eine Frage (Ja/Nein-Fragen: ja/nein)' }),
+      bool('janein', { note: 'Ja/Nein-Frage' }),
+      str('bedingung', { width: 'half', max: 60, note: 'Vorlage-Schlüssel einer Ja/Nein-Frage: zählt erst bei „ja“' }),
+      str('vorlage', { width: 'half', max: 60, note: 'Schlüssel aus Schema F (leer = selbst angelegt)' }),
+      bool('erledigt'),
+      bool('ausgeblendet'),
+      date('faellig', { note: 'festes Datum (sonst relativ über tage_vorher)' }),
+      int('tage_vorher', { note: 'Tage vor der Veranstaltung (negativ = danach)' }),
+      m2o('kontakt', 'kontakte', { template: '{{name}}' }),
+      { field: 'zustaendige', type: 'alias', meta: { interface: 'list-m2m', special: ['m2m'], note: 'zuständig', options: { template: '{{directus_users_id.first_name}}' } }, schema: null, alias: true },
+      { field: 'links', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: '[{ titel, url }]' }, schema: {} },
+      { field: 'dateien', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: '[{ id, name }] – Dateien im Ordner „planung“' }, schema: {} },
+      sort(),
+      ...systemFields(),
+    ],
+    relations: [
+      { field: 'planung', related_collection: 'planungen', meta: { one_field: 'punkte' }, schema: { on_delete: 'CASCADE' } },
+      { field: 'kontakt', related_collection: 'kontakte', schema: { on_delete: 'SET NULL' } },
+    ],
+  },
+  {
+    // Junction für planung_punkte.zustaendige (M2M zu directus_users)
+    collection: 'planung_punkte_personen',
+    meta: { icon: 'import_export', hidden: true, note: 'Verknüpfung Punkt ↔ zuständige Personen' },
+    fields: [
+      idField(),
+      { field: 'planung_punkte_id', type: 'integer', meta: { hidden: true }, schema: {} },
+      { field: 'directus_users_id', type: 'uuid', meta: { hidden: true }, schema: {} },
+    ],
+    relations: [
+      { field: 'planung_punkte_id', related_collection: 'planung_punkte', meta: { one_field: 'zustaendige', junction_field: 'directus_users_id', sort_field: null, one_deselect_action: 'delete' }, schema: { on_delete: 'CASCADE' } },
+      { field: 'directus_users_id', related_collection: 'directus_users', meta: { junction_field: 'planung_punkte_id' }, schema: { on_delete: 'CASCADE' } },
+    ],
+  },
+  {
+    collection: 'planung_kommentare',
+    meta: { icon: 'forum', note: 'Kommentare und verschickte Mails an einem Planungspunkt. Wer = user_created.', display_template: '{{text}}' },
+    fields: [
+      idField(),
+      m2o('punkt', 'planung_punkte', { required: true, template: '{{titel}}' }),
+      select('art', [['kommentar', 'Kommentar'], ['mail', 'Mail verschickt']], { def: 'kommentar' }),
+      text('text', { required: true }),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'punkt', related_collection: 'planung_punkte', schema: { on_delete: 'CASCADE' } }],
+  },
+  {
+    collection: 'planung_material',
+    meta: { icon: 'inventory_2', note: 'Material einer Planung: haben, leihen, mieten, kaufen – mit Quelle und Konditionen.', display_template: '{{was}}', sort_field: 'sort' },
+    fields: [
+      idField(),
+      m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
+      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Deko'], ['verpflegung', 'Verpflegung']], { def: 'material' }),
+      str('was', { required: true, max: 160 }),
+      str('menge', { width: 'half', max: 60 }),
+      select('art', [['haben', 'haben wir'], ['leihen', 'leihen'], ['mieten', 'mieten'], ['kaufen', 'kaufen']], { def: 'leihen' }),
+      select('status', [['idee', 'Idee'], ['angefragt', 'angefragt'], ['zugesagt', 'zugesagt'], ['da', 'da / gekauft'], ['zurueck', 'zurückgegeben']], { def: 'idee' }),
+      m2o('quelle', 'kontakte', { note: 'woher', template: '{{name}}' }),
+      str('konditionen', { max: 200, note: 'Gegenleistung, z.B. „2 Kästen Bier“' }),
+      bool('gegenleistung_erledigt'),
+      decimal('kosten', { note: '€ (geschätzt bzw. bezahlt)' }),
+      m2o('zustaendig', 'directus_users', { type: 'uuid', note: 'kümmert sich / bringt es mit', template: '{{first_name}} {{last_name}}' }),
+      text('notiz'),
+      sort(),
+      ...systemFields(),
+    ],
+    relations: [
+      { field: 'planung', related_collection: 'planungen', meta: { one_field: 'material' }, schema: { on_delete: 'CASCADE' } },
+      { field: 'quelle', related_collection: 'kontakte', schema: { on_delete: 'SET NULL' } },
+      { field: 'zustaendig', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
     ],
   },
 
@@ -1066,6 +1180,14 @@ const PERMISSIONS = {
     { collection: 'auslagen_belege', action: 'read', fields: ['*'], permissions: { auslagen_id: OWN } },
     { collection: 'auslagen_belege', action: 'update', fields: ['*'], permissions: { auslagen_id: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } } },
     ...all('verein', ['read']),
+    // Planung: alle planen mit, alle dürfen anlegen und verteilen; Kommentare nur eigene ändern
+    ...all('kontakte'),
+    ...all('planungen'),
+    ...all('planung_punkte'),
+    ...all('planung_punkte_personen'),
+    ...all('planung_material'),
+    ...all('planung_kommentare', ['create', 'read']),
+    ...all('planung_kommentare', ['update', 'delete']).map((r) => ({ ...r, permissions: OWN })),
     { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status'] },
     // Push auf den eigenen Geräten; `post` (Kontakt-Postfach) setzt nur der Vorstand
     { collection: 'push_abos', action: 'create', fields: ['endpoint', 'p256dh', 'auth', 'geraet'] },
@@ -1077,7 +1199,8 @@ const PERMISSIONS = {
     { collection: 'directus_files', action: 'update', fields: ['*'], permissions: { _or: [{ folder: { _null: true } }, { folder: { name: { _neq: 'belege' } } }, { uploaded_by: { _eq: '$CURRENT_USER' } }] } },
     { collection: 'directus_folders', action: 'read', fields: ['*'] },
     // Namen anderer (wer hat angelegt/geprüft), eigenes Konto bearbeiten (Name, Passwort, Profilbild, Tour)
-    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'tour_erledigt_am', 'app_hinweis_am'] },
+    // status + role: Auswahl der Zuständigen in der Planung (nur aktive Konten mit Rolle)
+    { collection: 'directus_users', action: 'read', fields: ['id', 'first_name', 'last_name', 'email', 'avatar', 'benutzername', 'tour_erledigt_am', 'app_hinweis_am', 'status', 'role'] },
     { collection: 'directus_users', action: 'update', fields: ['first_name', 'last_name', 'email', 'password', 'avatar', 'tour_erledigt_am', 'app_hinweis_am', 'kontoinhaber_in', 'iban'], permissions: { id: { _eq: '$CURRENT_USER' } } },
   ],
   // Vorstand bekommt zusätzlich zu Mitglied alles (Policies addieren sich)

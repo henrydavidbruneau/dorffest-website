@@ -1,0 +1,166 @@
+<script setup lang="ts">
+// Eine Zeile „Zu organisieren“ (bzw. offene Frage in „Was ist dran?“): Häkchen, Titel (öffnet die
+// Karte), Fälligkeit, Zuständige, Kommentare, Kontakt. Ohne Zuständige leuchtet „Wer macht's?“.
+import type { PlanungPunkt } from '#shared/types/planung'
+
+const props = defineProps<{ punkt: PlanungPunkt, mitBereich?: boolean }>()
+const emit = defineEmits<{ oeffnen: [] }>()
+
+const pl = usePlanungKontext()
+const { ich } = useVereinsheimIch()
+const { zeige } = useVereinsheimMeldung()
+
+const ids = computed(() => zustaendigeIds(props.punkt))
+const faellig = computed(() => faelligAm(props.punkt, pl.datum.value))
+const erledigt = computed(() => punktErledigt(props.punkt))
+const ueber = computed(() => !erledigt.value && !!faellig.value && faellig.value < heuteIso())
+const bald = computed(() => !erledigt.value && !!faellig.value && !ueber.value && tageBis(faellig.value) <= 7)
+const kommentare = computed(() => pl.kommentarAnzahl.value[props.punkt.id] ?? 0)
+
+function abhaken() {
+  const jetzt = !props.punkt.erledigt
+  pl.punktAendern(props.punkt.id, { erledigt: jetzt })
+  if (jetzt) zeige('Erledigt! 🎉')
+}
+function uebernehmen() {
+  if (!ich.value) return
+  pl.zustaendigeSetzen(props.punkt, [...ids.value, ich.value.id])
+  zeige('Super, danke dir! ✋')
+}
+</script>
+
+<template>
+  <div class="af" :class="{ 'af--fertig': erledigt, 'af--rot': ueber }">
+    <input
+      v-if="punkt.art === 'aufgabe'"
+      type="checkbox"
+      class="af__haken"
+      :checked="punkt.erledigt"
+      :aria-label="`${punkt.titel} erledigt`"
+      @change="abhaken"
+    >
+    <span v-else class="af__frage" aria-hidden="true">?</span>
+    <button type="button" class="af__titel" @click="emit('oeffnen')">
+      <span v-if="mitBereich" class="af__bereich">{{ bereichName(punkt.bereich) }}</span>
+      {{ punkt.titel }}
+    </button>
+    <span class="af__meta">
+      <span v-if="faellig" class="af__datum" :class="{ 'af__datum--rot': ueber, 'af__datum--bald': bald }">{{ faelligText(faellig) }}</span>
+      <span v-if="punkt.kontakt" class="af__symbol" title="mit Kontakt">☎</span>
+      <span v-if="punkt.links?.length || punkt.dateien?.length" class="af__symbol" title="Links/Dateien">📎</span>
+      <span v-if="kommentare" class="af__symbol" :title="`${kommentare} Einträge im Verlauf`">💬 {{ kommentare }}</span>
+      <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="26" />
+      <button v-else-if="!erledigt" type="button" class="af__wer" @click="uebernehmen">Wer macht’s? <span aria-hidden="true">✋</span></button>
+    </span>
+  </div>
+</template>
+
+<style scoped>
+.af {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.6rem;
+  background: var(--farbe-weiss);
+}
+
+.af--rot {
+  border-color: #e9b1a8;
+  background: #fff7f5;
+}
+
+.af__haken {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: #1f7a3a;
+  cursor: pointer;
+}
+
+.af__frage {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--farbe-gelb);
+  font-size: 0.8rem;
+  font-weight: var(--gewicht-text-fett);
+}
+
+.af__titel {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--groesse-s);
+  text-align: left;
+  cursor: pointer;
+}
+
+.af__titel:hover {
+  color: var(--farbe-lila);
+  text-decoration: underline;
+}
+
+.af--fertig .af__titel {
+  color: var(--vh-gedaempft);
+  text-decoration: line-through;
+}
+
+.af__bereich {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--farbe-creme);
+  border: 1px solid var(--vh-rand);
+  font-size: 0.72rem;
+  color: var(--vh-gedaempft);
+  text-decoration: none;
+  vertical-align: 0.1em;
+}
+
+.af__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.af__datum--bald {
+  color: var(--farbe-orange-text);
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.af__datum--rot {
+  color: #a1260d;
+  font-weight: var(--gewicht-text-fett);
+}
+
+.af__wer {
+  padding: 0.15rem 0.6rem;
+  border: 1.5px dashed var(--farbe-orange);
+  border-radius: 999px;
+  background: #fff6ea;
+  color: var(--farbe-orange-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: var(--gewicht-text-mittel);
+  cursor: pointer;
+}
+
+.af__wer:hover {
+  border-style: solid;
+}
+</style>

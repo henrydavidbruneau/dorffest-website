@@ -18,7 +18,6 @@ onMounted(() => ich.value?.vorstand && mk.laden().catch(() => {}))
 // gelesen? – aus der Eingangsliste (Markierungen kennen nur die Message-ID)
 const ungelesen = (messageId: string) => post.listen.value.eingang?.mails.some(m => m.messageId === messageId && !m.gelesen) ?? false
 
-interface Post { art: 'antrag' | 'vorschlag' | 'gastbeitrag' | 'leserbrief' | 'anmeldung', titel: string, von: string, wann: string, to: string }
 interface Auslage { id: number, titel: string, betrag: string | number, status: string, datum: string }
 interface Termin { id: number, titel: string, slug: string, beginn: string, ort: string | null }
 
@@ -26,11 +25,9 @@ const WOCHE = { _gte: '$NOW(-7 days)' }
 
 const { data } = useAsyncData('vh-dashboard', async () => {
   const neu = (c: string, f: object) => vh.anzahl(c, f as Record<string, unknown>).catch(() => 0)
-  function neueste<T>(c: string, fields: string, filter: object = {}) {
-    return vh.liste<T & { date_created: string }>(c, { fields: `${fields},date_created`, filter, sort: '-date_created', limit: 4 }).catch(() => [])
-  }
 
-  const [naechster, neuIn] = await Promise.all([
+
+  const [naechster, neuIn, planung] = await Promise.all([
     // alle veröffentlichten mit Datum; regelmäßige haben ihr erstes Datum gespeichert → nächstes ausrechnen
     vh.liste<Termin & { ende: string | null, wiederholung?: string | null, wiederholung_bis?: string | null }>('termine', { fields: '*', filter: { status: { _eq: 'published' }, beginn: { _nnull: true } } }).catch(() => []),
     Promise.all([
@@ -42,29 +39,18 @@ const { data } = useAsyncData('vh-dashboard', async () => {
       neu('auslagen', { status: { _eq: 'eingereicht' } }),
       ich.value?.vorstand ? neu('mitgliedsantraege', { status: { _eq: 'eingereicht' } }) : Promise.resolve(0),
     ]),
+    // Planung: meine offenen Aufgaben + die nächste Veranstaltung in Planung
+    Promise.all([
+      neu('planung_punkte', { _and: [{ zustaendige: { directus_users_id: { _eq: '$CURRENT_USER' } } }, { erledigt: { _eq: false } }, { ausgeblendet: { _eq: false } }, { art: { _eq: 'aufgabe' } }, { planung: { status: { _eq: 'aktiv' } } }] }),
+      vh.liste<{ id: number, titel: string, datum: string | null }>('planungen', { fields: 'id,titel,datum', filter: { status: { _eq: 'aktiv' } }, sort: 'datum', limit: 1 }).catch(() => []),
+    ]),
   ])
 
-  // Vorstand: was zuletzt über die Website reinkam · Mitglieder: eigene Einreichungen in der Kasse
-  let eingaenge: Post[] = []
+  // Vorstand: Postfach holen (gemerkt für die Post-Seite) · Mitglieder: eigene Einreichungen in der Kasse
   let auslagen: Auslage[] = []
   if (ich.value?.vorstand) {
-    // echtes Kontakt-Postfach, falls angeschlossen (gemerkt für die Post-Seite) – sonst die Eingänge über die Website
-    if (!post.listen.value.eingang) await post.aktualisieren('eingang')
-    else post.aktualisieren('eingang')
-    const [antraege, vorschlaege, gast, briefe, anmeldungen] = await Promise.all([
-      neueste<{ vorname: string, nachname: string, art: string }>('mitgliedsantraege', 'vorname,nachname,art'),
-      neueste<{ name: string, idee: string }>('vorschlaege', 'name,idee'),
-      neueste<{ autor_in: string, titel: string }>('gastbeitraege', 'autor_in,titel'),
-      neueste<{ name: string, text: string }>('leserbriefe', 'name,text'),
-      neueste<{ name: string, personen: number, termin: { id: number, titel: string } | null }>('anmeldungen', 'name,personen,termin.id,termin.titel'),
-    ])
-    eingaenge = [
-      ...antraege.map(a => ({ art: 'antrag' as const, titel: `Mitgliedsantrag (${a.art === 'regulaer' ? 'regulär' : 'Förder'})`, von: `${a.vorname} ${a.nachname}`, wann: a.date_created, to: '/vereinsheim/mitglieder' })),
-      ...vorschlaege.map(v => ({ art: 'vorschlag' as const, titel: v.idee, von: v.name, wann: v.date_created, to: '/vereinsheim/ideensammlung' })),
-      ...gast.map(g => ({ art: 'gastbeitrag' as const, titel: `Gastbeitrag: ${g.titel}`, von: g.autor_in, wann: g.date_created, to: '/vereinsheim/dorfanzeiger?reiter=gastbeitraege' })),
-      ...briefe.map(b => ({ art: 'leserbrief' as const, titel: `Leserbrief: ${b.text}`, von: b.name, wann: b.date_created, to: '/vereinsheim/dorfanzeiger?reiter=leserbriefe' })),
-      ...anmeldungen.map(a => ({ art: 'anmeldung' as const, titel: `Anmeldung: ${a.termin?.titel ?? 'Termin'}${a.personen > 1 ? ` (${a.personen} Pers.)` : ''}`, von: a.name, wann: a.date_created, to: a.termin ? `/vereinsheim/termine/${a.termin.id}/anmeldungen` : '/vereinsheim/termine' })),
-    ].sort((a, b) => Date.parse(b.wann) - Date.parse(a.wann)).slice(0, 5)
+    if (!post.listen.value.eingang) await post.aktualisieren('eingang').catch(() => {})
+    else post.aktualisieren('eingang').catch(() => {})
   }
   else {
     auslagen = await vh.liste<Auslage>('auslagen', { fields: 'id,titel,betrag,status,datum', sort: '-date_created', limit: 4 }).catch(() => [])
@@ -76,7 +62,7 @@ const { data } = useAsyncData('vh-dashboard', async () => {
     .map(t => ({ ...t, beginn: naechstesVorkommen(t, jetzt)?.beginn ?? t.beginn }))
     .filter(t => Date.parse(t.beginn) >= jetzt)
     .sort((a, b) => Date.parse(a.beginn) - Date.parse(b.beginn))
-  return { naechster: kommend[0] ?? null, post: eingaenge, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege } }
+  return { naechster: kommend[0] ?? null, planung: { meine: planung[0], naechste: planung[1][0] ?? null }, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege } }
 }, { server: false })
 
 // Begrüßung je nach Tageszeit: Spruch als Überschrift, Name hervorgehoben
@@ -102,15 +88,18 @@ function seit(iso: string) {
   return datumLang(iso)
 }
 
-const POST_ICON = { antrag: 'mitglieder', vorschlag: 'ideen', gastbeitrag: 'dorfanzeiger', leserbrief: 'post', anmeldung: 'termine' } as const
-
-interface Kachel { titel: string, text: string, to: string, link: string, icon: 'termine' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder', neu: boolean, tape: 'links' | 'mitte' | 'rechts', farbe: 'gelb' | 'flieder' }
+interface Kachel { titel: string, text: string, to: string, link: string, icon: 'termine' | 'planung' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder', neu: boolean, tape: 'links' | 'mitte' | 'rechts', farbe: 'gelb' | 'flieder' }
 
 const kacheln = computed<Kachel[]>(() => {
   const n = data.value?.neu
   const t = data.value?.naechster
+  const pl = data.value?.planung
+  const planText = pl?.meine
+    ? `${pl.meine === 1 ? 'Eine Aufgabe wartet' : `${pl.meine} Aufgaben warten`} auf dich.`
+    : pl?.naechste ? `${pl.naechste.titel}: ${countdownText(pl.naechste.datum)}.` : 'ToDos, Material und Kontakte für Veranstaltungen.'
   return [
     { titel: 'Termine', text: t ? `Als Nächstes: ${t.titel} am ${tagMonat(t.beginn)}.` : 'Gerade ist nichts geplant.', to: '/vereinsheim/termine', link: 'Zum Klemmbrett', icon: 'termine', neu: !!n?.anmeldungen, tape: 'links', farbe: 'gelb' },
+    { titel: 'Planung', text: planText, to: '/vereinsheim/planung', link: pl?.meine ? 'Meine Aufgaben' : 'Zur Planung', icon: 'planung', neu: !!pl?.meine, tape: 'rechts', farbe: 'flieder' },
     { titel: 'Dorfanzeiger', text: 'Artikel schreiben, Leserbriefe lesen, Gastbeiträge prüfen.', to: '/vereinsheim/dorfanzeiger', link: 'Zum Redaktionstisch', icon: 'dorfanzeiger', neu: !!(n?.gastbeitraege || n?.leserbriefe), tape: 'mitte', farbe: 'flieder' },
     { titel: 'Ideensammlung', text: 'Vorschläge von außen, die Ideenwand und das Plenum.', to: '/vereinsheim/ideensammlung', link: 'Ideen sortieren', icon: 'ideen', neu: !!(n?.vorschlaege || n?.ideen), tape: 'rechts', farbe: 'gelb' },
     { titel: 'Über uns', text: 'Stimmen aus dem Verein und die Fragen auf der Startseite.', to: '/vereinsheim/ueber-uns', link: 'Stimmen & Fragen', icon: 'ueber', neu: false, tape: 'links', farbe: 'flieder' },
@@ -177,17 +166,7 @@ const STEMPEL: Record<string, string> = { eingereicht: 'eingereicht', genehmigt:
           </template>
           <template v-else-if="ich?.vorstand">
             <p class="dash__karte-titel"><VereinsheimIcon name="post" class="dash__karte-icon" /> Neue Post</p>
-            <ul v-if="data?.post.length" class="dash__post">
-              <li v-for="(p, i) in data.post" :key="i">
-                <NuxtLink :to="p.to" class="dash__post-link">
-                  <VereinsheimIcon :name="POST_ICON[p.art]" class="dash__post-icon" />
-                  <span class="dash__post-text"><strong>{{ p.von }}</strong> · {{ p.titel }}</span>
-                  <span class="dash__post-zeit">{{ seit(p.wann) }}</span>
-                </NuxtLink>
-              </li>
-            </ul>
-            <p v-else class="dash__leer">Der Briefkasten ist leer.</p>
-            <p class="dash__karte-hinweis">Was über die Website reinkommt: Anträge, Vorschläge, Gastbeiträge, Leserbriefe, Anmeldungen.</p>
+            <p class="dash__leer">Das Postfach ist gerade nicht erreichbar. Schau direkt in der Post nach.</p>
           </template>
           <template v-else>
             <p class="dash__karte-titel"><VereinsheimIcon name="kasse" class="dash__karte-icon" /> Deine Einreichungen</p>

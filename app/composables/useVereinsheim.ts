@@ -37,6 +37,8 @@ export const vh = {
   liste: <T>(collection: string, query: Abfrage = {}) => anfrage<T[]>(`items/${collection}`, { query: { limit: -1, ...query } }),
   eins: <T>(collection: string, id: number | string, query: Abfrage = {}) => anfrage<T>(`items/${collection}/${id}`, { query }),
   anlegen: <T>(collection: string, daten: Abfrage) => anfrage<T>(`items/${collection}`, { method: 'POST', body: daten }),
+  /** mehrere Einträge auf einmal anlegen */
+  anlegenViele: <T>(collection: string, daten: Abfrage[]) => anfrage<T[]>(`items/${collection}`, { method: 'POST', body: daten }),
   aendern: <T>(collection: string, id: number | string, daten: Abfrage) => anfrage<T>(`items/${collection}/${id}`, { method: 'PATCH', body: daten }),
   loeschen: (collection: string, id: number | string) => anfrage<null>(`items/${collection}/${id}`, { method: 'DELETE' }),
   /** Singletons (z.B. `verein`): lesen und ändern ohne ID */

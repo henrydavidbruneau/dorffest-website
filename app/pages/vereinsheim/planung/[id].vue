@@ -1,0 +1,297 @@
+<script setup lang="ts">
+// Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown, darunter
+// Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Was ist dran?“ (alles Offene
+// nach Fälligkeit), „Material“ (ganze Liste, Einkaufsliste) und „Notizen“.
+// ?punkt=ID öffnet eine Karte direkt (Push-Benachrichtigungen verlinken so).
+import type { PlanungPunkt } from '#shared/types/planung'
+
+definePageMeta({ layout: 'vereinsheim', middleware: 'vereinsheim' })
+
+const route = useRoute()
+const router = useRouter()
+const id = Number(route.params.id)
+const pl = usePlanung(id)
+provide(PLANUNG_KEY, pl)
+const { planung, punkte, stand, laedt, nichtGefunden } = pl
+const { ich } = useVereinsheimIch()
+const { laden: personenLaden } = usePlanungPersonen()
+const { laden: kontakteLaden } = useKontakte()
+const { zeige, fehler } = useVereinsheimMeldung()
+
+useSeoMeta({ title: () => `${planung.value?.titel ?? 'Planung'} · Vereinsheim`, robots: 'noindex, nofollow' })
+
+onMounted(async () => {
+  await Promise.all([pl.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => [])])
+  // Bereiche mit Offenem aufklappen, fertige zu
+  for (const b of stand.value.bereiche) offen[b.bereich] = !b.fertig || b.gesamt === 0
+})
+
+// ---------- Reiter ----------
+const reiter = ref('bereiche')
+const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p)))
+const reiterListe = computed(() => [
+  { key: 'bereiche', text: 'Bereiche' },
+  { key: 'dran', text: 'Was ist dran?', anzahl: stand.value.ueberfaellig || undefined },
+  { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
+  { key: 'notizen', text: 'Notizen' },
+])
+
+// ---------- Bereiche auf/zu, Sprung aus der Wimpelkette ----------
+const offen = reactive<Record<string, boolean>>({})
+async function zuBereich(b: PlanungBereich) {
+  reiter.value = 'bereiche'
+  offen[b] = true
+  await nextTick()
+  document.getElementById(`bereich-${b}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+}
+
+// ---------- Karte öffnen ----------
+const offenerPunkt = computed<number | null>({
+  get: () => (route.query.punkt ? Number(route.query.punkt) : null),
+  set: (wert) => {
+    const { punkt: _weg, ...rest } = route.query
+    router.replace({ query: wert ? { ...rest, punkt: String(wert) } : rest })
+  },
+})
+
+// ---------- Was ist dran? ----------
+const nurMeine = ref(false)
+const dranGruppen = computed(() => {
+  const heute = heuteIso()
+  const liste = offenePunkte.value
+    .filter(p => !nurMeine.value || (ich.value && zustaendigeIds(p).includes(ich.value.id)))
+    .map(p => ({ p, f: faelligAm(p, pl.datum.value) }))
+    .sort((a, b) => (a.f ?? '9999').localeCompare(b.f ?? '9999'))
+  const gruppen: { titel: string, punkte: PlanungPunkt[], rot?: boolean }[] = [
+    { titel: 'Überfällig', punkte: liste.filter(x => x.f && x.f < heute).map(x => x.p), rot: true },
+    { titel: 'Diese Woche', punkte: liste.filter(x => x.f && x.f >= heute && tageBis(x.f) <= 7).map(x => x.p) },
+    { titel: 'Die nächsten Wochen', punkte: liste.filter(x => x.f && tageBis(x.f) > 7 && tageBis(x.f) <= 35).map(x => x.p) },
+    { titel: 'Später', punkte: liste.filter(x => x.f && tageBis(x.f) > 35).map(x => x.p) },
+    { titel: 'Ohne Datum', punkte: liste.filter(x => !x.f).map(x => x.p) },
+  ]
+  return gruppen.filter(g => g.punkte.length)
+})
+const ohneZustaendige = computed(() => offenePunkte.value.filter(p => p.art === 'aufgabe' && !zustaendigeIds(p).length).length)
+
+// ---------- Planung bearbeiten ----------
+const bearbeiten = reactive({ offen: false, titel: '', datum: '' })
+function bearbeitenStarten() {
+  Object.assign(bearbeiten, { offen: true, titel: planung.value?.titel ?? '', datum: planung.value?.datum ?? '' })
+}
+async function bearbeitenSpeichern() {
+  if (!bearbeiten.titel.trim()) return fehler({ statusMessage: 'Wie heißt die Veranstaltung?' })
+  await pl.planungAendern({ titel: bearbeiten.titel.trim(), datum: bearbeiten.datum || null })
+  bearbeiten.offen = false
+}
+async function abschliessen() {
+  const fertig = planung.value?.status === 'abgeschlossen'
+  if (!fertig && !window.confirm('Planung abschließen? Sie wandert in „Abgeschlossen“ und bleibt als Vorlage erhalten.')) return
+  await pl.planungAendern({ status: fertig ? 'aktiv' : 'abgeschlossen' })
+  zeige(fertig ? 'Wieder aktiv.' : 'Abgeschlossen. Danke an alle! 💜')
+}
+
+// Notizen
+const notiz = ref<string | null>(null)
+watch(planung, (p) => {
+  if (p && notiz.value === null) notiz.value = p.notiz ?? ''
+})
+const notizGeaendert = computed(() => (notiz.value ?? '') !== (planung.value?.notiz ?? ''))
+async function notizSpeichern() {
+  await pl.planungAendern({ notiz: notiz.value?.trim() || null })
+  zeige('Notizen gespeichert.')
+}
+
+const terminInfo = computed(() => (typeof planung.value?.termin === 'object' ? planung.value?.termin : null))
+const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${planung.value.datum}T12:00:00Z`) : 'Datum steht noch nicht fest'))
+</script>
+
+<template>
+  <div class="pb">
+    <p v-if="laedt" class="vh-leer">Wird geladen …</p>
+    <div v-else-if="nichtGefunden || !planung" class="vh-karte vh-leer">
+      Diese Planung gibt es nicht (mehr). <NuxtLink to="/vereinsheim/planung">Zur Übersicht</NuxtLink>
+    </div>
+    <template v-else>
+      <VereinsheimKopf :titel="planung.titel" :zurueck="{ to: '/vereinsheim/planung', text: 'Alle Planungen' }">
+        <template #meta>
+          <span>{{ datumText }}</span>
+          <template v-if="terminInfo"> · <NuxtLink :to="`/vereinsheim/termine/${terminInfo.id}`" class="pb__termin">Termin auf der Website</NuxtLink></template>
+        </template>
+        <BasisKnopf variante="hell" groesse="klein" @click="bearbeitenStarten">Bearbeiten</BasisKnopf>
+        <BasisKnopf variante="hell" groesse="klein" @click="abschliessen">{{ planung.status === 'abgeschlossen' ? 'Wieder öffnen' : 'Abschließen' }}</BasisKnopf>
+      </VereinsheimKopf>
+
+      <form v-if="bearbeiten.offen" class="vh-karte pb__bearbeiten" @submit.prevent="bearbeitenSpeichern">
+        <BasisFeld v-model="bearbeiten.titel" label="Veranstaltung" name="titel" required :maxlength="160" />
+        <BasisFeld v-model="bearbeiten.datum" label="Datum" name="datum" type="date" hinweis="Fristen „x Wochen vorher“ wandern mit" />
+        <div class="pb__knoepfe">
+          <BasisKnopf type="submit" groesse="klein">Speichern</BasisKnopf>
+          <button type="button" class="vh-aktion" @click="bearbeiten.offen = false">Abbrechen</button>
+        </div>
+      </form>
+
+      <section class="vh-karte pb__fortschritt" aria-label="Fortschritt">
+        <div class="pb__zaehler">
+          <p class="pb__countdown handschrift">{{ countdownText(planung.datum) }}</p>
+          <p class="pb__summe">
+            <strong>{{ stand.erledigt }}</strong> von {{ stand.gesamt }} erledigt
+            <span v-if="stand.ueberfaellig" class="pb__rot"> · {{ stand.ueberfaellig }} überfällig</span>
+            <span v-if="ohneZustaendige"> · {{ ohneZustaendige }} ohne Zuständige</span>
+          </p>
+        </div>
+        <VereinsheimPlanungWimpelkette :stand="stand" @bereich="zuBereich" />
+      </section>
+
+      <VereinsheimReiter v-model="reiter" :reiter="reiterListe" class="pb__reiter" />
+
+      <div v-if="reiter === 'bereiche'" class="pb__bereiche">
+        <VereinsheimPlanungBereich
+          v-for="b in PLANUNG_BEREICHE"
+          :key="b.schluessel"
+          :bereich="b.schluessel"
+          :offen="!!offen[b.schluessel]"
+          @umschalten="offen[b.schluessel] = !offen[b.schluessel]"
+          @oeffnen="offenerPunkt = $event"
+        />
+      </div>
+
+      <div v-else-if="reiter === 'dran'" class="pb__dran">
+        <label class="pb__meine">
+          <input v-model="nurMeine" type="checkbox"> Nur meine
+        </label>
+        <p v-if="!dranGruppen.length" class="vh-karte vh-leer">{{ nurMeine ? 'Bei dir ist gerade nichts offen. 🎉' : 'Alles erledigt! 🎉' }}</p>
+        <section v-for="g in dranGruppen" :key="g.titel" class="pb__gruppe">
+          <h2 class="pb__gruppentitel" :class="{ 'pb__rot': g.rot }">{{ g.titel }} <span>{{ g.punkte.length }}</span></h2>
+          <ul class="pb__liste">
+            <li v-for="p in g.punkte" :key="p.id">
+              <VereinsheimPlanungAufgabe :punkt="p" mit-bereich @oeffnen="offenerPunkt = p.id" />
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div v-else-if="reiter === 'material'" class="vh-karte">
+        <VereinsheimPlanungMaterialListe />
+      </div>
+
+      <div v-else class="vh-karte pb__notizen">
+        <VereinsheimMarkdownFeld v-model="notiz" label="Notizen zur Veranstaltung" hinweis="Ablaufplan, Absprachen, Ideen – alles, was keine Aufgabe ist." />
+        <BasisKnopf groesse="klein" :disabled="!notizGeaendert" @click="notizSpeichern">Speichern</BasisKnopf>
+      </div>
+
+      <VereinsheimPlanungPunktDialog v-if="offenerPunkt" :punkt-id="offenerPunkt" @zu="offenerPunkt = null" />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.pb {
+  display: grid;
+  gap: var(--abstand-m);
+}
+
+.pb > :deep(.vh-kopf) {
+  margin-bottom: 0;
+}
+
+.pb__termin {
+  color: inherit;
+}
+
+.pb__bearbeiten {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  align-items: end;
+  gap: var(--abstand-s);
+}
+
+@media (max-width: 40rem) {
+  .pb__bearbeiten {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pb__knoepfe {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.pb__fortschritt {
+  display: grid;
+  gap: var(--abstand-s);
+  overflow: hidden;
+}
+
+.pb__zaehler {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.pb__countdown {
+  margin: 0;
+  font-size: var(--groesse-hand-xl);
+  line-height: 1;
+  color: var(--farbe-lila);
+}
+
+.pb__summe {
+  margin: 0;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.pb__rot {
+  color: #a1260d;
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.pb__bereiche,
+.pb__dran {
+  display: grid;
+  gap: var(--abstand-s);
+}
+
+.pb__meine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  justify-self: end;
+  font-size: var(--groesse-xs);
+  cursor: pointer;
+}
+
+.pb__gruppentitel {
+  margin: 0 0 0.5rem;
+  font-family: var(--schrift-text);
+  font-size: var(--groesse-s);
+  font-weight: var(--gewicht-text-fett);
+  color: var(--farbe-lila);
+}
+
+.pb__gruppentitel span {
+  font-weight: var(--gewicht-text-normal);
+  color: var(--vh-gedaempft);
+}
+
+.pb__liste {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pb__notizen {
+  display: grid;
+  gap: var(--abstand-s);
+  justify-items: start;
+}
+
+.pb__notizen > :first-child {
+  width: 100%;
+}
+</style>

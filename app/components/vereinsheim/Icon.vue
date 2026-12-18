@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Strichzeichnungen für die Kacheln im Vereinsheim (wie mit dem Filzstift gemalt)
-defineProps<{ name: 'termine' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder' | 'neu' | 'post' | 'konto' }>()
+defineProps<{ name: 'termine' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder' | 'neu' | 'post' | 'konto' | 'planung' }>()
 </script>
 
 <template>
@@ -37,6 +37,10 @@ defineProps<{ name: 'termine' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | '
     <template v-else-if="name === 'neu'">
       <circle cx="24" cy="24" r="17" />
       <path d="M24 16v16M16 24h16" />
+    </template>
+    <template v-else-if="name === 'planung'">
+      <path d="M4 10q20 10 40 0" />
+      <path d="M9 12.5l3 13 4-11M21 15l3 13 3-13M32 14.5l4 11 3-13" />
     </template>
     <template v-else-if="name === 'post'">
       <rect x="6" y="12" width="36" height="25" rx="3" />

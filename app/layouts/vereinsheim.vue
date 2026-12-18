@@ -12,6 +12,7 @@ const slug = (to: string) => to.split('/').pop() || 'dashboard'
 const reiter = computed<Reiter[]>(() => [
   { text: 'Dashboard', to: '/vereinsheim' },
   { text: 'Termine', to: '/vereinsheim/termine' },
+  { text: 'Planung', to: '/vereinsheim/planung' },
   { text: 'Dorfanzeiger', to: '/vereinsheim/dorfanzeiger' },
   { text: 'Kasse', to: '/vereinsheim/kassenbuch' },
   ...(ich.value?.vorstand ? [{ text: 'Post', to: '/vereinsheim/post' }] : []),
@@ -19,6 +20,7 @@ const reiter = computed<Reiter[]>(() => [
 // seltener gebraucht: unter „Diverses“
 const diverses = computed<Reiter[]>(() => [
   { text: 'Ideensammlung', to: '/vereinsheim/ideensammlung' },
+  { text: 'Kontakte', to: '/vereinsheim/kontakte' },
   { text: 'Verteiler', to: '/vereinsheim/verteiler' },
   { text: 'Über uns', to: '/vereinsheim/ueber-uns' },
   ...(ich.value?.vorstand ? [{ text: 'Mitglieder', to: '/vereinsheim/mitglieder' }] : []),

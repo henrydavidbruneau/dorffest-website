@@ -1,0 +1,278 @@
+// Planung von Veranstaltungen im Vereinsheim: feste Bereiche, Schema F (Vorlage mit Fragen und
+// Aufgaben je Bereich) und die Fortschritts-Rechnung für die Wimpelkette.
+//
+// Schema F: Beim Anlegen einer Planung entstehen alle Punkte aus PLANUNG_VORLAGE. Fragen werden
+// mit einer Antwort „abgehakt“. Ja/Nein-Fragen können Aufgaben freischalten (`bedingung` = Schlüssel
+// der Frage): Die Aufgabe zählt erst mit, wenn die Frage mit „ja“ beantwortet ist.
+// Fälligkeit: `tage_vorher` relativ zum Veranstaltungsdatum (negativ = danach), außer es ist ein
+// festes Datum `faellig` gesetzt. So wandern die Fristen mit, wenn sich das Datum ändert.
+import type { PlanungMaterial, PlanungPunkt } from '../types/planung'
+
+export const PLANUNG_BEREICHE = [
+  { schluessel: 'ort', name: 'Ort', kurz: 'Ort' },
+  { schluessel: 'programm', name: 'Programm', kurz: 'Programm' },
+  { schluessel: 'material', name: 'Material & Technik', kurz: 'Material' },
+  { schluessel: 'deko', name: 'Deko', kurz: 'Deko' },
+  { schluessel: 'verpflegung', name: 'Verpflegung', kurz: 'Essen' },
+  { schluessel: 'rechtliches', name: 'Rechtliches', kurz: 'Recht' },
+  { schluessel: 'presse', name: 'Presse & Öffentlichkeit', kurz: 'Presse' },
+  { schluessel: 'orga', name: 'Orga', kurz: 'Orga' },
+] as const
+
+export type PlanungBereich = typeof PLANUNG_BEREICHE[number]['schluessel']
+
+export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? b
+
+/** Bereiche mit eigener Materialliste (dort steht „+ Material“) */
+export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung', 'programm', 'ort']
+
+export const MATERIAL_ARTEN = [
+  { schluessel: 'haben', name: 'haben wir' },
+  { schluessel: 'leihen', name: 'leihen' },
+  { schluessel: 'mieten', name: 'mieten' },
+  { schluessel: 'kaufen', name: 'kaufen' },
+] as const
+export type MaterialArt = typeof MATERIAL_ARTEN[number]['schluessel']
+
+export const MATERIAL_STATUS = [
+  { schluessel: 'idee', name: 'Idee' },
+  { schluessel: 'angefragt', name: 'angefragt' },
+  { schluessel: 'zugesagt', name: 'zugesagt' },
+  { schluessel: 'da', name: 'da' },
+  { schluessel: 'zurueck', name: 'zurückgegeben' },
+] as const
+export type MaterialStatus = typeof MATERIAL_STATUS[number]['schluessel']
+
+/** Bei „kaufen“ heißt „da“ = gekauft */
+export function materialStatusName(status: MaterialStatus, art: MaterialArt) {
+  if (art === 'kaufen' && status === 'da') return 'gekauft'
+  if (art === 'kaufen' && status === 'zugesagt') return 'wird gekauft'
+  return MATERIAL_STATUS.find(s => s.schluessel === status)?.name ?? status
+}
+
+/** Status, die für eine Art Sinn ergeben (Zurückgeben gibt es nur bei Leihen/Mieten) */
+export function materialStatusFuer(art: MaterialArt): MaterialStatus[] {
+  if (art === 'haben') return ['idee', 'da']
+  if (art === 'kaufen') return ['idee', 'zugesagt', 'da']
+  return ['idee', 'angefragt', 'zugesagt', 'da', 'zurueck']
+}
+
+export interface VorlagePunkt {
+  schluessel: string
+  bereich: PlanungBereich
+  art: 'frage' | 'aufgabe'
+  titel: string
+  /** kleiner Hinweis unter dem Titel */
+  hinweis?: string
+  /** Ja/Nein-Frage */
+  janein?: boolean
+  /** Aufgabe zählt erst, wenn diese Frage mit „ja“ beantwortet ist */
+  bedingung?: string
+  /** Tage vor der Veranstaltung (negativ = danach) */
+  tage?: number
+}
+
+const PRUEFEN = 'Fristen sind Erfahrungswerte, bitte im Einzelfall prüfen.'
+
+/** Schema F – gilt für jede neue Planung. Ergänzen: einfach hier eintragen (neue Schlüssel!). */
+export const PLANUNG_VORLAGE: VorlagePunkt[] = [
+  // Ort
+  { schluessel: 'ort_wo', bereich: 'ort', art: 'frage', titel: 'Wo findet es statt?' },
+  { schluessel: 'ort_strom', bereich: 'ort', art: 'frage', titel: 'Gibt es Strom – wo und wie viel?' },
+  { schluessel: 'ort_toiletten', bereich: 'ort', art: 'frage', titel: 'Gibt es Toiletten?' },
+  { schluessel: 'ort_barrierefrei', bereich: 'ort', art: 'frage', titel: 'Ist der Ort barrierefrei erreichbar?' },
+  { schluessel: 'ort_wetter', bereich: 'ort', art: 'frage', titel: 'Was machen wir bei schlechtem Wetter?' },
+  { schluessel: 'ort_aufbau', bereich: 'ort', art: 'frage', titel: 'Ab wann aufbauen, bis wann abbauen?' },
+  { schluessel: 'ort_zusage', bereich: 'ort', art: 'aufgabe', titel: 'Ort verbindlich zusagen lassen', tage: 42 },
+  { schluessel: 'ort_schluessel', bereich: 'ort', art: 'aufgabe', titel: 'Schlüssel und Übergabe klären', tage: 7 },
+
+  // Programm
+  { schluessel: 'prog_kern', bereich: 'programm', art: 'frage', titel: 'Was ist der Kern der Veranstaltung?' },
+  { schluessel: 'prog_moderation', bereich: 'programm', art: 'frage', titel: 'Wer moderiert?' },
+  { schluessel: 'prog_anliegen', bereich: 'programm', art: 'frage', titel: 'Gibt es ein Anliegen, z.B. Spenden sammeln?', janein: true },
+  { schluessel: 'prog_anliegen_text', bereich: 'programm', art: 'aufgabe', titel: 'Ansprache zum Anliegen vorbereiten', bedingung: 'prog_anliegen', tage: 7 },
+  { schluessel: 'prog_mitwirkende', bereich: 'programm', art: 'aufgabe', titel: 'Mitwirkende anfragen', tage: 35 },
+  { schluessel: 'prog_ablauf', bereich: 'programm', art: 'aufgabe', titel: 'Ablaufplan erstellen', tage: 14 },
+  { schluessel: 'prog_moderationstext', bereich: 'programm', art: 'aufgabe', titel: 'Moderation vorbereiten', tage: 5 },
+
+  // Material & Technik
+  { schluessel: 'mat_technik', bereich: 'material', art: 'frage', titel: 'Welche Technik brauchen wir (Ton, Licht, Leinwand)?' },
+  { schluessel: 'mat_eigen', bereich: 'material', art: 'frage', titel: 'Was haben wir selbst im Lager?' },
+  { schluessel: 'mat_transport', bereich: 'material', art: 'aufgabe', titel: 'Abholung und Transport planen', tage: 7 },
+  { schluessel: 'mat_rueckgabe', bereich: 'material', art: 'aufgabe', titel: 'Alles zurückgeben, Gegenleistungen erledigen', tage: -3 },
+
+  // Deko
+  { schluessel: 'deko_motto', bereich: 'deko', art: 'frage', titel: 'Gibt es ein Motto oder eine Stimmung?' },
+  { schluessel: 'deko_wer', bereich: 'deko', art: 'frage', titel: 'Wer dekoriert?' },
+  { schluessel: 'deko_aufbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko aufbauen', tage: 0 },
+  { schluessel: 'deko_abbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko abbauen', tage: -1 },
+
+  // Verpflegung
+  { schluessel: 'verp_essen', bereich: 'verpflegung', art: 'frage', titel: 'Gibt es Essen?', janein: true },
+  { schluessel: 'verp_essen_orga', bereich: 'verpflegung', art: 'aufgabe', titel: 'Essen bzw. Kuchenspenden organisieren', bedingung: 'verp_essen', tage: 14 },
+  { schluessel: 'verp_ausschank', bereich: 'verpflegung', art: 'frage', titel: 'Gibt es Ausschank (Getränke gegen Geld oder Spende)?', janein: true },
+  { schluessel: 'verp_kasse', bereich: 'verpflegung', art: 'aufgabe', titel: 'Kasse und Wechselgeld für vor Ort', bedingung: 'verp_ausschank', tage: 2 },
+  { schluessel: 'verp_einkauf', bereich: 'verpflegung', art: 'aufgabe', titel: 'Einkauf erledigen', tage: 2 },
+
+  // Rechtliches
+  { schluessel: 'recht_schank', bereich: 'rechtliches', art: 'aufgabe', titel: 'Schankgenehmigung (Gestattung) beantragen', bedingung: 'verp_ausschank', tage: 28, hinweis: `Beim Ordnungsamt. ${PRUEFEN}` },
+  { schluessel: 'recht_musik', bereich: 'rechtliches', art: 'frage', titel: 'Wird öffentlich Musik gespielt oder gesungen?', janein: true },
+  { schluessel: 'recht_gema', bereich: 'rechtliches', art: 'aufgabe', titel: 'Bei der GEMA anmelden', bedingung: 'recht_musik', tage: 14, hinweis: `Vor der Veranstaltung online anmelden, danach die Setlist melden. ${PRUEFEN}` },
+  { schluessel: 'recht_oeffentlich', bereich: 'rechtliches', art: 'frage', titel: 'Findet es auf öffentlichem Grund statt?', janein: true },
+  { schluessel: 'recht_ordnungsamt', bereich: 'rechtliches', art: 'aufgabe', titel: 'Beim Ordnungsamt anmelden bzw. Sondernutzung beantragen', bedingung: 'recht_oeffentlich', tage: 28, hinweis: PRUEFEN },
+  { schluessel: 'recht_versicherung', bereich: 'rechtliches', art: 'frage', titel: 'Sind wir über die Vereinsversicherung abgedeckt?' },
+
+  // Presse & Öffentlichkeit
+  { schluessel: 'presse_zielgruppe', bereich: 'presse', art: 'frage', titel: 'Wen wollen wir erreichen?' },
+  { schluessel: 'presse_website', bereich: 'presse', art: 'aufgabe', titel: 'Termin auf der Website anlegen', tage: 35 },
+  { schluessel: 'presse_grafik', bereich: 'presse', art: 'aufgabe', titel: 'Share-Grafik erstellen', tage: 21 },
+  { schluessel: 'presse_mail', bereich: 'presse', art: 'aufgabe', titel: 'Pressemail schreiben und verschicken', tage: 21 },
+  { schluessel: 'presse_social', bereich: 'presse', art: 'aufgabe', titel: 'Social Media und Infochannel bespielen', tage: 14 },
+  { schluessel: 'presse_plakate', bereich: 'presse', art: 'aufgabe', titel: 'Plakate drucken und aufhängen', tage: 14 },
+
+  // Orga
+  { schluessel: 'orga_leitung', bereich: 'orga', art: 'frage', titel: 'Wer hat die Gesamtleitung?' },
+  { schluessel: 'orga_treffen', bereich: 'orga', art: 'aufgabe', titel: 'Orga-Treffen festlegen', tage: 42 },
+  { schluessel: 'orga_helfer', bereich: 'orga', art: 'aufgabe', titel: 'Helfer*innen für den Tag einteilen', tage: 7 },
+  { schluessel: 'orga_nachbereitung', bereich: 'orga', art: 'aufgabe', titel: 'Nachbereitung: Danke sagen, abrechnen, was lernen wir?', tage: -7 },
+]
+
+/** Punkte für eine neue Planung (ohne `planung`, die setzt der Aufrufer) */
+export function vorlagePunkte() {
+  return PLANUNG_VORLAGE.map((v, i) => ({
+    bereich: v.bereich,
+    art: v.art,
+    titel: v.titel,
+    hinweis: v.hinweis ?? null,
+    janein: !!v.janein,
+    bedingung: v.bedingung ?? null,
+    vorlage: v.schluessel,
+    tage_vorher: v.tage ?? null,
+    sort: i + 1,
+  }))
+}
+
+// ---------- Datum ----------
+
+const TAG = 86_400_000
+
+/** heute als YYYY-MM-DD in Ortszeit */
+export function heuteIso(jetzt = new Date()) {
+  return jetzt.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
+}
+
+function plusTage(iso: string, tage: number) {
+  const d = new Date(`${iso}T12:00:00Z`)
+  return new Date(d.getTime() + tage * TAG).toISOString().slice(0, 10)
+}
+
+/** Tage von heute bis `iso` (YYYY-MM-DD); negativ = vorbei */
+export function tageBis(iso: string, jetzt = new Date()) {
+  return Math.round((Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${heuteIso(jetzt)}T12:00:00Z`)) / TAG)
+}
+
+/** Fälligkeit: festes Datum, sonst relativ zum Veranstaltungsdatum */
+export function faelligAm(p: Pick<PlanungPunkt, 'faellig' | 'tage_vorher'>, datum: string | null): string | null {
+  if (p.faellig) return p.faellig.slice(0, 10)
+  if (datum && p.tage_vorher !== null && p.tage_vorher !== undefined) return plusTage(datum.slice(0, 10), -p.tage_vorher)
+  return null
+}
+
+/** „noch 12 Tage“, „morgen“, „heute!“, „vor 3 Tagen“ */
+export function countdownText(datum: string | null, jetzt = new Date()) {
+  if (!datum) return 'Datum steht noch nicht fest'
+  const t = tageBis(datum.slice(0, 10), jetzt)
+  if (t === 0) return 'heute!'
+  if (t === 1) return 'morgen!'
+  if (t > 1) return `noch ${t} Tage`
+  return t === -1 ? 'war gestern' : `war vor ${-t} Tagen`
+}
+
+/** „bis Fr 12.06.“ bzw. „3 Tage drüber“ */
+export function faelligText(iso: string, jetzt = new Date()) {
+  const t = tageBis(iso, jetzt)
+  const datum = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`)).replace(',', '')
+  if (t < 0) return `${datum} · ${t === -1 ? 'seit gestern' : `${-t} Tage`} drüber`
+  if (t === 0) return 'heute'
+  if (t === 1) return 'morgen'
+  return datum
+}
+
+// ---------- Fortschritt ----------
+
+type PunktFuerStand = Pick<PlanungPunkt, 'id' | 'bereich' | 'art' | 'antwort' | 'erledigt' | 'ausgeblendet' | 'bedingung' | 'vorlage' | 'faellig' | 'tage_vorher'>
+type MaterialFuerStand = Pick<PlanungMaterial, 'bereich' | 'art' | 'status' | 'konditionen' | 'gegenleistung_erledigt'>
+
+/** Antworten der Ja/Nein-Fragen nach Vorlage-Schlüssel */
+function antwortenNachVorlage(punkte: PunktFuerStand[]) {
+  const m = new Map<string, string>()
+  for (const p of punkte) if (p.vorlage && p.art === 'frage') m.set(p.vorlage, (p.antwort ?? '').trim().toLowerCase())
+  return m
+}
+
+/** Zählt der Punkt gerade mit? (nicht ausgeblendet, Bedingung erfüllt) */
+export function punktSichtbar(p: PunktFuerStand, punkte: PunktFuerStand[]) {
+  if (p.ausgeblendet) return false
+  if (!p.bedingung) return true
+  return antwortenNachVorlage(punkte).get(p.bedingung) === 'ja'
+}
+
+export function punktErledigt(p: Pick<PlanungPunkt, 'art' | 'antwort' | 'erledigt'>) {
+  return p.art === 'frage' ? !!p.antwort?.trim() : !!p.erledigt
+}
+
+/** Material ist „fertig“: da – nach der Veranstaltung auch zurückgegeben und Gegenleistung erledigt */
+export function materialErledigt(m: MaterialFuerStand, vorbei: boolean) {
+  const leihe = m.art === 'leihen' || m.art === 'mieten'
+  if (!vorbei) return m.status === 'da' || m.status === 'zurueck'
+  if (leihe && m.status !== 'zurueck') return false
+  if (m.konditionen?.trim() && !m.gegenleistung_erledigt) return false
+  return m.status === 'da' || m.status === 'zurueck'
+}
+
+export interface BereichStand {
+  bereich: PlanungBereich
+  gesamt: number
+  erledigt: number
+  ueberfaellig: number
+  /** 0–1; ohne Punkte = 1 */
+  anteil: number
+  fertig: boolean
+}
+
+export interface PlanungStand {
+  bereiche: BereichStand[]
+  gesamt: number
+  erledigt: number
+  ueberfaellig: number
+  anteil: number
+  startklar: boolean
+}
+
+export function planungStand(punkte: PunktFuerStand[], material: MaterialFuerStand[], datum: string | null, jetzt = new Date()): PlanungStand {
+  const heute = heuteIso(jetzt)
+  const vorbei = !!datum && datum.slice(0, 10) < heute
+  const bereiche = PLANUNG_BEREICHE.map(({ schluessel }) => {
+    const eigene = punkte.filter(p => p.bereich === schluessel && punktSichtbar(p, punkte))
+    const mat = material.filter(m => m.bereich === schluessel)
+    const gesamt = eigene.length + mat.length
+    const fertigePunkte = eigene.filter(punktErledigt).length
+    const erledigt = fertigePunkte + mat.filter(m => materialErledigt(m, vorbei)).length
+    const ueberfaellig = eigene.filter((p) => {
+      if (punktErledigt(p)) return false
+      const f = faelligAm(p, datum)
+      return !!f && f < heute
+    }).length
+    return { bereich: schluessel, gesamt, erledigt, ueberfaellig, anteil: gesamt ? erledigt / gesamt : 1, fertig: erledigt >= gesamt }
+  })
+  const gesamt = bereiche.reduce((s, b) => s + b.gesamt, 0)
+  const erledigt = bereiche.reduce((s, b) => s + b.erledigt, 0)
+  return {
+    bereiche,
+    gesamt,
+    erledigt,
+    ueberfaellig: bereiche.reduce((s, b) => s + b.ueberfaellig, 0),
+    anteil: gesamt ? erledigt / gesamt : 0,
+    startklar: gesamt > 0 && erledigt >= gesamt,
+  }
+}
