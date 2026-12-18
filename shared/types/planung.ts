@@ -34,7 +34,7 @@ export interface Planung {
   notiz: string | null
   /** Link zum Helfer*innen-Plan: /helfen/<schluessel> */
   helfer_schluessel?: string | null
-  /** Gestaltung: Dekokonzept */
+  /** Gestaltung: Gestaltungskonzept (Deko, Stimmung …) */
   dekokonzept?: string | null
   /** Gestaltung: Raumplan (Grundriss mit Elementen) */
   raumplan?: Raumplan | null
@@ -235,8 +235,10 @@ export interface HelfenOeffentlich {
     plaetze: number | null
     beschreibung: string | null
     zeiten: HelferZeit[]
-    /** nur bei „Dekorieren“: das Dekokonzept zum Aufklappen */
+    /** nur bei „Aufbau“: das Gestaltungskonzept zum Aufklappen */
     dekokonzept: string | null
+    /** nur bei „Aufbau“: der Raumplan */
+    raumplan: Raumplan | null
     helfende: { id: number, name: string, meine: boolean, zeit: string | null }[]
   }[]
   ichName: string | null

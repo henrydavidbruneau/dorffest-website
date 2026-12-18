@@ -97,8 +97,7 @@ async function hutAuf(s: SchichtVoll) {
   if (!ich.value) return
   if (await props.hf.schichtAendern(s.id, { verantwortlich: ich.value.id })) zeige(`Du hast bei „${s.titel}“ den Hut auf 🎩`)
 }
-// „Dekorieren“: zeigt Dekokonzept und Deko-Material aus der Gestaltung
-const istDekorieren = (s: PlanungSchicht) => s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren'
+// „Aufbau“: zeigt unten das Gestaltungskonzept (Text, Deko-Material, Raumplan); wer was macht, wird vor Ort eingeteilt
 const dekoMaterial = computed(() => pl.material.value.filter(m => m.bereich === 'deko'))
 const zeit = (s: PlanungSchicht) => zeitText(s)
 </script>
@@ -157,24 +156,6 @@ const zeit = (s: PlanungSchicht) => zeitText(s)
             </template>
           </p>
           <p v-if="s.beschreibung" class="hf__klein">{{ s.beschreibung }}</p>
-          <details v-if="istDekorieren(s)" class="hf__deko">
-            <summary class="hf__deko-auf">Dekokonzept, Material &amp; Raumplan</summary>
-            <p class="hf__deko-titel">Dekokonzept</p>
-            <p v-if="pl.planung.value?.dekokonzept" class="hf__konzept">{{ pl.planung.value.dekokonzept }}</p>
-            <p v-else class="hf__klein">Noch kein Konzept – steht dann hier (Bereich Gestaltung).</p>
-            <p class="hf__deko-titel">Material</p>
-            <ul v-if="dekoMaterial.length" class="hf__deko-liste">
-              <li v-for="m in dekoMaterial" :key="m.id">
-                <span>{{ m.menge ? `${m.menge} × ` : '' }}{{ m.was }}</span>
-                <span class="hf__klein">{{ materialStatusName(m.status, m.art) }}</span>
-              </li>
-            </ul>
-            <p v-else class="hf__klein">Noch nichts eingetragen.</p>
-            <template v-if="pl.planung.value?.raumplan">
-              <p class="hf__deko-titel">Raumplan</p>
-              <VereinsheimPlanungRaumplanZeichnung :plan="pl.planung.value.raumplan" class="hf__raum" />
-            </template>
-          </details>
           <div v-for="f in fenster(s)" :key="f.id ?? 'ganz'" class="hf__fenster" :class="{ 'hf__fenster--mit': f.id }">
             <p v-if="f.id" class="hf__fenster-kopf">
               <strong>{{ zeitText(f) }}</strong>
@@ -200,6 +181,24 @@ const zeit = (s: PlanungSchicht) => zeitText(s)
               <button type="button" class="vh-aktion" @click="Object.assign(jemand, { schicht: s.id, zeit: f.id, name: '', kontakt: '' })">+ jemanden eintragen</button>
             </div>
           </div>
+          <details v-if="istAufbau(s)" class="hf__deko">
+            <summary class="hf__deko-auf">Gestaltungskonzept ansehen</summary>
+            <p class="hf__deko-titel">Deko &amp; Stimmung</p>
+            <p v-if="pl.planung.value?.dekokonzept" class="hf__konzept">{{ pl.planung.value.dekokonzept }}</p>
+            <p v-else class="hf__klein">Noch kein Konzept – steht dann hier (Bereich Gestaltung).</p>
+            <p class="hf__deko-titel">Deko-Material</p>
+            <ul v-if="dekoMaterial.length" class="hf__deko-liste">
+              <li v-for="m in dekoMaterial" :key="m.id">
+                <span>{{ m.menge ? `${m.menge} × ` : '' }}{{ m.was }}</span>
+                <span class="hf__klein">{{ materialStatusName(m.status, m.art) }}</span>
+              </li>
+            </ul>
+            <p v-else class="hf__klein">Noch nichts eingetragen.</p>
+            <template v-if="pl.planung.value?.raumplan">
+              <p class="hf__deko-titel">Raumplan</p>
+              <VereinsheimPlanungRaumplanZeichnung :plan="pl.planung.value.raumplan" class="hf__raum" />
+            </template>
+          </details>
         </template>
       </li>
     </ul>

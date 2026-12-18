@@ -5,6 +5,7 @@
 // Angemeldete im Vereinsheim werden erkannt (Name vorausgefüllt, `person`).
 import { createHash, randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
+import type { Raumplan } from '#shared/utils/raumplan'
 import type { HelfenOeffentlich, PlanungSchicht, PlanungTreffen, TreffenOeffentlich } from '#shared/types/planung'
 
 const COOKIE = 'planung_kennung'
@@ -98,7 +99,7 @@ export async function treffenAbstimmen(event: H3Event, schluessel: string, name:
 
 async function planungVon(schluessel: string) {
   if (!SCHLUESSEL_RE.test(schluessel)) throw fail(404, 'link', 'Diesen Link gibt es nicht (mehr).')
-  const [p] = await directusListe<{ id: number, titel: string, datum: string | null, status: string, dekokonzept: string | null }>('planungen', { fields: 'id,titel,datum,status,dekokonzept', filter: { helfer_schluessel: { _eq: schluessel } }, limit: 1 })
+  const [p] = await directusListe<{ id: number, titel: string, datum: string | null, status: string, dekokonzept: string | null, raumplan: Raumplan | null }>('planungen', { fields: 'id,titel,datum,status,dekokonzept,raumplan', filter: { helfer_schluessel: { _eq: schluessel } }, limit: 1 })
   if (!p || p.status !== 'aktiv') throw fail(404, 'link', 'Diesen Link gibt es nicht (mehr).')
   return p
 }
@@ -121,7 +122,8 @@ export async function helfenOeffentlich(event: H3Event, schluessel: string): Pro
     schichten: schichten.map(s => ({
       id: s.id, titel: s.titel, von: s.von, bis: s.bis, plaetze: s.plaetze, beschreibung: s.beschreibung,
       zeiten: zeitenSortiert(s.zeiten),
-      dekokonzept: (s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren') ? (p.dekokonzept?.trim() || null) : null,
+      dekokonzept: istAufbau(s) ? (p.dekokonzept?.trim() || null) : null,
+      raumplan: istAufbau(s) && p.raumplan?.elemente?.length ? p.raumplan : null,
       helfende: helfende.filter(h => h.schicht === s.id).map(h => ({ id: h.id, name: h.name, zeit: h.zeit, meine: (!!waehler && h.waehler === waehler) || (!!ich && h.person === ich.id) })),
     })),
     ichName: ich?.name || null,

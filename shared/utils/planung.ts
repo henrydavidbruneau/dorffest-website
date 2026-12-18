@@ -220,10 +220,11 @@ export function helferFrei(s: { plaetze: number | null, zeiten?: HelferZeit[] | 
   return zeiten.reduce((n, z) => n + Math.max(0, s.plaetze! - helfende.filter(h => h.zeit === z.id).length), 0)
 }
 
-/** Helfer-Aufgabe, die automatisch entsteht, sobald es Deko-Material gibt */
-export const DEKORIEREN_VORLAGE = 'dekorieren'
+/** Aufgabe vor Ort „Aufbau“: entsteht automatisch, sobald es in der Gestaltung etwas gibt, und zeigt das Gestaltungskonzept */
+export const AUFBAU_VORLAGE = 'aufbau'
+export const istAufbau = (s: { vorlage?: string | null, titel: string }) => s.vorlage === AUFBAU_VORLAGE || s.titel.trim().toLowerCase() === 'aufbau'
 
-export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Dekorieren', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
+export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
 
 /** Antwort in einer Terminumfrage */
 export type TreffenAntwort = 'ja' | 'vielleicht' | 'nein'

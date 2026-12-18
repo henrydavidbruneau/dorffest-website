@@ -36,7 +36,7 @@ function materialAngelegt(f: PlanungPunkt) {
 // Freitext-Antworten: lokal tippen, beim Verlassen speichern
 const zuReiter = inject(PLANUNG_REITER_KEY, null)
 
-// Gestaltung: Dekokonzept (Feld an der Planung, speichert beim Verlassen)
+// Gestaltung: Gestaltungskonzept (Feld `dekokonzept` an der Planung, speichert beim Verlassen)
 const konzept = ref('')
 const konzeptGespeichert = ref(false)
 watch(() => pl.planung.value?.dekokonzept, (k) => { konzept.value = k ?? '' }, { immediate: true })
@@ -103,13 +103,13 @@ async function neuSpeichern() {
 
     <div v-show="offen" :id="`br-inhalt-${bereich}`" class="br__inhalt">
       <div v-if="bereich === 'deko'" class="br__gruppe">
-        <h3 class="br__unter"><label for="br-konzept">Dekokonzept</label></h3>
+        <h3 class="br__unter"><label for="br-konzept">Gestaltungskonzept</label></h3>
         <textarea
           id="br-konzept"
           v-model="konzept"
           class="br__konzept"
           rows="3"
-          placeholder="Stimmung, Farben, Motto, wo kommt was hin … (sehen die Leute beim Dekorieren im Helfer*innen-Plan)"
+          placeholder="Stimmung, Farben, Motto, wo kommt was hin … (sehen die Leute beim Aufbau unter „Gestaltungskonzept ansehen“)"
           @blur="konzeptSpeichern"
         />
         <p v-if="konzeptGespeichert" class="br__gespeichert" role="status">gespeichert ✓</p>

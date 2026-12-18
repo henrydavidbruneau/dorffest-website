@@ -78,10 +78,6 @@ async function austragen(id: number) {
               <span v-if="!s.zeiten.length" class="hf__plaetze">{{ s.helfende.length }}{{ s.plaetze ? ` von ${s.plaetze}` : '' }} dabei</span>
             </div>
             <p v-if="s.beschreibung" class="hf__beschreibung">{{ s.beschreibung }}</p>
-            <details v-if="s.dekokonzept" class="hf__konzept">
-              <summary>Dekokonzept ansehen</summary>
-              <p>{{ s.dekokonzept }}</p>
-            </details>
             <p v-if="s.zeiten.length" class="hf__beschreibung">In Schichten – such dir eine (oder mehrere) aus:</p>
 
             <div v-for="f in fenster(s)" :key="f.id ?? 'ganz'" class="hf__fenster" :class="{ 'hf__fenster--mit': f.id }">
@@ -103,7 +99,7 @@ async function austragen(id: number) {
 
               <form v-if="gewaehlt === schluesselVon(s, f)" class="hf__formular" novalidate @submit.prevent="absenden">
                 <BasisFeld v-model="form.name" label="Dein Name" name="name" required autocomplete="name" :maxlength="80" />
-                <BasisFeld v-model="form.kontakt" label="Telefon oder E-Mail" name="kontakt" :maxlength="120" hinweis="Damit wir dich erreichen, falls sich was ändert. Sieht nur der Verein." />
+                <BasisFeld v-model="form.kontakt" label="Telefon oder E-Mail" name="kontakt" :maxlength="120" hinweis="Damit wir dich für die Planung erreichen können. Sieht nur der Verein." />
                 <div class="nur-screenreader" aria-hidden="true">
                   <label>Website <input v-model="form.website" type="text" name="website" tabindex="-1" autocomplete="off"></label>
                 </div>
@@ -115,6 +111,12 @@ async function austragen(id: number) {
                 </div>
               </form>
             </div>
+            <details v-if="s.dekokonzept || s.raumplan" class="hf__konzept">
+              <summary>Gestaltungskonzept ansehen</summary>
+              <p v-if="s.dekokonzept">{{ s.dekokonzept }}</p>
+              <p v-if="s.raumplan" class="hf__konzept-titel">Raumplan</p>
+              <VereinsheimPlanungRaumplanZeichnung v-if="s.raumplan" :plan="s.raumplan" class="hf__raum" />
+            </details>
           </li>
         </ul>
         <p v-if="austragenFehler" class="hf__fehler" role="alert">{{ austragenFehler }}</p>
@@ -237,6 +239,18 @@ async function austragen(id: number) {
   margin: 0.4rem 0 0;
   line-height: 1.5;
   white-space: pre-line;
+}
+
+.hf__konzept-titel {
+  margin: 0.8rem 0 0;
+  font-weight: 500;
+}
+
+.hf__raum {
+  margin-top: 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--farbe-lila) 20%, transparent);
+  border-radius: 0.5rem;
+  background: #fff;
 }
 
 .hf__fenster {

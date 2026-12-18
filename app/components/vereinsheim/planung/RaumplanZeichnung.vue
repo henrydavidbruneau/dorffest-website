@@ -145,7 +145,7 @@ function ziehen(e: PointerEvent, el: RaumElement) {
 
 .rz__mass {
   font-size: 0.3px;
-  fill: var(--vh-gedaempft);
+  fill: var(--vh-gedaempft, #6b6470);
 }
 
 .rz__label {

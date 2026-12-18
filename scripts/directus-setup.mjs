@@ -1243,7 +1243,7 @@ const PERMISSIONS = {
     { collection: 'wunsch_stimmen', action: 'read', fields: ['id', 'wunsch', 'waehler'] },
     { collection: 'wunsch_stimmen', action: 'delete', fields: ['*'] },
     // Planung: Terminumfrage (/treffen/:schluessel) und Helfer*innen-Plan (/helfen/:schluessel) ohne Konto
-    { collection: 'planungen', action: 'read', fields: ['id', 'status', 'titel', 'datum', 'helfer_schluessel', 'dekokonzept'] },
+    { collection: 'planungen', action: 'read', fields: ['id', 'status', 'titel', 'datum', 'helfer_schluessel', 'dekokonzept', 'raumplan'] },
     { collection: 'planung_treffen', action: 'read', fields: ['id', 'planung', 'titel', 'ort', 'beginn', 'schluessel', 'umfrage_offen'] },
     { collection: 'planung_treffen_optionen', action: 'read', fields: ['id', 'treffen', 'beginn', 'sort'] },
     { collection: 'planung_treffen_stimmen', action: 'read', fields: ['id', 'treffen', 'name', 'person', 'waehler', 'antworten'] },

@@ -31,18 +31,22 @@ onMounted(async () => {
 })
 
 // ---------- Automatische Helfer-Aufgaben ----------
-// Sobald in der Gestaltung Material steht, gibt es im Helfer*innen-Plan „Dekorieren“
-// (gibt es sie schon – auch unter dem Namen „Dekorieren“ –, passiert nichts)
-let dekoAngelegt = false
+// Sobald es in der Gestaltung etwas gibt (Deko-Material, Gestaltungskonzept oder Raumplan),
+// gibt es bei den Aufgaben vor Ort „Aufbau“ – mit dem Gestaltungskonzept zum Aufklappen.
+// Wer dekoriert, wird vor Ort eingeteilt. (Gibt es „Aufbau“ schon, passiert nichts.)
+let aufbauAngelegt = false
+const gestaltung = computed(() => pl.material.value.filter(m => m.bereich === 'deko').length
+  + (planung.value?.dekokonzept?.trim() ? 1 : 0)
+  + (planung.value?.raumplan?.elemente?.length ? 1 : 0))
 watch(
-  () => [hf.geladen.value, pl.material.value.filter(m => m.bereich === 'deko').length] as const,
-  async ([geladen, deko], vorher) => {
-    if (!geladen || !deko || dekoAngelegt || planung.value?.status !== 'aktiv') return
-    if (hf.schichten.value.some(s => s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren')) return
-    // nur bei neuem Material oder beim ersten Laden
-    if (vorher && vorher[0] && vorher[1] >= deko) return
-    dekoAngelegt = true
-    await hf.schichtAnlegen({ titel: 'Dekorieren', vorlage: DEKORIEREN_VORLAGE, beschreibung: null })
+  () => [hf.geladen.value, gestaltung.value] as const,
+  async ([geladen, zahl], vorher) => {
+    if (!geladen || !zahl || aufbauAngelegt || planung.value?.status !== 'aktiv') return
+    if (hf.schichten.value.some(istAufbau)) return
+    // nur wenn etwas dazukommt oder beim ersten Laden
+    if (vorher && vorher[0] && vorher[1] >= zahl) return
+    aufbauAngelegt = true
+    await hf.schichtAnlegen({ titel: 'Aufbau', vorlage: AUFBAU_VORLAGE, beschreibung: null })
   },
 )
 
