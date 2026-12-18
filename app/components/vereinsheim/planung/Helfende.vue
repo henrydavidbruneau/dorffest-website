@@ -77,6 +77,9 @@ async function hutAuf(s: SchichtVoll) {
   if (!ich.value) return
   if (await props.hf.schichtAendern(s.id, { verantwortlich: ich.value.id })) zeige(`Du hast bei „${s.titel}“ den Hut auf 🎩`)
 }
+// „Dekorieren“: zeigt Dekokonzept und Deko-Material aus der Gestaltung
+const istDekorieren = (s: PlanungSchicht) => s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren'
+const dekoMaterial = computed(() => pl.material.value.filter(m => m.bereich === 'deko'))
 const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : ''} Uhr` : '')
 </script>
 
@@ -132,6 +135,19 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
             </template>
           </p>
           <p v-if="s.beschreibung" class="hf__klein">{{ s.beschreibung }}</p>
+          <div v-if="istDekorieren(s)" class="hf__deko">
+            <p class="hf__deko-titel">Dekokonzept</p>
+            <p v-if="pl.planung.value?.dekokonzept" class="hf__konzept">{{ pl.planung.value.dekokonzept }}</p>
+            <p v-else class="hf__klein">Noch kein Konzept – steht dann hier (Bereich Gestaltung).</p>
+            <p class="hf__deko-titel">Material</p>
+            <ul v-if="dekoMaterial.length" class="hf__deko-liste">
+              <li v-for="m in dekoMaterial" :key="m.id">
+                <span>{{ m.menge ? `${m.menge} × ` : '' }}{{ m.was }}</span>
+                <span class="hf__klein">{{ materialStatusName(m.status, m.art) }}</span>
+              </li>
+            </ul>
+            <p v-else class="hf__klein">Noch nichts eingetragen.</p>
+          </div>
           <ul class="hf__leute">
             <li v-for="h in s.helfende" :key="h.id" :title="h.kontakt ?? undefined">
               <VereinsheimPlanungAvatare v-if="h.person" :ids="[h.person]" :groesse="20" />
@@ -192,6 +208,43 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
   font-size: var(--groesse-m, 1.05rem);
   font-weight: var(--gewicht-text-fett);
   text-transform: none;
+}
+
+.hf__deko {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--farbe-creme);
+}
+
+.hf__deko-titel {
+  margin: 0.2rem 0 0;
+  font-size: var(--groesse-xs);
+  font-weight: var(--gewicht-text-fett);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hf__konzept {
+  margin: 0;
+  font-size: var(--groesse-s);
+  white-space: pre-line;
+}
+
+.hf__deko-liste {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--groesse-s);
+}
+
+.hf__deko-liste li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .hf__klein {

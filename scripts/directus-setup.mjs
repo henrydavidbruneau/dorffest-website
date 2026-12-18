@@ -417,6 +417,7 @@ const COLLECTIONS = [
       m2o('termin', 'termine', { note: 'Termin auf der Website (optional)', template: '{{titel}}' }),
       markdown('notiz'),
       str('helfer_schluessel', { max: 64, note: 'Link zum Helfer*innen-Plan: /helfen/<schluessel> (leer = kein Link)' }),
+      text('dekokonzept', { note: 'Gestaltung: Konzept/Stimmung, sichtbar bei der Helfer-Aufgabe „Dekorieren“' }),
       ...systemFields(),
     ],
     relations: [{ field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } }],
@@ -427,7 +428,7 @@ const COLLECTIONS = [
     fields: [
       idField(),
       m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
-      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Deko'], ['verpflegung', 'Verpflegung'], ['rechtliches', 'Rechtliches'], ['presse', 'Presse & Öffentlichkeit'], ['orga', 'Orga']], { def: 'orga' }),
+      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Gestaltung'], ['verpflegung', 'Verpflegung'], ['rechtliches', 'Rechtliches'], ['presse', 'Presse & Öffentlichkeit'], ['orga', 'Orga']], { def: 'orga' }),
       select('art', [['frage', 'Zu klären'], ['aufgabe', 'Zu organisieren']], { def: 'aufgabe' }),
       str('titel', { required: true, max: 200 }),
       markdown('notiz'),
@@ -500,7 +501,7 @@ const COLLECTIONS = [
     fields: [
       idField(),
       m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
-      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Deko'], ['verpflegung', 'Verpflegung']], { def: 'material' }),
+      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Gestaltung'], ['verpflegung', 'Verpflegung']], { def: 'material' }),
       str('was', { required: true, max: 160 }),
       str('menge', { width: 'half', max: 60 }),
       select('art', [['offen', 'woher? (noch offen)'], ['haben', 'haben wir'], ['leihen', 'leihen'], ['mieten', 'mieten'], ['kaufen', 'kaufen']], { def: 'leihen' }),
@@ -596,6 +597,7 @@ const COLLECTIONS = [
       str('von', { width: 'half', max: 5, note: 'HH:MM' }),
       str('bis', { width: 'half', max: 5, note: 'HH:MM' }),
       int('plaetze', { note: 'wie viele Leute (leer = egal)' }),
+      str('vorlage', { max: 40, note: 'automatisch angelegt, z.B. dekorieren' }),
       m2o('verantwortlich', 'directus_users', { type: 'uuid', note: 'hat den Hut auf (aus der Orga)', template: '{{first_name}} {{last_name}}' }),
       str('beschreibung', { max: 300 }),
       sort(),

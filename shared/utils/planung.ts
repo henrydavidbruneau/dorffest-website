@@ -12,7 +12,7 @@ export const PLANUNG_BEREICHE = [
   { schluessel: 'ort', name: 'Ort', kurz: 'Ort' },
   { schluessel: 'programm', name: 'Programm', kurz: 'Programm' },
   { schluessel: 'material', name: 'Material & Technik', kurz: 'Material' },
-  { schluessel: 'deko', name: 'Deko', kurz: 'Deko' },
+  { schluessel: 'deko', name: 'Gestaltung', kurz: 'Gestaltung' },
   { schluessel: 'verpflegung', name: 'Verpflegung', kurz: 'Essen' },
   { schluessel: 'rechtliches', name: 'Rechtliches', kurz: 'Recht' },
   { schluessel: 'presse', name: 'Presse & Öffentlichkeit', kurz: 'Presse' },
@@ -127,8 +127,6 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
 
   // Deko
   { schluessel: 'deko_material', bereich: 'deko', art: 'frage', titel: 'Welche Deko brauchen wir?' },
-  { schluessel: 'deko_motto', bereich: 'deko', art: 'frage', titel: 'Gibt es ein Motto oder eine Stimmung?' },
-  { schluessel: 'deko_aufbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko aufbauen', tage: 0 },
   { schluessel: 'deko_abbau', bereich: 'deko', art: 'aufgabe', titel: 'Deko abbauen', tage: -1 },
 
   // Verpflegung
@@ -176,6 +174,9 @@ export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
 ]
 
 /** Vorschläge für den Helfer*innen-Plan */
+/** Helfer-Aufgabe, die automatisch entsteht, sobald es Deko-Material gibt */
+export const DEKORIEREN_VORLAGE = 'dekorieren'
+
 export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Dekorieren', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
 
 /** Antwort in einer Terminumfrage */

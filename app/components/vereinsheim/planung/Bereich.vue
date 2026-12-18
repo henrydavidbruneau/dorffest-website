@@ -34,6 +34,19 @@ function materialAngelegt(f: PlanungPunkt) {
 }
 
 // Freitext-Antworten: lokal tippen, beim Verlassen speichern
+// Gestaltung: Dekokonzept (Feld an der Planung, speichert beim Verlassen)
+const konzept = ref('')
+const konzeptGespeichert = ref(false)
+watch(() => pl.planung.value?.dekokonzept, (k) => { konzept.value = k ?? '' }, { immediate: true })
+async function konzeptSpeichern() {
+  const neu = konzept.value.trim()
+  if (neu === (pl.planung.value?.dekokonzept ?? '').trim()) return
+  if (await pl.planungAendern({ dekokonzept: neu || null })) {
+    konzeptGespeichert.value = true
+    setTimeout(() => (konzeptGespeichert.value = false), 2000)
+  }
+}
+
 const antworten = reactive<Record<number, string>>({})
 watchEffect(() => {
   for (const f of fragen.value) if (!(f.id in antworten)) antworten[f.id] = f.antwort ?? ''
@@ -87,6 +100,18 @@ async function neuSpeichern() {
     </button>
 
     <div v-show="offen" :id="`br-inhalt-${bereich}`" class="br__inhalt">
+      <div v-if="bereich === 'deko'" class="br__gruppe">
+        <h3 class="br__unter"><label for="br-konzept">Dekokonzept</label></h3>
+        <textarea
+          id="br-konzept"
+          v-model="konzept"
+          class="br__konzept"
+          rows="3"
+          placeholder="Stimmung, Farben, Motto, wo kommt was hin … (sehen die Leute beim Dekorieren im Helfer*innen-Plan)"
+          @blur="konzeptSpeichern"
+        />
+        <p v-if="konzeptGespeichert" class="br__gespeichert" role="status">gespeichert ✓</p>
+      </div>
       <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
         <ul class="br__liste">
@@ -459,6 +484,21 @@ async function neuSpeichern() {
   padding: 0.35rem 0.75rem;
   border: 1px dashed var(--vh-rand-stark);
   border-radius: 0.5rem;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+.br__konzept {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.6rem;
+  font: inherit;
+  font-size: var(--groesse-s);
+  resize: vertical;
+}
+
+.br__gespeichert {
+  margin: 0.25rem 0 0;
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
 }

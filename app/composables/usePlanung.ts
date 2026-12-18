@@ -85,7 +85,7 @@ export function usePlanung(id: number) {
   async function laden() {
     try {
       const [p, pk, m, k] = await Promise.all([
-        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,helfer_schluessel,date_created' }),
+        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,helfer_schluessel,dekokonzept,date_created' }),
         vh.liste<PlanungPunkt>('planung_punkte', { fields: PUNKT_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<PlanungMaterial>('planung_material', { fields: MATERIAL_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<{ punkt: number, count: { id: number } }>('planung_kommentare', { 'filter': { punkt: { planung: { _eq: id } } }, 'aggregate[count]': 'id', 'groupBy': 'punkt' }).catch(() => []),
@@ -195,15 +195,17 @@ export function usePlanung(id: number) {
   }
 
   async function planungAendern(daten: Partial<Planung>) {
-    if (!planung.value) return
+    if (!planung.value) return false
     planung.value = { ...planung.value, ...daten } as Planung
     try {
       await vh.aendern('planungen', id, daten as Record<string, unknown>)
       if ('termin' in daten) await laden()
+      return true
     }
     catch (e) {
       fehler(e)
       await laden()
+      return false
     }
   }
 

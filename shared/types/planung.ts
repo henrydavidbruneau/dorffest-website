@@ -33,6 +33,8 @@ export interface Planung {
   notiz: string | null
   /** Link zum Helfer*innen-Plan: /helfen/<schluessel> */
   helfer_schluessel?: string | null
+  /** Gestaltung: Dekokonzept */
+  dekokonzept?: string | null
   date_created?: string
 }
 
@@ -185,6 +187,8 @@ export interface PlanungSchicht {
   plaetze: number | null
   /** hat den Hut auf (Person aus der Orga) */
   verantwortlich: string | null
+  /** automatisch angelegt (z.B. `dekorieren`) */
+  vorlage?: string | null
   beschreibung: string | null
   sort: number | null
 }

@@ -6,6 +6,10 @@ const { meldung } = useVereinsheimMeldung()
 const route = useRoute()
 useVereinsheimAppKopf()
 
+// Abzeichen über „Termine“: offene Aufgaben, für die ich zuständig bin
+const meine = useMeineAufgaben()
+watch([() => ich.value?.id, () => route.fullPath], () => meine.aktualisieren(), { immediate: true })
+
 interface Reiter { text: string, to: string }
 const slug = (to: string) => to.split('/').pop() || 'dashboard'
 
@@ -76,7 +80,13 @@ onBeforeUnmount(() => {
         <nav id="vh-nav" class="vh__nav" :class="{ 'vh__nav--offen': menueOffen }" aria-label="Vereinsheim">
           <ul class="vh__liste">
             <li v-for="r in reiter" :key="r.to">
-              <NuxtLink :to="r.to" class="vh__link" :data-tour="`nav-${r.to === '/vereinsheim/kassenbuch' ? 'kasse' : slug(r.to)}`" :aria-current="aktiv(r.to) ? 'page' : undefined">{{ r.text }}</NuxtLink>
+              <NuxtLink :to="r.to" class="vh__link" :data-tour="`nav-${r.to === '/vereinsheim/kassenbuch' ? 'kasse' : slug(r.to)}`" :aria-current="aktiv(r.to) ? 'page' : undefined">
+                {{ r.text }}<span
+                  v-if="r.to === '/vereinsheim/termine' && meine.anzahl.value"
+                  class="vh__zahl"
+                  :title="`${meine.anzahl.value} offene ${meine.anzahl.value === 1 ? 'Aufgabe' : 'Aufgaben'} für dich`"
+                ><span class="nur-screenreader">, {{ meine.anzahl.value }} offene Aufgaben für dich</span><span aria-hidden="true">{{ meine.anzahl.value }}</span></span>
+              </NuxtLink>
             </li>
             <li ref="diversesEl" class="vh__diverses" data-tour="nav-diverses">
               <button
@@ -91,7 +101,13 @@ onBeforeUnmount(() => {
               </button>
               <ul id="vh-diverses" class="vh__untermenue" :class="{ 'vh__untermenue--offen': diversesOffen }">
                 <li v-for="r in diverses" :key="r.to">
-                  <NuxtLink :to="r.to" class="vh__unterlink" :aria-current="aktiv(r.to) ? 'page' : undefined">{{ r.text }}</NuxtLink>
+                  <NuxtLink :to="r.to" class="vh__unterlink" :aria-current="aktiv(r.to) ? 'page' : undefined">
+                {{ r.text }}<span
+                  v-if="r.to === '/vereinsheim/termine' && meine.anzahl.value"
+                  class="vh__zahl"
+                  :title="`${meine.anzahl.value} offene ${meine.anzahl.value === 1 ? 'Aufgabe' : 'Aufgaben'} für dich`"
+                ><span class="nur-screenreader">, {{ meine.anzahl.value }} offene Aufgaben für dich</span><span aria-hidden="true">{{ meine.anzahl.value }}</span></span>
+              </NuxtLink>
                 </li>
               </ul>
             </li>
@@ -217,6 +233,23 @@ onBeforeUnmount(() => {
   color: var(--farbe-pfirsich);
   text-decoration: none;
   white-space: nowrap;
+}
+
+.vh__zahl {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--farbe-orange);
+  color: var(--farbe-weiss);
+  font-family: var(--schrift-text);
+  font-size: 0.7rem;
+  font-weight: var(--gewicht-text-fett);
+  line-height: 1;
+  vertical-align: super;
 }
 
 .vh__link:hover,

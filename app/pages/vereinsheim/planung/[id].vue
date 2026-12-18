@@ -30,6 +30,22 @@ onMounted(async () => {
   for (const b of stand.value.bereiche) offen[b.bereich] = !b.fertig || b.gesamt === 0
 })
 
+// ---------- Automatische Helfer-Aufgaben ----------
+// Sobald in der Gestaltung Material steht, gibt es im Helfer*innen-Plan „Dekorieren“
+// (gibt es sie schon – auch unter dem Namen „Dekorieren“ –, passiert nichts)
+let dekoAngelegt = false
+watch(
+  () => [hf.geladen.value, pl.material.value.filter(m => m.bereich === 'deko').length] as const,
+  async ([geladen, deko], vorher) => {
+    if (!geladen || !deko || dekoAngelegt || planung.value?.status !== 'aktiv') return
+    if (hf.schichten.value.some(s => s.vorlage === DEKORIEREN_VORLAGE || s.titel.trim().toLowerCase() === 'dekorieren')) return
+    // nur bei neuem Material oder beim ersten Laden
+    if (vorher && vorher[0] && vorher[1] >= deko) return
+    dekoAngelegt = true
+    await hf.schichtAnlegen({ titel: 'Dekorieren', vorlage: DEKORIEREN_VORLAGE, beschreibung: null })
+  },
+)
+
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
 provide(PLANUNG_REITER_KEY, async (r: string) => {

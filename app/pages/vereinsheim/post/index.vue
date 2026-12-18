@@ -120,6 +120,9 @@ async function oeffnen(ordner: PostOrdner, uid: number) {
       offen.value = mail
       offenOrdner.value = ordner
     }
+    // Öffnen = gelesen (zurück auf ungelesen über ⋯ bzw. Rechtsklick)
+    const kopf = post.listen.value[ordner]?.mails.find(m => m.uid === uid)
+    if (ordner === 'eingang' && kopf && !kopf.gelesen) post.gelesen(ordner, uid, true).catch(() => {})
   }
   catch (e) {
     fehler(e)
