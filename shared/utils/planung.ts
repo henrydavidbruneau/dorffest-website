@@ -123,7 +123,6 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   // Material & Technik
   { schluessel: 'mat_technik', bereich: 'material', art: 'frage', titel: 'Welche Technik und Möbel brauchen wir?', hinweis: 'z.B. Ton, Licht, Leinwand, Bänke, Pavillons' },
   { schluessel: 'mat_transport', bereich: 'material', art: 'aufgabe', titel: 'Abholung und Transport planen', tage: 7 },
-  { schluessel: 'mat_rueckgabe', bereich: 'material', art: 'aufgabe', titel: 'Alles zurückgeben, Gegenleistungen erledigen', tage: -3 },
 
   // Deko
   { schluessel: 'deko_material', bereich: 'deko', art: 'frage', titel: 'Welche Deko brauchen wir?' },
@@ -167,6 +166,8 @@ export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
   { schluessel: 'nach_leute', bereich: 'nachbesprechung', art: 'frage', titel: 'Wie viele Leute waren da, wen haben wir erreicht?' },
   { schluessel: 'nach_geld', bereich: 'nachbesprechung', art: 'frage', titel: 'Was hat es gekostet, was kam rein (Spenden, Verkauf)?' },
   { schluessel: 'nach_wieder', bereich: 'nachbesprechung', art: 'frage', titel: 'Machen wir es wieder?', janein: true },
+  // erst nach dem Fest machbar – deshalb hier und nicht im Fortschritt vor dem Fest
+  { schluessel: 'mat_rueckgabe', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Alles zurückgeben, Gegenleistungen erledigen', tage: -3 },
   { schluessel: 'nach_danke', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Danke sagen: Helfer*innen, Leihgeber*innen, Location', tage: -7 },
   { schluessel: 'nach_abrechnen', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Abrechnen: alle Auslagen eingereicht?', tage: -14 },
   { schluessel: 'nach_bericht', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Kurzer Bericht mit Fotos für den Dorfanzeiger', tage: -10 },
