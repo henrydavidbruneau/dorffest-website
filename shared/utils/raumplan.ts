@@ -46,8 +46,10 @@ export const RAUM_TYPEN = {
 
 export type RaumTyp = keyof typeof RAUM_TYPEN
 
-/** Typen in der Werkzeugleiste (ohne „aus der Materialliste“, das kommt aus den Chips) */
-export const RAUM_PALETTE = (Object.keys(RAUM_TYPEN) as RaumTyp[]).filter(t => t !== 'material')
+/** Typen in der Werkzeugleiste – ohne „aus der Materialliste“ (kommt aus den Chips) und ohne
+ *  Deko/Lichterkette (Deko steht in der Materialliste; die Typen bleiben, damit alte Pläne sich zeichnen) */
+const NICHT_IN_LEISTE: RaumTyp[] = ['material', 'deko', 'licht']
+export const RAUM_PALETTE = (Object.keys(RAUM_TYPEN) as RaumTyp[]).filter(t => !NICHT_IN_LEISTE.includes(t))
 
 export const RAUM_RASTER = 0.25
 export const leererRaumplan = (): Raumplan => ({ breite: 12, tiefe: 8, elemente: [] })
