@@ -2,7 +2,7 @@
 // Die Rechte prüft Directus (Policies `Mitglied` / `Vorstand`); hier nur eine Positivliste,
 // damit das Vereinsheim nichts anderes als seine Collections, Dateien und Ordner erreicht.
 const COLLECTIONS = new Set([
-  'termine', 'anmeldungen', 'beitraege', 'wuensche', 'wunsch_stimmen', 'termin_rundmails', 'verteiler', 'verteiler_mails', 'ressorts', 'ausgaben', 'artikel',
+  'termine', 'anmeldungen', 'beitraege', 'wuensche', 'wunsch_stimmen', 'lieder', 'termin_rundmails', 'verteiler', 'verteiler_mails', 'ressorts', 'ausgaben', 'artikel',
   'kleinanzeigen', 'leserbriefe', 'gastbeitrag_einladungen', 'gastbeitraege', 'stimmen', 'faq', 'ideen',
   'vorschlaege', 'plenum_erinnerungen', 'mitgliedsantraege', 'mitglieder', 'auslagen', 'auslagen_belege', 'verein',
   'kasse', 'projekte', 'buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege', 'rundbriefe', 'post_markierungen',

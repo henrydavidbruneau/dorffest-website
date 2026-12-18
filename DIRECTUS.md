@@ -52,6 +52,7 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `termin_rundmails` | Mails an alle Angemeldeten (Protokoll) | – | create, read | alles |
 | `wuensche` | Wunschliste bei Terminen (z.B. Songwünsche; sofort sichtbar, moderierbar) | create, read (published) | read, update, delete | alles |
 | `wunsch_stimmen` | Stimmen für Wünsche (eine je Wunsch und Browser) | create, read, delete | read | alles |
+| `lieder` | Liederliste eines Termins (Mitsingen: `/mitsingen` + Bühne im Vereinsheim) | read | alles | alles |
 | `verteiler` | Verteiler Zivilgesellschaft (Vereine, Initiativen, Gruppen) | – | alles | alles |
 | `verteiler_mails` | Protokoll der Rundmails an den Verteiler | – | create, read | alles |
 | `ressorts` | Ressorts des Dorfanzeigers | read | read | alles |
@@ -155,6 +156,17 @@ ein schon vorhandener Wunsch (Groß/klein, Satzzeichen egal) wird nicht doppelt 
 Routen: `GET/POST /api/termine/:slug/wuensche`, `POST /api/termine/:slug/wuensche/:id/stimme` (`{ an }`),
 Logik in `server/utils/wuensche.ts`. Nach dem Termin ist die Liste nur noch zu sehen. Neuer Wunsch → Push an alle
 Vereinsheim-Geräte mit Benachrichtigungen (öffnet `/vereinsheim/termine/:id/wuensche`: ausblenden/löschen).
+
+### `lieder` (Mitsingen)
+Liederliste eines Termins, z.B. „Königsdorf singt zusammen“: `termin` (M2O, CASCADE), `sort`, `titel`, `interpret`,
+`text` (Zeilen untereinander, Strophen durch Leerzeile; Strophen, die sich wiederholen, markiert die Website als Refrain),
+`youtube` (Karaoke-/Lyric-Video, nur Bühne). Gepflegt im Vereinsheim unter Termin → „Liederliste & Mitsingen“
+(`/vereinsheim/termine/:id/lieder`). Live-Stand am Termin: `termine.mitsingen_live` + `mitsingen_lied` (ID des Lieds),
+gesetzt von der Bühne (`/vereinsheim/termine/:id/buehne`, Mitglied darf `termine` ändern). `GET /api/mitsingen`
+(Liste, 5 s im Netlify-CDN) und `GET /api/mitsingen/stand` (Termin, Lied, Versions-Fingerabdruck; 2 s im CDN) – die Handys
+fragen den Stand alle 3 s ab und laden die Liste nur neu, wenn sich die Version ändert. „Live“ gilt nur, solange der
+Termin in den letzten 8 Stunden angefasst wurde (`MITSINGEN_LIVE_STUNDEN`), falls jemand vergisst, die Bühne zu beenden.
+Logik in `server/utils/mitsingen.ts`, Helfer in `shared/utils/mitsingen.ts`.
 
 ### `termin_rundmails`
 Protokoll der Mails an alle Angemeldeten: `termin` (M2O), `betreff`, `text` (Markdown),
@@ -576,6 +588,8 @@ je Browser.
 Rundmail an Vereine.
 Bis das Skript gelaufen ist, liest die Website Termine ohne diese Felder (keine Wunschliste) und das Vereinsheim
 blendet sie im Formular aus.
+**Neu am 18.12.2026 (ausgeführt am 18.12.2026):** Mitsingen – Collection `lieder` (Server: lesen; Mitglied/Vorstand: alles),
+Felder `termine.mitsingen_live` + `mitsingen_lied`. Startinhalt: die 20 Lieder aus „Liedtexte Königsdorf singt zusammen.docx“ am Termin 5.
 **Neu am 23.10.2026 (ausgeführt):** Feld `directus_users.app_hinweis_am` (Popup „Vereinsheim aufs Handy“ gesehen; Mitglied: lesen + eigenes Konto ändern).
 **Neu am 22.10.2026 (ausgeführt am 22.10.2026):** Collection `push_abos` mit Rechten (Server, Mitglied, Vorstand) und
 Flow „Push: Post-Benachrichtigungen bei Rollenwechsel aus“ (mit Test-User geprüft: Statuswechsel setzt `post` auf `false`).

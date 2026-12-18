@@ -1,0 +1,612 @@
+<script setup lang="ts">
+// Bühne fürs Mitsingen (Laptop/Beamer): zeigt das aktuelle Lied groß – Text (passt sich der Fläche an)
+// oder, wenn eingetragen, das YouTube-Video. „Weiter“ setzt `termine.mitsingen_lied`; die Handys unter
+// /mitsingen fragen das alle paar Sekunden ab und springen mit.
+// Tasten: → / Leertaste / Bild↓ weiter · ← / Bild↑ zurück · V Text/Video · F Vollbild · Q QR-Code · L Liste
+import QRCode from 'qrcode'
+import type { Lied } from '#shared/types/lied'
+
+definePageMeta({ layout: false, middleware: 'vereinsheim' })
+useSeoMeta({ title: 'Bühne · Mitsingen', robots: 'noindex, nofollow' })
+
+type Eintrag = Pick<Lied, 'id' | 'titel' | 'interpret' | 'text' | 'youtube'>
+interface TerminDaten { titel: string, mitsingen_live?: boolean | null, mitsingen_lied?: number | null }
+
+const route = useRoute()
+const id = Number(route.params.id)
+const { meldung, fehler } = useVereinsheimMeldung()
+
+const termin = ref<TerminDaten | null>(null)
+const lieder = ref<Eintrag[]>([])
+const geladen = ref(false)
+
+async function laden() {
+  try {
+    const [t, l] = await Promise.all([
+      vh.eins<TerminDaten>('termine', id, { fields: 'titel,mitsingen_live,mitsingen_lied' }),
+      vh.liste<Eintrag>('lieder', { fields: 'id,titel,interpret,text,youtube', filter: { termin: { _eq: id } }, sort: 'sort,id' }),
+    ])
+    termin.value = t
+    lieder.value = l
+  }
+  catch (e) {
+    fehler(e)
+  }
+  finally {
+    geladen.value = true
+  }
+}
+
+const live = computed(() => !!termin.value?.mitsingen_live)
+const index = computed(() => (live.value ? lieder.value.findIndex(l => l.id === termin.value?.mitsingen_lied) : -1))
+const lied = computed(() => lieder.value[index.value] ?? null)
+const naechstes = computed(() => lieder.value[index.value + 1] ?? null)
+
+/** Lied setzen (null = Startbild mit QR-Code); schaltet live an */
+async function setzen(liedId: number | null, liveAn = true) {
+  if (!termin.value) return
+  const vorher = { ...termin.value }
+  termin.value = { ...termin.value, mitsingen_lied: liedId, mitsingen_live: liveAn }
+  listeOffen.value = false
+  try {
+    await vh.aendern('termine', id, { mitsingen_lied: liedId, mitsingen_live: liveAn })
+  }
+  catch (e) {
+    termin.value = vorher
+    fehler(e)
+  }
+}
+
+function weiter() {
+  if (!lieder.value.length) return
+  const neu = lieder.value[index.value + 1]
+  if (neu) setzen(neu.id)
+}
+
+function zurueck() {
+  if (index.value <= 0) return setzen(null)
+  setzen(lieder.value[index.value - 1]!.id)
+}
+
+function beenden() {
+  if (!window.confirm('Mitsingen beenden? Die Handys zeigen dann „Gerade wird nicht gesungen“.')) return
+  setzen(null, false)
+}
+
+// Text oder Video – je Lied umschaltbar, Standard: Video, wenn es eins gibt
+const nurText = ref(new Set<number>())
+const video = computed(() => {
+  const l = lied.value
+  if (!l || nurText.value.has(l.id)) return null
+  const vid = youtubeId(l.youtube)
+  if (!vid) return null
+  const start = youtubeStart(l.youtube)
+  return `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ''}`
+})
+function umschalten() {
+  const l = lied.value
+  if (!l || !youtubeId(l.youtube)) return
+  const neu = new Set(nurText.value)
+  if (neu.has(l.id)) neu.delete(l.id)
+  else neu.add(l.id)
+  nurText.value = neu
+}
+
+// QR-Code zu /mitsingen
+const handyLink = ref('')
+const qr = ref<string | null>(null)
+const qrGross = ref(false)
+const listeOffen = ref(false)
+
+// Text so groß wie möglich: 1–3 Spalten durchprobieren, je Spaltenzahl die größte Schrift suchen
+const flaeche = ref<HTMLElement | null>(null)
+const text = ref<HTMLElement | null>(null)
+async function einpassen() {
+  await nextTick()
+  const box = flaeche.value
+  const el = text.value
+  if (!box || !el) return
+  const passt = () => el.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= box.clientWidth + 1
+  let beste = { groesse: 0, spalten: 1 }
+  for (const spalten of [1, 2, 3]) {
+    el.style.columnCount = String(spalten)
+    let lo = 10
+    let hi = 120
+    while (hi - lo > 0.5) {
+      const mitte = (lo + hi) / 2
+      el.style.fontSize = `${mitte}px`
+      if (passt()) lo = mitte
+      else hi = mitte
+    }
+    if (lo > beste.groesse) beste = { groesse: lo, spalten }
+  }
+  el.style.columnCount = String(beste.spalten)
+  el.style.fontSize = `${Math.floor(beste.groesse)}px`
+}
+watch([lied, video], () => einpassen())
+
+// Steuerleiste blendet sich im Vollbild nach ein paar Sekunden ohne Maus aus
+const leisteSichtbar = ref(true)
+let leisteZeit: ReturnType<typeof setTimeout> | undefined
+function bewegt() {
+  leisteSichtbar.value = true
+  clearTimeout(leisteZeit)
+  leisteZeit = setTimeout(() => {
+    if (document.fullscreenElement && !listeOffen.value) leisteSichtbar.value = false
+  }, 3000)
+}
+
+function vollbild() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen().catch(() => {})
+}
+
+function taste(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return
+  const k = e.key
+  if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') weiter()
+  else if (k === 'ArrowLeft' || k === 'PageUp') zurueck()
+  else if (k === 'v' || k === 'V') umschalten()
+  else if (k === 'f' || k === 'F') vollbild()
+  else if (k === 'q' || k === 'Q') qrGross.value = !qrGross.value
+  else if (k === 'l' || k === 'L') listeOffen.value = !listeOffen.value
+  else if (k === 'Escape') {
+    qrGross.value = false
+    listeOffen.value = false
+    return
+  }
+  else return
+  e.preventDefault()
+}
+
+let beobachter: ResizeObserver | undefined
+let neuLaden: ReturnType<typeof setInterval> | undefined
+onMounted(async () => {
+  handyLink.value = `${location.origin}/mitsingen`
+  qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
+  await laden()
+  einpassen()
+  window.addEventListener('keydown', taste)
+  window.addEventListener('mousemove', bewegt)
+  beobachter = new ResizeObserver(() => einpassen())
+  watch(flaeche, (el) => {
+    beobachter?.disconnect()
+    if (el) beobachter?.observe(el)
+  }, { immediate: true })
+  // Änderungen an der Liederliste (anderer Tab) nachladen, ohne den Stand zu verlieren
+  neuLaden = setInterval(async () => {
+    const l = await vh.liste<Eintrag>('lieder', { fields: 'id,titel,interpret,text,youtube', filter: { termin: { _eq: id } }, sort: 'sort,id' }).catch(() => null)
+    if (l && JSON.stringify(l) !== JSON.stringify(lieder.value)) lieder.value = l
+  }, 20_000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', taste)
+  window.removeEventListener('mousemove', bewegt)
+  beobachter?.disconnect()
+  clearInterval(neuLaden)
+  clearTimeout(leisteZeit)
+})
+</script>
+
+<template>
+  <div class="bn" :class="{ 'bn--ohne-leiste': !leisteSichtbar }">
+    <p v-if="!geladen" class="bn__start-text">Wird geladen …</p>
+
+    <!-- Startbild: QR-Code zum Mitlesen -->
+    <section v-else-if="!lied" class="bn__start">
+      <div>
+        <p class="bn__hand">Texte aufs Handy</p>
+        <h1 class="bn__start-titel">{{ termin?.titel }}</h1>
+        <p class="bn__start-text">QR-Code scannen oder <strong>{{ handyLink.replace(/^https?:\/\//, '') }}</strong> öffnen – der Text springt automatisch mit.</p>
+        <p v-if="!lieder.length" class="bn__start-text">Noch keine Lieder in der Liederliste.</p>
+        <button v-else type="button" class="bn__los" @click="setzen(lieder[0]!.id)">Los geht's: {{ lieder[0]!.titel }} →</button>
+      </div>
+      <img v-if="qr" :src="qr" alt="QR-Code zu den Liedtexten" class="bn__start-qr">
+    </section>
+
+    <!-- Video -->
+    <section v-else-if="video" class="bn__video">
+      <iframe :key="video" :src="video" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
+    </section>
+
+    <!-- Text -->
+    <section v-else class="bn__lied">
+      <header class="bn__kopf">
+        <div>
+          <h1 class="bn__titel">{{ lied.titel }}</h1>
+          <p v-if="lied.interpret" class="bn__interpret">{{ lied.interpret }}</p>
+        </div>
+        <button v-if="qr" type="button" class="bn__mini-qr" aria-label="QR-Code groß zeigen" @click="qrGross = true">
+          <img :src="qr" alt="">
+          <span>Text aufs Handy</span>
+        </button>
+      </header>
+      <div ref="flaeche" class="bn__flaeche">
+        <div ref="text" class="bn__text">
+          <MitsingenLiedtext :text="lied.text" />
+        </div>
+      </div>
+    </section>
+
+    <!-- QR groß -->
+    <div v-if="qrGross && qr" class="bn__overlay" role="dialog" aria-label="QR-Code" @click="qrGross = false">
+      <img :src="qr" alt="QR-Code zu den Liedtexten" class="bn__qr-gross">
+      <p>{{ handyLink.replace(/^https?:\/\//, '') }}</p>
+    </div>
+
+    <!-- Liste zum Springen -->
+    <nav v-if="listeOffen" class="bn__liste" aria-label="Lied auswählen">
+      <ol>
+        <li>
+          <button type="button" :class="{ 'ist-aktiv': !lied }" @click="setzen(null)">Startbild (QR-Code)</button>
+        </li>
+        <li v-for="(l, i) in lieder" :key="l.id">
+          <button type="button" :class="{ 'ist-aktiv': l.id === lied?.id }" @click="setzen(l.id)">
+            <span class="bn__liste-nr">{{ i + 1 }}</span> {{ l.titel }}<small v-if="youtubeId(l.youtube)"> ▶</small>
+          </button>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- Steuerleiste -->
+    <footer class="bn__leiste">
+      <button type="button" class="bn__knopf" :disabled="!lied" @click="zurueck">‹ Zurück</button>
+      <div class="bn__stand">
+        <span v-if="live" class="bn__live">● live</span>
+        <span v-else class="bn__aus">nicht live</span>
+        <span v-if="lied">Lied {{ index + 1 }}/{{ lieder.length }}</span>
+        <span v-if="naechstes" class="bn__naechstes">Als Nächstes: {{ naechstes.titel }}</span>
+      </div>
+      <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!lied && !naechstes)" @click="weiter">{{ lied ? 'Weiter ›' : 'Los ›' }}</button>
+      <span class="bn__werkzeug">
+        <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ video ? 'Text zeigen (V)' : 'Video zeigen (V)' }}</button>
+        <button type="button" class="bn__knopf" :aria-expanded="listeOffen" @click="listeOffen = !listeOffen">Liste (L)</button>
+        <button type="button" class="bn__knopf" @click="qrGross = !qrGross">QR (Q)</button>
+        <button type="button" class="bn__knopf" @click="vollbild">Vollbild (F)</button>
+        <button v-if="live" type="button" class="bn__knopf bn__knopf--aus" @click="beenden">Beenden</button>
+        <NuxtLink v-else :to="`/vereinsheim/termine/${id}/lieder`" class="bn__knopf">Zur Liederliste</NuxtLink>
+      </span>
+    </footer>
+
+    <p v-if="meldung" class="bn__meldung" :class="`bn__meldung--${meldung.art}`" role="status">{{ meldung.text }}</p>
+  </div>
+</template>
+
+<style scoped>
+.bn {
+  --leiste: 4rem;
+  --liedtext-akzent: var(--farbe-gelb);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+  font-family: var(--schrift-text);
+  overflow: hidden;
+}
+
+.bn > section {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--leiste);
+}
+
+.bn--ohne-leiste {
+  --leiste: 0rem;
+  cursor: none;
+}
+
+/* Startbild */
+.bn__start {
+  display: flex;
+  gap: 5vw;
+  align-items: center;
+  justify-content: center;
+  padding: 4vw 6vw;
+}
+
+.bn__hand {
+  margin: 0;
+  font-family: var(--schrift-hand);
+  font-size: clamp(2rem, 4vw, 4rem);
+  color: var(--farbe-pfirsich);
+}
+
+.bn__start-titel {
+  margin: 0 0 2vh;
+  font-family: var(--schrift-display);
+  font-size: clamp(2.5rem, 6.5vw, 7rem);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.bn__start-text {
+  max-width: 34ch;
+  font-size: clamp(1.1rem, 1.8vw, 1.8rem);
+  line-height: 1.4;
+}
+
+.bn__start-qr {
+  width: min(38vh, 34vw);
+  height: auto;
+  border-radius: 1rem;
+}
+
+.bn__los {
+  margin-top: 2vh;
+  padding: 0.8em 1.4em;
+  border: 0;
+  border-radius: 999px;
+  background: var(--farbe-gelb);
+  color: var(--farbe-lila);
+  font-family: var(--schrift-display);
+  font-size: clamp(1.1rem, 1.6vw, 1.6rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* Video */
+.bn__video {
+  display: flex;
+  background: #000;
+}
+
+.bn__video iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+/* Text */
+.bn__lied {
+  display: flex;
+  flex-direction: column;
+  padding: 2.5vh 3vw 0;
+}
+
+.bn__kopf {
+  display: flex;
+  gap: 2vw;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 2vh;
+}
+
+.bn__titel {
+  margin: 0;
+  font-family: var(--schrift-display);
+  font-size: clamp(2rem, 5vh, 4.5rem);
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.bn__interpret {
+  margin: 0.2em 0 0;
+  font-family: var(--schrift-hand);
+  font-size: clamp(1.5rem, 3.5vh, 3rem);
+  line-height: 1;
+  color: var(--farbe-pfirsich);
+}
+
+.bn__mini-qr {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--farbe-pfirsich);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.bn__mini-qr img {
+  width: clamp(4.5rem, 11vh, 8rem);
+  height: auto;
+  border-radius: 0.4rem;
+}
+
+.bn__flaeche {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 2vh;
+  overflow: hidden;
+}
+
+.bn__text {
+  height: 100%;
+  column-gap: 3vw;
+  column-fill: auto;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+/* QR groß */
+.bn__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--farbe-lila) 94%, black);
+  font-size: clamp(1.2rem, 3vw, 2.5rem);
+  cursor: pointer;
+}
+
+.bn__qr-gross {
+  width: min(70vh, 80vw);
+  height: auto;
+  border-radius: 1rem;
+}
+
+/* Liste */
+.bn__liste {
+  position: absolute;
+  right: 1rem;
+  bottom: calc(var(--leiste) + 0.5rem);
+  z-index: 15;
+  width: min(26rem, 90vw);
+  max-height: calc(100vh - var(--leiste) - 2rem);
+  overflow-y: auto;
+  border-radius: 0.8rem;
+  background: var(--farbe-creme);
+  color: var(--farbe-schwarz);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+}
+
+.bn__liste ol {
+  margin: 0;
+  padding: 0.4rem;
+  list-style: none;
+}
+
+.bn__liste button {
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bn__liste button:hover {
+  background: var(--farbe-pfirsich);
+}
+
+.bn__liste button.ist-aktiv {
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+}
+
+.bn__liste-nr {
+  display: inline-block;
+  width: 1.8rem;
+  font-weight: 700;
+}
+
+/* Steuerleiste */
+.bn__leiste {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  min-height: 4rem;
+  padding: 0.6rem 1rem;
+  background: color-mix(in srgb, black 55%, var(--farbe-lila));
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.bn--ohne-leiste .bn__leiste {
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+.bn__stand {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  align-items: center;
+  min-width: 10rem;
+  font-size: 0.9rem;
+}
+
+.bn__live {
+  font-weight: 700;
+  color: #ff8a7a;
+  text-transform: uppercase;
+}
+
+.bn__aus {
+  opacity: 0.7;
+}
+
+.bn__naechstes {
+  opacity: 0.8;
+}
+
+.bn__werkzeug {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.bn__knopf {
+  padding: 0.5rem 0.9rem;
+  border: 1.5px solid color-mix(in srgb, var(--farbe-creme) 55%, transparent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--farbe-creme);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bn__knopf:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--farbe-creme) 15%, transparent);
+}
+
+.bn__knopf:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.bn__knopf--weiter {
+  border-color: var(--farbe-gelb);
+  background: var(--farbe-gelb);
+  color: var(--farbe-lila);
+  font-weight: 700;
+}
+
+.bn__knopf--weiter:hover:not(:disabled) {
+  background: var(--farbe-gelb);
+  filter: brightness(1.05);
+}
+
+.bn__knopf--aus {
+  border-color: #ff8a7a;
+  color: #ffd2cb;
+}
+
+.bn__meldung {
+  position: absolute;
+  bottom: calc(var(--leiste) + 1rem);
+  left: 50%;
+  z-index: 30;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--farbe-creme);
+  color: var(--farbe-schwarz);
+  transform: translateX(-50%);
+}
+
+.bn__meldung--fehler {
+  background: #a1260d;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bn__leiste {
+    transition: none;
+  }
+}
+</style>

@@ -244,6 +244,8 @@ const COLLECTIONS = [
       bool('wunschliste_aktiv', { note: 'Öffentliche Wunschliste mit Abstimmung (z.B. Songwünsche), ohne Anmeldung' }),
       str('wunschliste_frage', { max: 120, note: 'Überschrift, z.B. „Welche Lieder sollen wir singen?“' }),
       text('wunschliste_text', { note: 'Einleitung über der Wunschliste' }),
+      bool('mitsingen_live', { note: 'Mitsingen läuft gerade (/mitsingen zeigt die Liedtexte dieses Termins) – schaltet die Bühne im Vereinsheim' }),
+      int('mitsingen_lied', { note: 'ID des Lieds, das gerade auf der Bühne und den Handys steht (leer = noch keins)' }),
       { field: 'anmeldungen', type: 'alias', meta: { interface: 'list-o2m', special: ['o2m'], note: 'Anmeldungen zu diesem Termin', options: { template: '{{name}} ({{personen}})' } }, schema: null, alias: true },
       ...systemFields(),
     ],
@@ -302,6 +304,21 @@ const COLLECTIONS = [
       ...systemFields(),
     ],
     relations: [{ field: 'wunsch', related_collection: 'wuensche', schema: { on_delete: 'CASCADE' } }],
+  },
+  {
+    collection: 'lieder',
+    meta: { icon: 'lyrics', note: 'Liederliste eines Termins (z.B. „Königsdorf singt zusammen“): Texte für /mitsingen und die Bühne im Vereinsheim.', display_template: '{{titel}} · {{termin.titel}}', sort_field: 'sort' },
+    fields: [
+      idField(),
+      sort(),
+      m2o('termin', 'termine', { required: true, template: '{{titel}}' }),
+      str('titel', { required: true, width: 'half', max: 120 }),
+      str('interpret', { width: 'half', max: 120, note: 'z.B. „Bläck Fööss“' }),
+      text('text', { note: 'Liedtext: Zeilen untereinander, Strophen durch eine Leerzeile getrennt' }),
+      str('youtube', { max: 255, note: 'Link zu einem Karaoke- oder Lyric-Video (läuft dann auf der Bühne statt des Texts)' }),
+      ...systemFields(),
+    ],
+    relations: [{ field: 'termin', related_collection: 'termine', schema: { on_delete: 'CASCADE' } }],
   },
   {
     collection: 'termin_rundmails',
@@ -1242,6 +1259,8 @@ const PERMISSIONS = {
     { collection: 'wunsch_stimmen', action: 'create', fields: ['wunsch', 'waehler'] },
     { collection: 'wunsch_stimmen', action: 'read', fields: ['id', 'wunsch', 'waehler'] },
     { collection: 'wunsch_stimmen', action: 'delete', fields: ['*'] },
+    // Mitsingen (/mitsingen): Liedtexte des Termins, der gerade live ist
+    { collection: 'lieder', action: 'read', fields: ['id', 'termin', 'sort', 'titel', 'interpret', 'text', 'date_updated'] },
     // Planung: Terminumfrage (/treffen/:schluessel) und Helfer*innen-Plan (/helfen/:schluessel) ohne Konto
     { collection: 'planungen', action: 'read', fields: ['id', 'status', 'titel', 'datum', 'helfer_schluessel', 'dekokonzept', 'raumplan'] },
     { collection: 'planung_treffen', action: 'read', fields: ['id', 'planung', 'titel', 'ort', 'beginn', 'schluessel', 'umfrage_offen'] },
@@ -1305,6 +1324,7 @@ const PERMISSIONS = {
     ...all('beitraege', ['read', 'update', 'delete']),
     ...all('wuensche', ['read', 'update', 'delete']),
     ...all('wunsch_stimmen', ['read']),
+    ...all('lieder'),
     ...all('termin_rundmails', ['create', 'read']),
     ...all('verteiler'),
     ...all('verteiler_mails', ['create', 'read']),
