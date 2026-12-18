@@ -167,6 +167,9 @@ export interface TreffenTo {
   treffen: number
   text: string
   erledigt: boolean
+  /** Ausführung bzw. Protokoll */
+  notiz: string | null
+  unterpunkte: { text: string, erledigt: boolean }[] | null
   sort: number | null
   user_created?: string | PlanungPerson | null
 }

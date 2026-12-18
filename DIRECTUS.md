@@ -217,7 +217,7 @@ Aufgaben verteilen und abhaken.
   `POST /api/treffen/:schluessel` (Rate-Limit → Honeypot → Validierung → Turnstile). Dieselbe Person ändert
   ihre Zeile: im Vereinsheim Angemeldete über `person` (Name vorausgefüllt), sonst über das Cookie
   `planung_kennung` (in Directus nur der Hash, `waehler`). „Festlegen“ setzt `beginn` und schließt die
-  Umfrage. Tagesordnung `planung_to` (abhaken). Das nächste Treffen steht oben im Brett; vorbei = 6 h
+  Umfrage. Tagesordnung `planung_to` (abhaken; aufklappbar mit `unterpunkte` = `[{ text, erledigt }]` und `notiz` = Ausführung/Protokoll, „Alle aufklappen (Protokoll)“ fürs Mitschreiben im Treffen). Das nächste Treffen steht oben im Brett; vorbei = 6 h
   nach `beginn` (dann unter „Frühere Treffen“).
 - **Helfende** (Reiter „Helfende“, `<VereinsheimPlanungHelfende>`): `planung_schichten` (Titel, `von`/`bis`
   als HH:MM, `plaetze`, Beschreibung), `planung_helfende` (`name`, `person` bei Vereinsheim-Leuten,

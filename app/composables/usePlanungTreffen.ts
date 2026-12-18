@@ -28,7 +28,7 @@ export function usePlanungTreffen(planungId: number) {
   async function laden() {
     try {
       treffen.value = await vh.liste<TreffenVoll>('planung_treffen', {
-        fields: 'id,planung,titel,ort,beginn,schluessel,umfrage_offen,notiz,date_created,optionen.id,optionen.treffen,optionen.beginn,optionen.sort,stimmen.id,stimmen.treffen,stimmen.name,stimmen.person,stimmen.antworten,to.id,to.treffen,to.text,to.erledigt,to.sort,to.user_created',
+        fields: 'id,planung,titel,ort,beginn,schluessel,umfrage_offen,notiz,date_created,optionen.id,optionen.treffen,optionen.beginn,optionen.sort,stimmen.id,stimmen.treffen,stimmen.name,stimmen.person,stimmen.antworten,to.id,to.treffen,to.text,to.erledigt,to.notiz,to.unterpunkte,to.sort,to.user_created',
         filter: { planung: { _eq: planungId } },
         sort: '-date_created',
         deep: { optionen: { _sort: 'beginn' }, to: { _sort: 'sort,id' }, stimmen: { _sort: 'id' } },

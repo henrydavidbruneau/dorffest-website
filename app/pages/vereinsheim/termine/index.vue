@@ -198,23 +198,36 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <span v-if="t.rhythmus" class="termin__rhythmus">↻ {{ t.rhythmus }}</span>
               <VereinsheimStempel v-if="t.status !== 'published'" :status="t.status" />
             </p>
-            <NuxtLink v-if="planungZu(t.id)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`" class="termin__planung" :aria-label="`Planung von ${t.titel}`">
-              <VereinsheimPlanungWimpelkette :stand="planungZu(t.id)!.stand" klein class="termin__kette" />
-              <span class="termin__planung-text">
-                <strong>Planung</strong>
-                <span>{{ planungZu(t.id)!.stand.erledigt }}/{{ planungZu(t.id)!.stand.gesamt }}</span>
-                <span v-if="planungZu(t.id)!.stand.ueberfaellig" class="termin__rot">{{ planungZu(t.id)!.stand.ueberfaellig }} überfällig</span>
-                <span v-if="planungZu(t.id)!.meine" class="termin__meine">{{ planungZu(t.id)!.meine }} für dich</span>
-                <span v-if="planungZu(t.id)!.status !== 'aktiv'">abgeschlossen</span>
-                <span aria-hidden="true">→</span>
-              </span>
-            </NuxtLink>
-            <NuxtLink v-if="planungZu(t.id) && istVorbei(t)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}?reiter=nachbesprechung`" class="termin__nach">
-              🎉 Nachbesprechung →
-            </NuxtLink>
-            <button v-else-if="!planungZu(t.id) && ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
-              {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
-            </button>
+            <div class="termin__leiste">
+              <NuxtLink v-if="planungZu(t.id)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`" class="termin__planung" :aria-label="`Planung von ${t.titel}`">
+                <VereinsheimPlanungWimpelkette :stand="planungZu(t.id)!.stand" klein class="termin__kette" />
+                <span class="termin__planung-text">
+                  <strong>Planung</strong>
+                  <span>{{ planungZu(t.id)!.stand.erledigt }}/{{ planungZu(t.id)!.stand.gesamt }}</span>
+                  <span v-if="planungZu(t.id)!.stand.ueberfaellig" class="termin__rot">{{ planungZu(t.id)!.stand.ueberfaellig }} überfällig</span>
+                  <span v-if="planungZu(t.id)!.meine" class="termin__meine">{{ planungZu(t.id)!.meine }} für dich</span>
+                  <span v-if="planungZu(t.id)!.status !== 'aktiv'">abgeschlossen</span>
+                  <span aria-hidden="true">→</span>
+                </span>
+              </NuxtLink>
+              <NuxtLink v-if="planungZu(t.id) && istVorbei(t)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}?reiter=nachbesprechung`" class="termin__nach">
+                🎉 Nachbesprechung →
+              </NuxtLink>
+              <button v-else-if="!planungZu(t.id) && ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
+                {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
+              </button>
+              <button
+                v-if="nextupMoeglich && t.status === 'published'"
+                type="button"
+                class="termin__nextup"
+                :class="{ 'termin__nextup--an': t.im_fokus }"
+                :aria-pressed="!!t.im_fokus"
+                :title="t.im_fokus ? 'Steht im Nextup auf der Startseite – zum Entfernen klicken' : 'Im Nextup auf der Startseite zeigen'"
+                @click="nextup(t)"
+              >
+                <span aria-hidden="true">{{ t.im_fokus ? '★' : '☆' }}</span> Nextup
+              </button>
+            </div>
           </div>
 
           <NuxtLink v-if="t.anmeldung_aktiv" :to="`/vereinsheim/termine/${t.id}/anmeldungen`" class="termin__anmeldungen">
@@ -226,17 +239,6 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
           <span v-else class="termin__anmeldungen termin__anmeldungen--aus">ohne Anmeldung</span>
 
           <div class="termin__aktionen">
-            <button
-              v-if="nextupMoeglich && t.status === 'published'"
-              type="button"
-              class="termin__nextup"
-              :class="{ 'termin__nextup--an': t.im_fokus }"
-              :aria-pressed="!!t.im_fokus"
-              :title="t.im_fokus ? 'Steht im Nextup auf der Startseite – zum Entfernen klicken' : 'Im Nextup auf der Startseite zeigen'"
-              @click="nextup(t)"
-            >
-              <span aria-hidden="true">{{ t.im_fokus ? '★' : '☆' }}</span> Nextup
-            </button>
             <BasisKnopf :to="`/vereinsheim/termine/${t.id}`" groesse="klein" variante="outline">Bearbeiten</BasisKnopf>
             <div class="termin__mehr">
               <button type="button" class="termin__mehr-knopf" :aria-expanded="menue === t.id" :aria-label="`Mehr zu ${t.titel}`" @click="menue = menue === t.id ? null : t.id">⋯</button>
@@ -477,6 +479,33 @@ a.termin__anmeldungen:hover {
 
 .termin__balken--voll > span {
   background: #d8342a;
+}
+
+.termin__leiste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.termin__leiste > * {
+  margin-top: 0.45rem;
+}
+
+/* Nextup bleibt neben der Planungs-Kachel; die Kachel bricht notfalls innen um */
+@media (min-width: 40rem) {
+  .termin__leiste {
+    flex-wrap: nowrap;
+  }
+
+  .termin__leiste > .termin__planung {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .termin__leiste > .termin__nextup {
+    flex-shrink: 0;
+  }
 }
 
 .termin__aktionen {

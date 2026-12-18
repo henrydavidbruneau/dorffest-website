@@ -579,6 +579,8 @@ const COLLECTIONS = [
       m2o('treffen', 'planung_treffen', { required: true, template: '{{titel}}' }),
       str('text', { required: true, max: 300 }),
       bool('erledigt'),
+      text('notiz', { note: 'Ausführung bzw. Protokoll zum Punkt' }),
+      { field: 'unterpunkte', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: '[{ text, erledigt }]' }, schema: {} },
       sort(),
       ...systemFields(),
     ],

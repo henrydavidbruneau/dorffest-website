@@ -1,12 +1,10 @@
 <script setup lang="ts">
 // Reiter „Treffen“ im Planungsbrett: nächstes Orga-Treffen per Terminumfrage finden (Link /treffen/…,
 // abstimmen auch ohne Konto), Termin festlegen, Tagesordnung sammeln. Frühere Treffen mit ihrer TO darunter.
-import type { TreffenTo } from '#shared/types/planung'
 import type { TreffenVoll } from '~/composables/usePlanungTreffen'
 
 const props = defineProps<{ tr: ReturnType<typeof usePlanungTreffen> }>()
 const { naechstes, fruehere } = props.tr
-const { name } = usePlanungPersonen()
 const { zeige } = useVereinsheimMeldung()
 
 // ---------- neues Treffen ----------
@@ -79,7 +77,13 @@ async function toDazu(t: TreffenVoll) {
   neuerTo[t.id] = ''
   await props.tr.toDazu(t.id, text)
 }
-const vonWem = (u: TreffenTo['user_created']) => (typeof u === 'object' ? u?.first_name : name(u))
+// aufgeklappte TO-Punkte (Unterpunkte + Protokoll)
+const toOffen = reactive<Record<number, boolean>>({})
+const alleOffen = (t: TreffenVoll) => t.to.every(p => toOffen[p.id])
+function alleUmschalten(t: TreffenVoll) {
+  const auf = !alleOffen(t)
+  for (const p of t.to) toOffen[p.id] = auf
+}
 
 const zeigeFruehere = ref(false)
 </script>
@@ -148,15 +152,15 @@ const zeigeFruehere = ref(false)
 
       <!-- Tagesordnung -->
       <div class="tf__to">
-        <h3 class="tf__untertitel">Tagesordnung</h3>
+        <div class="tf__tokopf">
+          <h3 class="tf__untertitel">Tagesordnung</h3>
+          <button v-if="naechstes.to.length" type="button" class="vh-aktion" @click="alleUmschalten(naechstes)">
+            {{ alleOffen(naechstes) ? 'Alle zuklappen' : 'Alle aufklappen (Protokoll)' }}
+          </button>
+        </div>
         <p v-if="!naechstes.to.length" class="tf__leer">Noch nichts. Was muss besprochen werden?</p>
         <ol class="tf__toliste">
-          <li v-for="p in naechstes.to" :key="p.id" class="tf__topunkt">
-            <input :id="`to-${p.id}`" type="checkbox" :checked="p.erledigt" @change="tr.toAendern(p.id, { erledigt: !p.erledigt })">
-            <label :for="`to-${p.id}`" :class="{ 'tf__erledigt': p.erledigt }">{{ p.text }}</label>
-            <span v-if="vonWem(p.user_created)" class="tf__von">{{ vonWem(p.user_created) }}</span>
-            <button type="button" class="vh-aktion vh-aktion--gefahr" :aria-label="`${p.text} entfernen`" @click="tr.toWeg(p.id)">✕</button>
-          </li>
+          <VereinsheimPlanungToPunkt v-for="p in naechstes.to" :key="p.id" :punkt="p" :tr="tr" :offen="!!toOffen[p.id]" @umschalten="toOffen[p.id] = !toOffen[p.id]" />
         </ol>
         <form class="tf__toneu" @submit.prevent="toDazu(naechstes)">
           <label class="nur-screenreader" :for="`to-neu-${naechstes.id}`">Punkt für die Tagesordnung</label>
@@ -202,7 +206,7 @@ const zeigeFruehere = ref(false)
         <li v-for="t in fruehere" :key="t.id" class="vh-karte">
           <p class="tf__ftitel"><strong>{{ t.titel }}</strong> · {{ datumLang(t.beginn!) }}<template v-if="t.ort"> · {{ t.ort }}</template></p>
           <ol v-if="t.to.length" class="tf__toliste">
-            <li v-for="p in t.to" :key="p.id" :class="{ 'tf__erledigt': p.erledigt }">{{ p.erledigt ? '✓' : '○' }} {{ p.text }}</li>
+            <VereinsheimPlanungToPunkt v-for="p in t.to" :key="p.id" :punkt="p" :tr="tr" :offen="!!toOffen[p.id]" @umschalten="toOffen[p.id] = !toOffen[p.id]" />
           </ol>
           <button type="button" class="vh-aktion vh-aktion--gefahr" @click="loeschen(t)">Löschen</button>
         </li>
@@ -388,6 +392,15 @@ const zeigeFruehere = ref(false)
   margin: 0;
   padding-left: 1.25rem;
   font-size: var(--groesse-s);
+}
+
+.tf__tokopf {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--groesse-xs);
 }
 
 .tf__topunkt {
