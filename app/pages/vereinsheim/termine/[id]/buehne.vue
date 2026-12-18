@@ -2,7 +2,9 @@
 // Bühne fürs Mitsingen (Laptop/Beamer): zeigt das aktuelle Lied groß – Text (passt sich der Fläche an)
 // oder, wenn eingetragen, das YouTube-Video. „Weiter“ setzt `termine.mitsingen_lied`; die Handys unter
 // /mitsingen fragen das alle paar Sekunden ab und springen mit.
-// Tasten: → / Leertaste / Bild↓ weiter · ← / Bild↑ zurück · V Text/Video · F Vollbild · Q QR-Code · L Liste
+// Videos starten erst auf Klick (bzw. Taste P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
+// unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
+// Tasten: → / Leertaste / Bild↓ weiter · ← / Bild↑ zurück · P Video abspielen · V Text/Video · F Vollbild · Q QR-Code · L Liste
 import QRCode from 'qrcode'
 import type { Lied } from '#shared/types/lied'
 
@@ -81,8 +83,17 @@ const video = computed(() => {
   const vid = youtubeId(l.youtube)
   if (!vid) return null
   const start = youtubeStart(l.youtube)
-  return `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ''}`
+  return {
+    vorschau: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+    url: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ''}`,
+  }
 })
+/** Lied, dessen Video gerade läuft (null = Vorschaubild); ein anderes Lied zeigt wieder die Vorschau */
+const spielt = ref<number | null>(null)
+const laeuft = computed(() => !!video.value && spielt.value === lied.value?.id)
+function abspielen() {
+  if (video.value && lied.value) spielt.value = lied.value.id
+}
 function umschalten() {
   const l = lied.value
   if (!l || !youtubeId(l.youtube)) return
@@ -142,11 +153,12 @@ function vollbild() {
 }
 
 function taste(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return
+  if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
   const k = e.key
   if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') weiter()
   else if (k === 'ArrowLeft' || k === 'PageUp') zurueck()
   else if (k === 'v' || k === 'V') umschalten()
+  else if (k === 'p' || k === 'P' || k === 'Enter') abspielen()
   else if (k === 'f' || k === 'F') vollbild()
   else if (k === 'q' || k === 'Q') qrGross.value = !qrGross.value
   else if (k === 'l' || k === 'L') listeOffen.value = !listeOffen.value
@@ -206,7 +218,16 @@ onBeforeUnmount(() => {
 
     <!-- Video -->
     <section v-else-if="video" class="bn__video">
-      <iframe :key="video" :src="video" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
+      <iframe v-if="laeuft" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
+      <button v-else type="button" class="bn__vorschau" :aria-label="`Video zu ${lied.titel} abspielen`" @click="abspielen">
+        <img :src="video.vorschau" alt="">
+        <span class="bn__vorschau-text">
+          <span class="bn__play" aria-hidden="true">▶</span>
+          <strong>{{ lied.titel }}</strong>
+          <small v-if="lied.interpret">{{ lied.interpret }}</small>
+          <small class="bn__hinweis">Klicken oder P zum Abspielen</small>
+        </span>
+      </button>
     </section>
 
     <!-- Text -->
@@ -353,6 +374,82 @@ onBeforeUnmount(() => {
 .bn__video {
   display: flex;
   background: #000;
+}
+
+.bn__vorschau {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.bn__vorschau img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+  filter: blur(2px);
+}
+
+.bn__vorschau-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: center;
+  text-align: center;
+}
+
+.bn__play {
+  display: grid;
+  place-items: center;
+  width: clamp(5rem, 14vh, 9rem);
+  height: clamp(5rem, 14vh, 9rem);
+  margin-bottom: 1.5vh;
+  padding-left: 0.3em;
+  border-radius: 50%;
+  background: var(--farbe-gelb);
+  color: var(--farbe-lila);
+  font-size: clamp(2rem, 6vh, 4rem);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+  transition: transform 0.15s ease;
+}
+
+.bn__vorschau:hover .bn__play,
+.bn__vorschau:focus-visible .bn__play {
+  transform: scale(1.06);
+}
+
+.bn__vorschau-text strong {
+  font-family: var(--schrift-display);
+  font-size: clamp(2rem, 6vh, 4.5rem);
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.bn__vorschau-text small {
+  font-family: var(--schrift-hand);
+  font-size: clamp(1.4rem, 3.5vh, 2.6rem);
+  color: var(--farbe-pfirsich);
+}
+
+.bn__vorschau-text .bn__hinweis {
+  margin-top: 1vh;
+  font-family: var(--schrift-text);
+  font-size: 0.95rem;
+  color: var(--farbe-creme);
+  opacity: 0.8;
 }
 
 .bn__video iframe {
@@ -607,6 +704,10 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bn__play {
+    transition: none;
+  }
+
   .bn__leiste {
     transition: none;
   }
