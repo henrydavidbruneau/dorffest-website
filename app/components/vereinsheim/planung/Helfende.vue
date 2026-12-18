@@ -147,6 +147,10 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
               </li>
             </ul>
             <p v-else class="hf__klein">Noch nichts eingetragen.</p>
+            <template v-if="pl.planung.value?.raumplan">
+              <p class="hf__deko-titel">Raumplan</p>
+              <VereinsheimPlanungRaumplanZeichnung :plan="pl.planung.value.raumplan" class="hf__raum" />
+            </template>
           </div>
           <ul class="hf__leute">
             <li v-for="h in s.helfende" :key="h.id" :title="h.kontakt ?? undefined">
@@ -224,6 +228,13 @@ const zeit = (s: PlanungSchicht) => (s.von ? `${s.von}${s.bis ? `–${s.bis}` : 
   font-weight: var(--gewicht-text-fett);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.hf__raum {
+  width: min(28rem, 100%);
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.5rem;
+  background: var(--farbe-weiss);
 }
 
 .hf__konzept {

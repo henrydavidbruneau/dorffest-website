@@ -34,6 +34,8 @@ function materialAngelegt(f: PlanungPunkt) {
 }
 
 // Freitext-Antworten: lokal tippen, beim Verlassen speichern
+const zuReiter = inject(PLANUNG_REITER_KEY, null)
+
 // Gestaltung: Dekokonzept (Feld an der Planung, speichert beim Verlassen)
 const konzept = ref('')
 const konzeptGespeichert = ref(false)
@@ -111,6 +113,12 @@ async function neuSpeichern() {
           @blur="konzeptSpeichern"
         />
         <p v-if="konzeptGespeichert" class="br__gespeichert" role="status">gespeichert ✓</p>
+        <div class="br__raum">
+          <VereinsheimPlanungRaumplanZeichnung v-if="pl.planung.value?.raumplan" :plan="pl.planung.value.raumplan" class="br__raum-bild" />
+          <button v-if="zuReiter" type="button" class="vh-aktion" @click="zuReiter('raumplan')">
+            {{ pl.planung.value?.raumplan ? 'Raumplan bearbeiten →' : '+ Raumplan zeichnen' }}
+          </button>
+        </div>
       </div>
       <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
@@ -495,6 +503,20 @@ async function neuSpeichern() {
   font: inherit;
   font-size: var(--groesse-s);
   resize: vertical;
+}
+
+.br__raum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+.br__raum-bild {
+  width: min(22rem, 100%);
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.5rem;
 }
 
 .br__gespeichert {

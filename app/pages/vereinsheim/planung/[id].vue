@@ -63,6 +63,7 @@ const reiterListe = computed(() => [
   { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
   { key: 'helfende', text: 'Helfende', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
+  { key: 'raumplan', text: 'Raumplan' },
   { key: 'notizen', text: 'Notizen' },
   ...(istVorbei.value || nachPunkte.value.length ? [{ key: 'nachbesprechung', text: 'Nachbesprechung' }] : []),
 ])
@@ -224,6 +225,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
       <VereinsheimPlanungTreffen v-else-if="reiter === 'treffen'" :tr="tr" />
 
       <VereinsheimPlanungHelfende v-else-if="reiter === 'helfende'" :hf="hf" />
+      <VereinsheimPlanungRaumplan v-else-if="reiter === 'raumplan'" />
 
       <div v-else-if="reiter === 'nachbesprechung'" class="pb__bereiche">
         <div v-if="!nachPunkte.length" class="vh-karte pb__nach">

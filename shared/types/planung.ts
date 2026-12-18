@@ -1,3 +1,4 @@
+import type { Raumplan } from '../utils/raumplan'
 import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich, PunktBereich, TreffenAntwort } from '../utils/planung'
 
 /** Person im Vereinsheim (Auswahl für Zuständige) */
@@ -35,6 +36,8 @@ export interface Planung {
   helfer_schluessel?: string | null
   /** Gestaltung: Dekokonzept */
   dekokonzept?: string | null
+  /** Gestaltung: Raumplan (Grundriss mit Elementen) */
+  raumplan?: Raumplan | null
   date_created?: string
 }
 
