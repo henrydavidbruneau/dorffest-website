@@ -22,6 +22,8 @@ Beim normalen Besuch der Seite setzen wir keine Cookies. Nur wenn sich Vereinsmi
 
 Wenn du auf einer Wunschliste (z.B. Songwünsche bei einem Termin) etwas einträgst oder abstimmst, setzen wir ein technisch notwendiges Cookie mit einer zufälligen Kennung. Damit zählt jede Stimme nur einmal und du kannst sie wieder zurücknehmen. Das Cookie verrät nichts über dich; in unserer Datenbank steht nur ein daraus berechneter, nicht umkehrbarer Wert. Es läuft nach gut einem Jahr ab, du kannst es jederzeit in deinem Browser löschen. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG und unser berechtigtes Interesse an einer fairen Abstimmung (Art. 6 Abs. 1 lit. f DSGVO).
 
+Dasselbe gilt, wenn du über einen Link von uns bei einer Terminumfrage für ein Orga-Treffen abstimmst oder dich in einen Helfer*innen-Plan einträgst: Ein technisch notwendiges Cookie mit einer zufälligen Kennung sorgt dafür, dass du deine Antwort später ändern bzw. dich wieder austragen kannst.
+
 ## 4. Wo deine Angaben gespeichert werden
 
 Was du über unsere Formulare schickst, speichern wir in einer eigenen Datenbank (Directus) auf einem Server der **Hetzner Online GmbH**, Industriestr. 25, 91710 Gunzenhausen, in der EU. Mit Hetzner besteht ein Vertrag zur Auftragsverarbeitung. Zugriff haben nur Vereinsmitglieder, die sich im Vereinsheim anmelden – und auch nur auf das, was sie für ihre Aufgabe brauchen.
@@ -60,6 +62,8 @@ Mails an unsere Kontaktadresse landen in unserem Postfach bei der **IONOS SE**, 
 ## 6. Leserbriefe, Ideenwand und Wunschlisten
 
 Leserbriefe im Dorfanzeiger, Zettel auf der Ideenwand und Wünsche auf Wunschlisten bei Terminen werden **öffentlich auf dieser Website angezeigt** – zusammen mit dem Namen, den du dazu angibst (bei Wunschlisten ist der Name freiwillig). Du kannst auch nur einen Vornamen oder ein Kürzel verwenden. Wir behalten uns vor, Beiträge zu kürzen oder zu entfernen. Wenn du möchtest, dass dein Beitrag gelöscht wird, schreib uns. Rechtsgrundlage ist deine Einwilligung durch das Absenden (Art. 6 Abs. 1 lit. a DSGVO).
+
+Terminumfragen und Helfer*innen-Pläne erreichst du nur über einen Link, den wir in unseren Gruppen teilen. Dein Name ist dort für alle mit dem Link sichtbar. Eine Telefonnummer oder E-Mail-Adresse beim Helfer*innen-Plan ist freiwillig und nur für den Verein sichtbar, damit wir dich bei Änderungen erreichen. Wenn du deinen Eintrag gelöscht haben möchtest, trag dich aus oder schreib uns.
 
 ### Gastbeiträge für den Dorfanzeiger
 

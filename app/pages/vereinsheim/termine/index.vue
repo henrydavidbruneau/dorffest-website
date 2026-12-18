@@ -209,7 +209,10 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
                 <span aria-hidden="true">→</span>
               </span>
             </NuxtLink>
-            <button v-else-if="ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
+            <NuxtLink v-if="planungZu(t.id) && istVorbei(t)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}?reiter=nachbesprechung`" class="termin__nach">
+              🎉 Nachbesprechung →
+            </NuxtLink>
+            <button v-else-if="!planungZu(t.id) && ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
               {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
             </button>
           </div>
@@ -332,6 +335,21 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
 .termin__meine {
   color: var(--farbe-lila);
   font-weight: var(--gewicht-text-mittel);
+}
+
+.termin__nach {
+  display: inline-block;
+  margin: 0.4rem 0 0 0.5rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--farbe-gelb) 55%, #fff);
+  color: var(--farbe-schwarz);
+  font-size: var(--groesse-xs);
+  text-decoration: none;
+}
+
+.termin__nach:hover {
+  outline: 1px solid var(--farbe-lila);
 }
 
 .termin__planen {

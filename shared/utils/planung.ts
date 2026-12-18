@@ -21,7 +21,7 @@ export const PLANUNG_BEREICHE = [
 
 export type PlanungBereich = typeof PLANUNG_BEREICHE[number]['schluessel']
 
-export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? b
+export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? (b === 'nachbesprechung' ? 'Nachbesprechung' : b)
 
 /** Bereiche mit eigener Materialliste (nicht bei Ort und Programm: Technik, Möbel usw. gehören zu Material & Technik) */
 export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung']
@@ -33,7 +33,7 @@ export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpfle
  */
 export const MATERIAL_FRAGEN: Partial<Record<PlanungBereich, string>> = { material: 'mat_technik', deko: 'deko_material', verpflegung: 'verp_material' }
 export const MATERIAL_NICHTS = 'brauchen wir nicht'
-export const istMaterialFrage = (p: Pick<PlanungPunkt, 'vorlage' | 'bereich'>) => !!p.vorlage && MATERIAL_FRAGEN[p.bereich] === p.vorlage
+export const istMaterialFrage = (p: Pick<PlanungPunkt, 'vorlage' | 'bereich'>) => !!p.vorlage && MATERIAL_FRAGEN[p.bereich as PlanungBereich] === p.vorlage
 
 /** Kategorien im Lager – passen zu den Material-Bereichen */
 export const INVENTAR_KATEGORIEN = [
@@ -79,9 +79,12 @@ export function materialStatusFuer(art: MaterialArt): MaterialStatus[] {
   return ['idee', 'angefragt', 'zugesagt', 'da', 'zurueck']
 }
 
+/** Punkte gehören zu einem Bereich – oder zur Nachbesprechung (zählt nicht in der Wimpelkette) */
+export type PunktBereich = PlanungBereich | 'nachbesprechung'
+
 export interface VorlagePunkt {
   schluessel: string
-  bereich: PlanungBereich
+  bereich: PunktBereich
   art: 'frage' | 'aufgabe'
   titel: string
   /** kleiner Hinweis unter dem Titel */
@@ -157,10 +160,43 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
 
   // Orga
   { schluessel: 'orga_leitung', bereich: 'orga', art: 'frage', titel: 'Wer hat die Gesamtleitung?' },
-  { schluessel: 'orga_treffen', bereich: 'orga', art: 'aufgabe', titel: 'Orga-Treffen festlegen', tage: 42 },
-  { schluessel: 'orga_helfer', bereich: 'orga', art: 'aufgabe', titel: 'Helfer*innen für den Tag einteilen', tage: 7 },
-  { schluessel: 'orga_nachbereitung', bereich: 'orga', art: 'aufgabe', titel: 'Nachbereitung: Danke sagen, abrechnen, was lernen wir?', tage: -7 },
+  { schluessel: 'orga_helfer_plan', bereich: 'orga', art: 'aufgabe', titel: 'Helfer*innen-Plan aufstellen und Link teilen', tage: 14, hinweis: 'Im Reiter „Helfende“: Schichten anlegen, Link in die Gruppen schicken.' },
+  // Treffen (Terminumfrage + TO) und Nachbesprechung haben eigene Reiter im Brett
 ]
+
+/** Schema F für die Nachbesprechung – entsteht erst nach der Veranstaltung (Knopf „Nachbesprechung“) */
+export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
+  { schluessel: 'nach_gut', bereich: 'nachbesprechung', art: 'frage', titel: 'Was lief gut?' },
+  { schluessel: 'nach_anders', bereich: 'nachbesprechung', art: 'frage', titel: 'Was machen wir nächstes Mal anders?' },
+  { schluessel: 'nach_leute', bereich: 'nachbesprechung', art: 'frage', titel: 'Wie viele Leute waren da, wen haben wir erreicht?' },
+  { schluessel: 'nach_geld', bereich: 'nachbesprechung', art: 'frage', titel: 'Was hat es gekostet, was kam rein (Spenden, Verkauf)?' },
+  { schluessel: 'nach_wieder', bereich: 'nachbesprechung', art: 'frage', titel: 'Machen wir es wieder?', janein: true },
+  { schluessel: 'nach_danke', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Danke sagen: Helfer*innen, Leihgeber*innen, Location', tage: -7 },
+  { schluessel: 'nach_abrechnen', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Abrechnen: alle Auslagen eingereicht?', tage: -14 },
+  { schluessel: 'nach_bericht', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Kurzer Bericht mit Fotos für den Dorfanzeiger', tage: -10 },
+  { schluessel: 'nach_plenum', bereich: 'nachbesprechung', art: 'aufgabe', titel: 'Im Plenum nachbesprechen', hinweis: 'Diese Seite drucken oder im Plenum zeigen.' },
+]
+
+/** Vorschläge für den Helfer*innen-Plan */
+export const SCHICHT_VORSCHLAEGE = ['Aufbau', 'Ausschank', 'Kasse', 'Essen', 'Abbau']
+
+/** Antwort in einer Terminumfrage */
+export type TreffenAntwort = 'ja' | 'vielleicht' | 'nein'
+
+/** Punkte aus einer Vorlage (ohne `planung`, die setzt der Aufrufer) */
+export function punkteAusVorlage(vorlage: VorlagePunkt[], start = 1) {
+  return vorlage.map((v, i) => ({
+    bereich: v.bereich,
+    art: v.art,
+    titel: v.titel,
+    hinweis: v.hinweis ?? null,
+    janein: !!v.janein,
+    bedingung: v.bedingung ?? null,
+    vorlage: v.schluessel,
+    tage_vorher: v.tage ?? null,
+    sort: start + i,
+  }))
+}
 
 /** Punkte für eine neue Planung (ohne `planung`, die setzt der Aufrufer) */
 export function vorlagePunkte() {

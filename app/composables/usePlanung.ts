@@ -85,7 +85,7 @@ export function usePlanung(id: number) {
   async function laden() {
     try {
       const [p, pk, m, k] = await Promise.all([
-        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,date_created' }),
+        vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,helfer_schluessel,date_created' }),
         vh.liste<PlanungPunkt>('planung_punkte', { fields: PUNKT_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<PlanungMaterial>('planung_material', { fields: MATERIAL_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<{ punkt: number, count: { id: number } }>('planung_kommentare', { 'filter': { punkt: { planung: { _eq: id } } }, 'aggregate[count]': 'id', 'groupBy': 'punkt' }).catch(() => []),
@@ -222,7 +222,21 @@ export function usePlanung(id: number) {
     kommentarAnzahl.value = { ...kommentarAnzahl.value, [punktId]: Math.max(0, (kommentarAnzahl.value[punktId] ?? 0) + plus) }
   }
 
+  /** Nachbesprechung nach der Veranstaltung: Punkte aus NACHBESPRECHUNG_VORLAGE anlegen (nur einmal) */
+  async function nachbesprechungStarten() {
+    if (punkte.value.some(p => p.bereich === 'nachbesprechung')) return
+    try {
+      const start = Math.max(0, ...punkte.value.map(p => p.sort ?? 0)) + 1
+      await vh.anlegenViele('planung_punkte', punkteAusVorlage(NACHBESPRECHUNG_VORLAGE, start).map(p => ({ ...p, planung: id })))
+      await laden()
+    }
+    catch (e) {
+      fehler(e)
+    }
+  }
+
   return {
+    nachbesprechungStarten,
     planung, punkte, material, kommentarAnzahl, laedt, nichtGefunden, datum, stand,
     laden, punktAendern, punktAnlegen, punktLoeschen, zustaendigeSetzen,
     materialAendern, materialAnlegen, materialLoeschen, planungAendern,

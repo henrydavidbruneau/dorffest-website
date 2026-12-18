@@ -5,13 +5,18 @@
 // Aufgaben mit Bedingung erscheinen erst, wenn die Ja/Nein-Frage mit „ja“ beantwortet ist.
 import type { PlanungPunkt } from '#shared/types/planung'
 
-const props = defineProps<{ bereich: PlanungBereich, offen: boolean }>()
+const props = defineProps<{ bereich: PunktBereich, offen: boolean }>()
 const emit = defineEmits<{ oeffnen: [id: number], umschalten: [] }>()
 
 const pl = usePlanungKontext()
 
-const info = computed(() => PLANUNG_BEREICHE.find(b => b.schluessel === props.bereich)!)
-const stand = computed(() => pl.stand.value.bereiche.find(b => b.bereich === props.bereich)!)
+const info = computed(() => PLANUNG_BEREICHE.find(b => b.schluessel === props.bereich) ?? { schluessel: props.bereich, name: 'Nachbesprechung', kurz: 'Nachher' })
+// Nachbesprechung zählt nicht in der Wimpelkette – Stand hier selbst ausrechnen
+const stand = computed(() => pl.stand.value.bereiche.find(b => b.bereich === props.bereich) ?? (() => {
+  const s = sichtbar.value
+  const erledigtZahl = s.filter(p => punktErledigt(p)).length
+  return { bereich: props.bereich, gesamt: s.length, erledigt: erledigtZahl, ueberfaellig: 0, anteil: s.length ? erledigtZahl / s.length : 1, fertig: erledigtZahl >= s.length }
+})())
 const eigene = computed(() => pl.punkte.value.filter(p => p.bereich === props.bereich))
 const sichtbar = computed(() => eigene.value.filter(p => punktSichtbar(p, pl.punkte.value)))
 const fragen = computed(() => sichtbar.value.filter(p => p.art === 'frage'))
@@ -99,7 +104,7 @@ async function neuSpeichern() {
                 Brauchen wir nicht. <button type="button" class="vh-aktion" @click="brauchenNicht(f)">Doch</button>
               </p>
               <template v-else>
-                <VereinsheimPlanungMaterialListe :bereich="bereich" schnell @angelegt="materialAngelegt(f)" />
+                <VereinsheimPlanungMaterialListe :bereich="(bereich as PlanungBereich)" schnell @angelegt="materialAngelegt(f)" />
                 <button v-if="!materialDa" type="button" class="vh-aktion br__nichts-knopf" @click="brauchenNicht(f)">Brauchen wir nicht</button>
               </template>
             </div>

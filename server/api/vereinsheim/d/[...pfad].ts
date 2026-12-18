@@ -7,6 +7,7 @@ const COLLECTIONS = new Set([
   'vorschlaege', 'plenum_erinnerungen', 'mitgliedsantraege', 'mitglieder', 'auslagen', 'auslagen_belege', 'verein',
   'kasse', 'projekte', 'buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege', 'rundbriefe', 'post_markierungen',
   'kontakte', 'inventar', 'planungen', 'planung_punkte', 'planung_punkte_personen', 'planung_kommentare', 'planung_material',
+  'planung_treffen', 'planung_treffen_optionen', 'planung_treffen_stimmen', 'planung_to', 'planung_schichten', 'planung_helfende',
 ])
 
 function erlaubt(teile: string[], methode: string): boolean {

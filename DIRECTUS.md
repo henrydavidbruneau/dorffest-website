@@ -82,6 +82,8 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `planung_material` | Material einer Planung | – | alles | alles |
 | `inventar` | Lager: was der Verein besitzt, Lagerort / bei wem | – | alles | alles |
 | `planung_kommentare` | Verlauf an Punkten (Kommentare, verschickte Mails) | – | create, read; update/delete **eigene** | alles |
+| `planung_treffen` (+ `_optionen`, `_stimmen`, `planung_to`) | Orga-Treffen: Terminumfrage, Antworten, Tagesordnung | read (Umfrage per Schlüssel), Stimmen create/update | alles | alles |
+| `planung_schichten` (+ `planung_helfende`) | Helfer*innen-Plan: Aufgaben am Tag, wer hilft | read (per `planungen.helfer_schluessel`), Helfende create/delete | alles | alles |
 
 Dateien (`directus_files`): Ordner `termine`, `artikel`, `gastbeitraege`, `stimmen`, `belege`, `planung` (Belege nur
 Vorstand + Ersteller*in lesbar). Server darf Dateien lesen, die an veröffentlichten Inhalten hängen.
@@ -209,6 +211,23 @@ Aufgaben verteilen und abhaken.
   Deko, Küche & Ausschank, Sonstiges), `lagerort`, `bei_person`; zeigt, in welchen aktiven Planungen
   etwas eingeplant ist.
 - Auswahl der Zuständigen: aktive User mit `benutzername` (Mitglied liest dafür zusätzlich `status`, `role`).
+- **Treffen** (Reiter „Treffen“, `<VereinsheimPlanungTreffen>`): `planung_treffen` mit `schluessel` →
+  Terminumfrage `/treffen/:schluessel` (Layout `schlicht`, noindex). Abstimmen ohne Konto: Name +
+  je Vorschlag ja/vielleicht/nein (`planung_treffen_stimmen.antworten` = `{ optionId: antwort }`),
+  `POST /api/treffen/:schluessel` (Rate-Limit → Honeypot → Validierung → Turnstile). Dieselbe Person ändert
+  ihre Zeile: im Vereinsheim Angemeldete über `person` (Name vorausgefüllt), sonst über das Cookie
+  `planung_kennung` (in Directus nur der Hash, `waehler`). „Festlegen“ setzt `beginn` und schließt die
+  Umfrage. Tagesordnung `planung_to` (abhaken). Das nächste Treffen steht oben im Brett; vorbei = 6 h
+  nach `beginn` (dann unter „Frühere Treffen“).
+- **Helfende** (Reiter „Helfende“, `<VereinsheimPlanungHelfende>`): `planung_schichten` (Titel, `von`/`bis`
+  als HH:MM, `plaetze`, Beschreibung), `planung_helfende` (`name`, `person` bei Vereinsheim-Leuten,
+  `kontakt` nur fürs Vereinsheim, `waehler`). „Ich bin dabei ✋“ im Vereinsheim; Link
+  `/helfen/:schluessel` (`planungen.helfer_schluessel`, abschaltbar) zum Eintragen ohne Konto,
+  `POST /api/helfen/:schluessel` (volle Aufgaben → 409) und `…/austragen` (nur eigene: gleicher Browser
+  oder angemeldete Person). Neue Helfende → Push an alle Vereinsheim-Geräte. Server: `server/utils/planungLinks.ts`.
+- **Nachbesprechung:** Punkte mit `bereich = 'nachbesprechung'` aus `NACHBESPRECHUNG_VORLAGE`, angelegt
+  per Knopf, sobald das Datum erreicht ist (Reiter „Nachbesprechung“; Terminliste: „🎉 Nachbesprechung“ an
+  vergangenen Terminen mit Planung). Zählen nicht in der Wimpelkette.
 
 ### Vereinsheim: Termine
 - Liste aller Termine (kommend / vergangen / Entwürfe) mit Datum, Status, Anmeldezahl,

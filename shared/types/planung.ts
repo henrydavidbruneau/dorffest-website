@@ -1,4 +1,4 @@
-import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich } from '../utils/planung'
+import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich, PunktBereich, TreffenAntwort } from '../utils/planung'
 
 /** Person im Vereinsheim (Auswahl für Zuständige) */
 export interface PlanungPerson {
@@ -31,6 +31,8 @@ export interface Planung {
   datum: string | null
   termin: number | { id: number, titel: string, slug: string, beginn?: string | null } | null
   notiz: string | null
+  /** Link zum Helfer*innen-Plan: /helfen/<schluessel> */
+  helfer_schluessel?: string | null
   date_created?: string
 }
 
@@ -55,7 +57,7 @@ export interface PlanungDatei {
 export interface PlanungPunkt {
   id: number
   planung: number
-  bereich: PlanungBereich
+  bereich: PunktBereich
   art: 'frage' | 'aufgabe'
   titel: string
   /** Beschreibung (Markdown) */
@@ -129,4 +131,84 @@ export interface Inventar {
   bei_person: string | PlanungPerson | null
   notiz: string | null
   date_created?: string
+}
+
+/** Directus-Collection `planung_treffen`: Orga-Treffen mit Terminumfrage und TO */
+export interface PlanungTreffen {
+  id: number
+  planung: number
+  titel: string
+  ort: string | null
+  /** festgelegter Termin (null = Umfrage läuft) */
+  beginn: string | null
+  schluessel: string | null
+  umfrage_offen: boolean
+  notiz: string | null
+  date_created?: string
+}
+
+export interface TreffenOption {
+  id: number
+  treffen: number
+  beginn: string
+  sort: number | null
+}
+
+export interface TreffenStimme {
+  id: number
+  treffen: number
+  name: string
+  person: string | null
+  antworten: Record<string, TreffenAntwort> | null
+}
+
+export interface TreffenTo {
+  id: number
+  treffen: number
+  text: string
+  erledigt: boolean
+  sort: number | null
+  user_created?: string | PlanungPerson | null
+}
+
+/** Directus-Collection `planung_schichten` */
+export interface PlanungSchicht {
+  id: number
+  planung: number
+  titel: string
+  /** HH:MM */
+  von: string | null
+  bis: string | null
+  plaetze: number | null
+  beschreibung: string | null
+  sort: number | null
+}
+
+/** Directus-Collection `planung_helfende` */
+export interface PlanungHelfende {
+  id: number
+  schicht: number
+  name: string
+  person: string | null
+  kontakt: string | null
+}
+
+/** öffentliche Sicht (Links ohne Konto) */
+export interface TreffenOeffentlich {
+  titel: string
+  planung: string
+  ort: string | null
+  beginn: string | null
+  offen: boolean
+  optionen: { id: number, beginn: string }[]
+  stimmen: { name: string, antworten: Record<string, TreffenAntwort>, meine: boolean }[]
+  /** Name der angemeldeten Person (Vereinsheim) zum Vorausfüllen */
+  ichName: string | null
+}
+
+export interface HelfenOeffentlich {
+  titel: string
+  datum: string | null
+  schichten: { id: number, titel: string, von: string | null, bis: string | null, plaetze: number | null, beschreibung: string | null, helfende: { id: number, name: string, meine: boolean }[] }[]
+  ichName: string | null
 }

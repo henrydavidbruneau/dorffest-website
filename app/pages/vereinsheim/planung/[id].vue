@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown, darunter
-// Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Was ist dran?“ (alles Offene
-// nach Fälligkeit), „Material“ (ganze Liste, Einkaufsliste) und „Notizen“.
+// Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown + nächstes Treffen,
+// darunter Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Was ist dran?“ (alles
+// Offene nach Fälligkeit), „Treffen“ (Terminumfrage + TO), „Helfende“ (Helfer*innen-Plan mit Link),
+// „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
 // ?punkt=ID öffnet eine Karte direkt (Push-Benachrichtigungen verlinken so).
 import type { PlanungPunkt } from '#shared/types/planung'
 
@@ -18,11 +19,13 @@ const { laden: personenLaden } = usePlanungPersonen()
 const { laden: kontakteLaden } = useKontakte()
 const { laden: inventarLaden } = useInventar()
 const { zeige, fehler } = useVereinsheimMeldung()
+const tr = usePlanungTreffen(id)
+const hf = usePlanungHelfende(id)
 
 useSeoMeta({ title: () => `${planung.value?.titel ?? 'Planung'} · Vereinsheim`, robots: 'noindex, nofollow' })
 
 onMounted(async () => {
-  await Promise.all([pl.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
+  await Promise.all([pl.laden(), tr.laden(), hf.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
   // Bereiche mit Offenem aufklappen, fertige zu
   for (const b of stand.value.bereiche) offen[b.bereich] = !b.fertig || b.gesamt === 0
 })
@@ -30,12 +33,22 @@ onMounted(async () => {
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
 const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p, pl.material.value)))
+// Nachbesprechung: ab dem Tag der Veranstaltung (oder wenn sie schon angelegt ist)
+const nachPunkte = computed(() => punkte.value.filter(p => p.bereich === 'nachbesprechung'))
+const istVorbei = computed(() => !!pl.datum.value && pl.datum.value <= heuteIso())
 const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
   { key: 'dran', text: 'Was ist dran?', anzahl: stand.value.ueberfaellig || undefined },
+  { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
+  { key: 'helfende', text: 'Helfende', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
   { key: 'notizen', text: 'Notizen' },
+  ...(istVorbei.value || nachPunkte.value.length ? [{ key: 'nachbesprechung', text: 'Nachbesprechung' }] : []),
 ])
+async function nachbesprechungStarten() {
+  await pl.nachbesprechungStarten()
+  zeige('Schema F für die Nachbesprechung steht. Danke fürs Machen! 💜')
+}
 
 // ---------- Bereiche auf/zu, Sprung aus der Wimpelkette ----------
 const offen = reactive<Record<string, boolean>>({})
@@ -141,6 +154,22 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
           </p>
         </div>
         <VereinsheimPlanungWimpelkette :stand="stand" @bereich="zuBereich" />
+        <button v-if="tr.naechstes.value" type="button" class="pb__treffen" @click="reiter = 'treffen'">
+          <span aria-hidden="true">🗓</span>
+          <template v-if="tr.naechstes.value.beginn">
+            Nächstes Treffen: <strong>{{ wochentagKurz(tr.naechstes.value.beginn) }} {{ tagMonat(tr.naechstes.value.beginn) }}., {{ uhrzeit(tr.naechstes.value.beginn) }} Uhr</strong><template v-if="tr.naechstes.value.ort"> · {{ tr.naechstes.value.ort }}</template>
+          </template>
+          <template v-else>
+            Terminumfrage fürs nächste Treffen läuft · {{ tr.naechstes.value.stimmen.length }} {{ tr.naechstes.value.stimmen.length === 1 ? 'Antwort' : 'Antworten' }}
+          </template>
+          <span v-if="tr.naechstes.value.to.length" class="pb__treffen-to"> · {{ tr.naechstes.value.to.length }} TO-{{ tr.naechstes.value.to.length === 1 ? 'Punkt' : 'Punkte' }}</span>
+        </button>
+        <button v-else-if="tr.geladen.value && !istVorbei" type="button" class="pb__treffen pb__treffen--leer" @click="reiter = 'treffen'">
+          🗓 Noch kein Orga-Treffen geplant – Termin finden ›
+        </button>
+        <button v-if="istVorbei && !nachPunkte.length" type="button" class="pb__treffen pb__treffen--nach" @click="reiter = 'nachbesprechung'">
+          🎉 Geschafft! Zeit für die Nachbesprechung ›
+        </button>
       </section>
 
       <VereinsheimReiter v-model="reiter" :reiter="reiterListe" class="pb__reiter" />
@@ -169,6 +198,28 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
             </li>
           </ul>
         </section>
+      </div>
+
+      <VereinsheimPlanungTreffen v-else-if="reiter === 'treffen'" :tr="tr" />
+
+      <VereinsheimPlanungHelfende v-else-if="reiter === 'helfende'" :hf="hf" />
+
+      <div v-else-if="reiter === 'nachbesprechung'" class="pb__bereiche">
+        <div v-if="!nachPunkte.length" class="vh-karte pb__nach">
+          <h2 class="pb__nach-titel">Wie war’s?</h2>
+          <p>
+            Schema F für die Nachbesprechung: Was lief gut, was machen wir anders, Zahlen und Geld,
+            Danke sagen, abrechnen – zum Ausfüllen gemeinsam im nächsten Plenum.
+          </p>
+          <BasisKnopf groesse="klein" @click="nachbesprechungStarten">Nachbesprechung starten</BasisKnopf>
+        </div>
+        <VereinsheimPlanungBereich
+          v-else
+          bereich="nachbesprechung"
+          :offen="true"
+          @umschalten="() => {}"
+          @oeffnen="offenerPunkt = $event"
+        />
       </div>
 
       <div v-else-if="reiter === 'material'" class="vh-karte">
@@ -245,6 +296,51 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 .pb__rot {
   color: #a1260d;
   font-weight: var(--gewicht-text-mittel);
+}
+
+.pb__treffen {
+  justify-self: start;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--vh-rand);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--farbe-flieder) 10%, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: var(--groesse-s);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pb__treffen--leer {
+  color: var(--vh-gedaempft);
+}
+
+.pb__treffen--nach {
+  background: color-mix(in srgb, var(--farbe-gelb) 45%, #fff);
+}
+
+.pb__treffen-to {
+  color: var(--vh-gedaempft);
+}
+
+.pb__nach {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-s);
+}
+
+.pb__nach p {
+  margin: 0;
+  max-width: 40rem;
+  line-height: 1.6;
+}
+
+.pb__nach-titel {
+  margin: 0;
+  font-family: var(--schrift-text);
+  font-size: var(--groesse-l);
+  font-weight: var(--gewicht-text-fett);
+  text-transform: none;
 }
 
 .pb__bereiche,
