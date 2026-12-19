@@ -6,6 +6,9 @@ export const links = {
   mitmachen: '/mitmachen',
   mitgliedWerden: '/mitglied-werden',
   kontaktMail: KONTAKT_MAIL,
+  spenden: '/spenden',
+  /** Spendenformular bei Zeffy (Kampagne des Vereins; DPAT hat eine eigene) */
+  zeffySpende: 'https://www.zeffy.com/embed/donation-form/hilf-uns-dabei-weitere-events-veranstalten-zu-koennen',
 } as const
 
 export interface NavLink {
@@ -27,6 +30,7 @@ export const fussnavigation: { titel: string, links: NavLink[] }[] = [
       { text: 'Über uns', to: '/ueber-uns' },
       { text: 'Satzung', to: '/satzung' },
       { text: 'Mitglied werden', to: links.mitgliedWerden },
+      { text: 'Spenden', to: links.spenden },
       { text: 'Vereinsheim', to: '/vereinsheim' },
     ],
   },

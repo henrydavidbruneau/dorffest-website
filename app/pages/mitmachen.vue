@@ -10,7 +10,7 @@ useSeoMeta({ title: 'Mitmachen', description: t.meta, ogTitle: 'Mitmachen â€“ KÃ
 const { status, fehler, senden } = useFormular('/api/vorschlaege')
 const form = reactive({ name: '', email: '', idee: '', dorffest: true, selbst_mitmachen: true, website: '', turnstile: '' })
 
-const drehungen = [-1.5, 1, -1, 1.5]
+const drehungen = [-1.5, 1, -1, 1.5, -1]
 </script>
 
 <template>

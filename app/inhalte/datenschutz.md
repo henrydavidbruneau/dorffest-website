@@ -18,7 +18,7 @@ Rechtsgrundlage ist unser berechtigtes Interesse an einem sicheren und funktioni
 
 Wir verwenden keine Analyse- oder Tracking-Werkzeuge. Unsere Schriften werden von unserem eigenen Server geladen – es werden dabei keine Daten an Google oder andere Schriftanbieter übertragen.
 
-Beim normalen Besuch der Seite setzen wir keine Cookies. Nur wenn sich Vereinsmitglieder im internen Bereich („Vereinsheim“) anmelden, setzen wir technisch notwendige Cookies, die die Anmeldung für höchstens sieben Tage speichern. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG und unser berechtigtes Interesse an einem sicheren Login (Art. 6 Abs. 1 lit. f DSGVO).
+Beim normalen Besuch der Seite setzen wir keine Cookies (Ausnahme: das eingebundene Spendenformular von Zeffy auf der Seite „Spenden“, siehe Abschnitt 8). Nur wenn sich Vereinsmitglieder im internen Bereich („Vereinsheim“) anmelden, setzen wir technisch notwendige Cookies, die die Anmeldung für höchstens sieben Tage speichern. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG und unser berechtigtes Interesse an einem sicheren Login (Art. 6 Abs. 1 lit. f DSGVO).
 
 Wenn du auf einer Wunschliste (z.B. Songwünsche bei einem Termin) etwas einträgst oder abstimmst, setzen wir ein technisch notwendiges Cookie mit einer zufälligen Kennung. Damit zählt jede Stimme nur einmal und du kannst sie wieder zurücknehmen. Das Cookie verrät nichts über dich; in unserer Datenbank steht nur ein daraus berechneter, nicht umkehrbarer Wert. Es läuft nach gut einem Jahr ab, du kannst es jederzeit in deinem Browser löschen. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG und unser berechtigtes Interesse an einer fairen Abstimmung (Art. 6 Abs. 1 lit. f DSGVO).
 
@@ -73,7 +73,15 @@ Terminumfragen und Helfer*innen-Pläne erreichst du nur über einen Link, den wi
 
 Auf der Seite „Über uns“ kannst du zum Spaß ein Foto in den Mitgliedsausweis legen. Dieses Foto bleibt ausschließlich in deinem Browser und wird **nicht** an uns übertragen oder gespeichert.
 
-## 8. Links zu anderen Diensten
+## 8. Spenden über Zeffy und Links zu anderen Diensten
+
+### Spendenformular (Zeffy)
+
+Auf der Seite „Spenden“ binden wir das Spendenformular von **Zeffy** (Montréal, Kanada) ein. Schon beim Aufruf dieser Seite lädt dein Browser das Formular von den Servern von Zeffy; dabei werden deine IP-Adresse und technische Angaben zu Browser und Gerät an Zeffy übermittelt. Zeffy zeigt im Formular ein eigenes Cookie-Banner und setzt Cookies nur nach den dort getroffenen Einstellungen. Wenn du spendest, gibst du deine Angaben (z. B. Name, E-Mail-Adresse, Zahlungsdaten) direkt bei Zeffy ein; die Zahlung wickelt Zeffy über seine Zahlungsdienstleister ab. Wir erhalten von Zeffy die Angaben zu deiner Spende (Name, E-Mail-Adresse, Betrag und ggf. Adresse), um die Spende zu verbuchen und dir eine Zuwendungsbestätigung auszustellen.
+
+Rechtsgrundlage für das Einbinden ist unser berechtigtes Interesse, Spenden einfach online anzunehmen (Art. 6 Abs. 1 lit. f DSGVO), für die Abwicklung deiner Spende Art. 6 Abs. 1 lit. b DSGVO und für die Aufbewahrung unsere gesetzlichen Pflichten (Art. 6 Abs. 1 lit. c DSGVO). Für Kanada besteht ein Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO). Mehr dazu: [Datenschutzerklärung von Zeffy](https://www.zeffy.com/privacy-policy). Wer das nicht möchte, kann uns einfach direkt überweisen – die Kontodaten stehen auf der Seite.
+
+### Links zu anderen Diensten
 
 Unser Infochannel läuft über **WhatsApp** (Meta Platforms Ireland Ltd.). Erst wenn du auf den Link klickst, verlässt du unsere Seite; dann gelten die Datenschutzbestimmungen von WhatsApp. Beim bloßen Besuch unserer Seite werden keine Daten an WhatsApp übertragen.
 
@@ -87,4 +95,4 @@ Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum
 
 Wenn sich unser Angebot ändert, passen wir diese Erklärung an.
 
-*Stand: Oktober 2026*
+*Stand: Dezember 2026*

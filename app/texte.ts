@@ -105,6 +105,7 @@ export const texte = {
       { titel: 'Beim Dorffest anpacken', text: 'Aufbau, Buffet, Kinderprogramm, Abbau: Für das Dorffest 2027 brauchen wir viele helfende Hände.', link: '#dorffest', linkText: 'Zum Aufruf' },
       { titel: 'Eigene Idee einbringen', text: 'Du hast eine Idee für eine Aktion, einen Workshop oder ein Angebot? Schreib sie uns – wir helfen beim Umsetzen.', link: '#idee', linkText: 'Idee einreichen' },
       { titel: 'Mitglied werden', text: 'Als Mitglied unterstützt du den Verein und kommst in unsere Orga-Gruppe.', link: '/mitglied-werden', linkText: 'Mitglied werden' },
+      { titel: 'Spenden', text: 'Keine Zeit, aber Lust zu helfen? Mit einer Spende machst du unsere nächsten Feste möglich.', link: '/spenden', linkText: 'Jetzt spenden' },
     ],
     dorffest: {
       zusatz: 'am 07.09.2027',
@@ -133,6 +134,22 @@ export const texte = {
       titel: 'Reguläres Mitglied',
       text: 'Du hast Stimmrecht bei den offiziellen Vereinssitzungen. Das meiste entscheiden wir aber ohnehin gemeinsam im offenen Plenum.',
       voraussetzung: 'Voraussetzung: Du warst mindestens einmal bei einem Plenum dabei.',
+    },
+  },
+
+  spenden: {
+    meta: 'Unterstütze RücktZusammen e.V. mit einer Spende – für Feste, Treffpunkte und Begegnungen in Königsdorf. Gemeinnützig, mit Spendenquittung.',
+    zusatz: 'jeder Euro hilft',
+    intro: 'Alles, was wir in Königsdorf auf die Beine stellen, machen wir ehrenamtlich. Trotzdem kostet ein Fest Geld: Zelte, Technik, Material, Getränke, Druck. Mit deiner Spende hilfst du uns, weitere Events zu veranstalten.',
+    zeffy: 'Wir sammeln Spenden über Zeffy, weil dort für uns keine Gebühren anfallen. Zeffy bittet beim Bezahlen um einen freiwilligen Beitrag für sich selbst. Den kannst du auf 0 setzen, dann kommt deine ganze Spende bei uns an.',
+    ueberweisung: {
+      titel: 'Lieber überweisen?',
+      text: 'Ganz ohne Umweg: Überweis deine Spende direkt auf unser Vereinskonto.',
+      zweck: 'Spende',
+    },
+    quittung: {
+      titel: 'Spendenquittung',
+      text: 'Wir sind als gemeinnützig anerkannt, deine Spende kannst du also von der Steuer absetzen. Für eine Zuwendungsbestätigung schreib uns kurz mit deinem Namen und deiner Adresse an',
     },
   },
 

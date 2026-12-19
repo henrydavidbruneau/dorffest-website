@@ -71,11 +71,12 @@ export const ibanLesbar = (iban: string | null | undefined) => ibanNormal(iban).
 
 /**
  * GiroCode (EPC-QR, Version 002 ohne BIC): mit der Banking-App scannen → Überweisung ist ausgefüllt.
- * Name max. 70, Verwendungszweck max. 140 Zeichen.
+ * Name max. 70, Verwendungszweck max. 140 Zeichen. Betrag darf fehlen.
  */
-export function girocode({ name, iban, betrag, zweck }: { name: string, iban: string, betrag: number, zweck: string }): string {
+export function girocode({ name, iban, betrag, zweck }: { name: string, iban: string, betrag?: number | null, zweck: string }): string {
   const sauber = (t: string, max: number) => t.replace(/[\r\n]+/g, ' ').trim().slice(0, max)
-  return ['BCD', '002', '1', 'SCT', '', sauber(name, 70), ibanNormal(iban), `EUR${betrag.toFixed(2)}`, '', '', sauber(zweck, 140), ''].join('\n')
+  // ohne Betrag (z.B. Spenden) trägt man ihn in der Banking-App selbst ein
+  return ['BCD', '002', '1', 'SCT', '', sauber(name, 70), ibanNormal(iban), betrag ? `EUR${betrag.toFixed(2)}` : '', '', '', sauber(zweck, 140), ''].join('\n')
 }
 
 /**
