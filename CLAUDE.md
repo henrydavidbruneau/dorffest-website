@@ -175,7 +175,7 @@ gleichnamige Datei auf dem Desktop ist ein älterer, anderer Stand). Daneben lie
   `<BasisTerminZettel>`, `<BasisArtikelTeaser>`, `<BasisKleinanzeige>`,
   `<BasisNewsletterBox>`, `<BasisTrennlinie>`, `<BasisPolaroid>`. Kopf/Fuß:
   `app/components/layout/`. Alle Link-Ziele zentral in `app/navigation.ts`.
-- Angezeigte/kopierte Links immer in Umlaut-Schreibweise (`königsdorf-rückt-zusammen.de/…`, nie `xn--…`): `useLesbarerLink()` bzw. `lesbarerLink()` aus `shared/utils/link.ts` (Brunos Wunsch). QR-Codes und hrefs dürfen xn-- behalten.
+- Angezeigte/kopierte Links immer in Umlaut-Schreibweise (`königsdorf-rückt-zusammen.de/…`, nie `xn--…`): `useLesbarerLink()` bzw. `lesbarerLink()` aus `shared/utils/link.ts` (übersetzt xn-- selbst zurück, Brunos Wunsch). QR-Codes und hrefs dürfen xn-- behalten.
 - Datumsformatierung nur über `shared/utils/datum.ts` (immer Europe/Berlin, Netlify
   läuft auf UTC).
 - **Wiederkehrende Elemente als Komponenten mit Varianten** (Props statt Kopien):
