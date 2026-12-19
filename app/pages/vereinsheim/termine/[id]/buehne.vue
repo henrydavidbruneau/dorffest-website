@@ -5,6 +5,9 @@
 // Videos starten erst auf Klick (bzw. Leertaste/P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
 // unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
 // Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video starten, danach Pause/weiter · V Text/Video · F Vollbild · Q QR-Code · L Liste.
+// Eigene Videodateien (mit yt-dlp geladen, Name „… [YouTube-ID].mp4“) über „Videos laden“: bleiben im Browser
+// dieses Laptops (IndexedDB, app/utils/videoAblage.ts), gehen nie auf den Server, und laufen statt YouTube –
+// auch bei Kanälen, die das Einbetten verbieten, und ohne Internet.
 // Die Leertaste schaltet nie weiter – auch nicht über einen Knopf, der gerade den Fokus hat (Knöpfe gehen per Enter).
 import QRCode from 'qrcode'
 import type { Lied } from '#shared/types/lied'
@@ -17,7 +20,7 @@ interface TerminDaten { titel: string, mitsingen_live?: boolean | null, mitsinge
 
 const route = useRoute()
 const id = Number(route.params.id)
-const { meldung, fehler } = useVereinsheimMeldung()
+const { meldung, zeige, fehler } = useVereinsheimMeldung()
 
 const termin = ref<TerminDaten | null>(null)
 const lieder = ref<Eintrag[]>([])
@@ -78,6 +81,42 @@ function beenden() {
 
 // Text oder Video – je Lied umschaltbar, Standard: Video, wenn es eins gibt
 const nurText = ref(new Set<number>())
+
+// Eigene Videodateien (YouTube-IDs, für die eine Datei im Browser liegt)
+const eigene = ref(new Set<string>())
+const eigeneUrl = ref<string | null>(null)
+const eigenesVideo = ref<HTMLVideoElement | null>(null)
+const dateiWahl = ref<HTMLInputElement | null>(null)
+async function eigeneLaden() {
+  eigene.value = new Set(await videoAblage.ids().catch(() => []))
+}
+async function videosGewaehlt(e: Event) {
+  const input = e.target as HTMLInputElement
+  const dateien = [...(input.files ?? [])]
+  input.value = ''
+  const gesucht = new Set(lieder.value.map(l => youtubeId(l.youtube)).filter(Boolean))
+  let passend = 0
+  const ohne: string[] = []
+  for (const datei of dateien) {
+    const vid = videoIdAusDateiname(datei.name)
+    if (!vid || !gesucht.has(vid)) {
+      ohne.push(datei.name)
+      continue
+    }
+    try {
+      await videoAblage.speichern(vid, datei)
+      passend++
+    }
+    catch {
+      ohne.push(datei.name)
+    }
+  }
+  await eigeneLaden()
+  if (ohne.length) zeige(`${passend} Video${passend === 1 ? '' : 's'} zugeordnet. Ohne passendes Lied: ${ohne.join(', ')}`, passend ? 'gut' : 'fehler')
+  else zeige(`${passend} Video${passend === 1 ? '' : 's'} zugeordnet – sie laufen jetzt von diesem Laptop.`)
+}
+const mitDatei = computed(() => lieder.value.filter(l => eigene.value.has(youtubeId(l.youtube) ?? '')).length)
+const mitVideo = computed(() => lieder.value.filter(l => youtubeId(l.youtube)).length)
 const video = computed(() => {
   const l = lied.value
   if (!l || nurText.value.has(l.id)) return null
@@ -85,11 +124,20 @@ const video = computed(() => {
   if (!vid) return null
   const start = youtubeStart(l.youtube)
   return {
+    vid,
+    eigen: eigene.value.has(vid),
     vorschau: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
     youtube: `https://www.youtube.com/watch?v=${vid}${start ? `&t=${start}s` : ''}`,
     // enablejsapi: Wiedergabe per postMessage steuern (Leertaste), ohne ins YouTube-Fenster zu klicken
     url: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${start ? `&start=${start}` : ''}`,
   }
+})
+watch(() => (video.value?.eigen ? video.value.vid : null), async (vid) => {
+  if (eigeneUrl.value) URL.revokeObjectURL(eigeneUrl.value)
+  eigeneUrl.value = null
+  if (!vid) return
+  const datei = await videoAblage.holen(vid).catch(() => undefined)
+  if (datei && video.value?.vid === vid) eigeneUrl.value = URL.createObjectURL(datei)
 })
 /** Lied, dessen Video gerade läuft (null = Vorschaubild); ein anderes Lied zeigt wieder die Vorschau */
 const spielt = ref<number | null>(null)
@@ -101,7 +149,7 @@ const playerZustand = ref<number | null>(null)
 // Manche Kanäle (z.B. Sing King) erlauben ihre Videos nicht auf fremden Seiten → Fehler 101/150.
 // Umgehen lässt sich das nicht; dann bietet die Bühne an, das Video auf YouTube zu öffnen.
 const gesperrt = ref(new Set<number>())
-const istGesperrt = computed(() => !!lied.value && gesperrt.value.has(lied.value.id))
+const istGesperrt = computed(() => !!lied.value && !video.value?.eigen && gesperrt.value.has(lied.value.id))
 function aufYoutube() {
   // immer dasselbe Fenster, das kann auf dem Beamer im Vollbild liegen bleiben
   if (video.value) window.open(video.value.youtube, 'buehne-youtube')
@@ -132,6 +180,12 @@ function abspielen() {
   if (istGesperrt.value) return aufYoutube()
   if (!laeuft.value) {
     spielt.value = lied.value.id
+    return
+  }
+  if (video.value.eigen) {
+    const el = eigenesVideo.value
+    if (el?.paused) el.play().catch(() => {})
+    else el?.pause()
     return
   }
   if (playerZustand.value === 1 || playerZustand.value === 3) befehl('pauseVideo')
@@ -220,6 +274,7 @@ let beobachter: ResizeObserver | undefined
 let neuLaden: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   window.addEventListener('message', playerNachricht)
+  eigeneLaden()
   handyLink.value = `${location.origin}/mitsingen`
   qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
   await laden()
@@ -239,6 +294,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('message', playerNachricht)
+  if (eigeneUrl.value) URL.revokeObjectURL(eigeneUrl.value)
   window.removeEventListener('keydown', taste)
   window.removeEventListener('mousemove', bewegt)
   beobachter?.disconnect()
@@ -265,16 +321,18 @@ onBeforeUnmount(() => {
 
     <!-- Video -->
     <section v-else-if="video" class="bn__video">
-      <iframe v-if="laeuft" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
+      <video v-if="laeuft && video.eigen && eigeneUrl" ref="eigenesVideo" :key="eigeneUrl" :src="eigeneUrl" autoplay playsinline controls :aria-label="`Video: ${lied.titel}`" />
+      <iframe v-else-if="laeuft && !video.eigen" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
       <div v-if="laeuft && istGesperrt" class="bn__gesperrt">
         <strong>{{ lied.titel }}</strong>
         <p>Dieses Video darf nur direkt auf YouTube laufen – der Kanal erlaubt es nicht auf anderen Seiten.</p>
         <div class="bn__gesperrt-knoepfe">
           <button type="button" class="bn__los" @click="aufYoutube">Auf YouTube öffnen ↗ <small>(Leertaste)</small></button>
+          <button type="button" class="bn__gesperrt-text" @click="dateiWahl?.click()">Videodatei laden …</button>
           <button type="button" class="bn__gesperrt-text" @click="umschalten">Text zeigen (V)</button>
         </div>
       </div>
-      <button v-else type="button" class="bn__vorschau" :aria-label="`Video zu ${lied.titel} abspielen`" @click="abspielen">
+      <button v-else-if="!laeuft" type="button" class="bn__vorschau" :aria-label="`Video zu ${lied.titel} abspielen`" @click="abspielen">
         <img :src="video.vorschau" alt="">
         <span class="bn__vorschau-text">
           <span class="bn__play" aria-hidden="true">▶</span>
@@ -318,7 +376,7 @@ onBeforeUnmount(() => {
         </li>
         <li v-for="(l, i) in lieder" :key="l.id">
           <button type="button" :class="{ 'ist-aktiv': l.id === lied?.id }" @click="setzen(l.id)">
-            <span class="bn__liste-nr">{{ i + 1 }}</span> {{ l.titel }}<small v-if="youtubeId(l.youtube)"> ▶</small>
+            <span class="bn__liste-nr">{{ i + 1 }}</span> {{ l.titel }}<small v-if="eigene.has(youtubeId(l.youtube) ?? '')" title="Videodatei auf diesem Laptop"> 🎞</small><small v-else-if="youtubeId(l.youtube)"> ▶</small>
           </button>
         </li>
       </ol>
@@ -336,6 +394,8 @@ onBeforeUnmount(() => {
       <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!lied && !naechstes)" @click="weiter">{{ lied ? 'Weiter ›' : 'Los ›' }}</button>
       <span class="bn__werkzeug">
         <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ video ? 'Text zeigen (V)' : 'Video zeigen (V)' }}</button>
+        <button type="button" class="bn__knopf" :title="`Mit yt-dlp geladene Dateien („… [ID].mp4“) – bleiben auf diesem Laptop. ${mitDatei}/${mitVideo} Lieder haben eine Datei.`" @click="dateiWahl?.click()">Videos laden ({{ mitDatei }}/{{ mitVideo }})</button>
+        <input ref="dateiWahl" type="file" accept="video/*" multiple hidden @change="videosGewaehlt">
         <button type="button" class="bn__knopf" :aria-expanded="listeOffen" @click="listeOffen = !listeOffen">Liste (L)</button>
         <button type="button" class="bn__knopf" @click="qrGross = !qrGross">QR (Q)</button>
         <button type="button" class="bn__knopf" @click="vollbild">Vollbild (F)</button>
@@ -551,6 +611,7 @@ onBeforeUnmount(() => {
   opacity: 0.8;
 }
 
+.bn__video video,
 .bn__video iframe {
   flex: 1;
   width: 100%;
