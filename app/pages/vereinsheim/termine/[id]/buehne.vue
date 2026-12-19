@@ -119,7 +119,7 @@ const mitDatei = computed(() => lieder.value.filter(l => eigene.value.has(youtub
 const mitVideo = computed(() => lieder.value.filter(l => youtubeId(l.youtube)).length)
 const video = computed(() => {
   const l = lied.value
-  if (!l || nurText.value.has(l.id)) return null
+  if (!l) return null
   const vid = youtubeId(l.youtube)
   if (!vid) return null
   const start = youtubeStart(l.youtube)
@@ -142,6 +142,8 @@ watch(() => (video.value?.eigen ? video.value.vid : null), async (vid) => {
 /** Lied, dessen Video gerade läuft (null = Vorschaubild); ein anderes Lied zeigt wieder die Vorschau */
 const spielt = ref<number | null>(null)
 const laeuft = computed(() => !!video.value && spielt.value === lied.value?.id)
+// Text-Ansicht (V): das Video bleibt im Hintergrund geladen und läuft weiter – Musik an, Text auf dem Beamer
+const textAnsicht = computed(() => !video.value || (!!lied.value && nurText.value.has(lied.value.id)))
 // YouTube-Player im iframe: Befehle per postMessage, Zustand kommt als Nachricht zurück
 // (playerState: -1 nicht gestartet, 0 zu Ende, 1 läuft, 2 Pause, 3 lädt, 5 bereit)
 const player = ref<HTMLIFrameElement | null>(null)
@@ -232,7 +234,7 @@ async function einpassen() {
   el.style.columnCount = String(beste.spalten)
   el.style.fontSize = `${Math.floor(beste.groesse)}px`
 }
-watch([lied, video], () => einpassen())
+watch([lied, textAnsicht], () => einpassen())
 
 // Steuerleiste blendet sich im Vollbild nach ein paar Sekunden ohne Maus aus
 const leisteSichtbar = ref(true)
@@ -271,6 +273,10 @@ function taste(e: KeyboardEvent) {
 }
 
 let beobachter: ResizeObserver | undefined
+// Höhe der Steuerleiste (bricht bei schmalen Fenstern um) → Platz unten freihalten, Text verdeckt sie nicht
+const leisteEl = ref<HTMLElement | null>(null)
+const leisteHoehe = ref<number | null>(null)
+let leisteBeobachter: ResizeObserver | undefined
 let neuLaden: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   window.addEventListener('message', playerNachricht)
@@ -282,6 +288,8 @@ onMounted(async () => {
   window.addEventListener('keydown', taste)
   window.addEventListener('mousemove', bewegt)
   beobachter = new ResizeObserver(() => einpassen())
+  leisteBeobachter = new ResizeObserver(() => (leisteHoehe.value = leisteEl.value?.offsetHeight ?? null))
+  if (leisteEl.value) leisteBeobachter.observe(leisteEl.value)
   watch(flaeche, (el) => {
     beobachter?.disconnect()
     if (el) beobachter?.observe(el)
@@ -298,13 +306,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', taste)
   window.removeEventListener('mousemove', bewegt)
   beobachter?.disconnect()
+  leisteBeobachter?.disconnect()
   clearInterval(neuLaden)
   clearTimeout(leisteZeit)
 })
 </script>
 
 <template>
-  <div class="bn" :class="{ 'bn--ohne-leiste': !leisteSichtbar }">
+  <div class="bn" :class="{ 'bn--ohne-leiste': !leisteSichtbar }" :style="leisteHoehe ? { '--leiste-hoehe': `${leisteHoehe}px` } : undefined">
     <p v-if="!geladen" class="bn__start-text">Wird geladen …</p>
 
     <!-- Startbild: QR-Code zum Mitlesen -->
@@ -320,7 +329,8 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- Video -->
-    <section v-else-if="video" class="bn__video">
+    <template v-else>
+    <section v-if="video && (laeuft || !textAnsicht)" v-show="!textAnsicht" class="bn__video">
       <video v-if="laeuft && video.eigen && eigeneUrl" ref="eigenesVideo" :key="eigeneUrl" :src="eigeneUrl" autoplay playsinline controls :aria-label="`Video: ${lied.titel}`" @error="zeige('Diese Videodatei kann der Browser nicht abspielen (Format?). Mit V auf den Text umschalten.', 'fehler')" />
       <iframe v-else-if="laeuft && !video.eigen" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
       <div v-if="laeuft && istGesperrt" class="bn__gesperrt">
@@ -343,12 +353,13 @@ onBeforeUnmount(() => {
       </button>
     </section>
 
-    <!-- Text -->
-    <section v-else class="bn__lied">
+    <!-- Text (läuft ein Video, spielt es unsichtbar weiter) -->
+    <section v-if="textAnsicht" class="bn__lied">
       <header class="bn__kopf">
         <div>
           <h1 class="bn__titel">{{ lied.titel }}</h1>
           <p v-if="lied.interpret" class="bn__interpret">{{ lied.interpret }}</p>
+          <p v-if="laeuft" class="bn__musik">♪ Musik läuft weiter · Leertaste: Pause · V: Video</p>
         </div>
         <button v-if="qr" type="button" class="bn__mini-qr" aria-label="QR-Code groß zeigen" @click="qrGross = true">
           <img :src="qr" alt="">
@@ -361,6 +372,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+    </template>
 
     <!-- QR groß -->
     <div v-if="qrGross && qr" class="bn__overlay" role="dialog" aria-label="QR-Code" @click="qrGross = false">
@@ -383,7 +395,7 @@ onBeforeUnmount(() => {
     </nav>
 
     <!-- Steuerleiste -->
-    <footer class="bn__leiste">
+    <footer ref="leisteEl" class="bn__leiste">
       <button type="button" class="bn__knopf" :disabled="!lied" @click="zurueck">‹ Zurück</button>
       <div class="bn__stand">
         <span v-if="live" class="bn__live">● live</span>
@@ -393,7 +405,7 @@ onBeforeUnmount(() => {
       </div>
       <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!lied && !naechstes)" @click="weiter">{{ lied ? 'Weiter ›' : 'Los ›' }}</button>
       <span class="bn__werkzeug">
-        <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ video ? 'Text zeigen (V)' : 'Video zeigen (V)' }}</button>
+        <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ textAnsicht ? 'Video zeigen (V)' : 'Text zeigen (V)' }}</button>
         <button type="button" class="bn__knopf" :title="`Mit yt-dlp geladene Dateien („… [ID].mp4“) – bleiben auf diesem Laptop. ${mitDatei}/${mitVideo} Lieder haben eine Datei.`" @click="dateiWahl?.click()">Videos laden ({{ mitDatei }}/{{ mitVideo }})</button>
         <input ref="dateiWahl" type="file" accept="video/*" multiple hidden @change="videosGewaehlt">
         <button type="button" class="bn__knopf" :aria-expanded="listeOffen" @click="listeOffen = !listeOffen">Liste (L)</button>
@@ -410,7 +422,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .bn {
-  --leiste: 4rem;
+  --leiste: var(--leiste-hoehe, 4rem);
   --liedtext-akzent: var(--farbe-gelb);
   position: fixed;
   inset: 0;
@@ -641,6 +653,13 @@ onBeforeUnmount(() => {
   font-weight: 900;
   line-height: 1;
   text-transform: uppercase;
+}
+
+.bn__musik {
+  margin: 0.6em 0 0;
+  font-size: 0.95rem;
+  color: var(--farbe-pfirsich);
+  opacity: 0.8;
 }
 
 .bn__interpret {
