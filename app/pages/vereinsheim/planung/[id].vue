@@ -265,6 +265,21 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
   gap: var(--abstand-m);
 }
 
+.pb__reiter {
+  max-width: 100%;
+  margin-bottom: 0;
+}
+
+@media (max-width: 40rem) {
+  .pb :deep(.vh-kopf__aktionen) {
+    margin-left: 0;
+  }
+
+  .pb :deep(.vh-kopf__aktionen .knopf) {
+    padding-inline: 0.9rem;
+  }
+}
+
 .pb > :deep(.vh-kopf) {
   margin-bottom: 0;
 }

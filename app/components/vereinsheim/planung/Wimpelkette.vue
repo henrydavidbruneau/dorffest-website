@@ -83,7 +83,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
 
     <ul v-if="!klein" class="wk__namen">
       <li v-for="w in wimpel" :key="w.bereich">
-        <button type="button" class="wk__name" :title="`${w.name}: ${w.erledigt} von ${w.gesamt}${w.ueberfaellig ? `, ${w.ueberfaellig} überfällig` : ''}`" @click="emit('bereich', w.bereich)">
+        <button type="button" class="wk__name" :style="{ '--wk-farbe': w.farbe }" :title="`${w.name}: ${w.erledigt} von ${w.gesamt}${w.ueberfaellig ? `, ${w.ueberfaellig} überfällig` : ''}`" @click="emit('bereich', w.bereich)">
           <span class="wk__kurz">{{ w.kurz }}</span>
           <span class="wk__zahl" :class="{ 'wk__zahl--rot': w.ueberfaellig }">{{ w.leer ? '–' : `${w.erledigt}/${w.gesamt}` }}</span>
         </button>
@@ -255,19 +255,47 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
   stroke-width: 4;
 }
 
+/* am Handy ist es für acht Namen unter den Wimpeln zu eng: Namen als 4×2-Raster,
+   je mit einem kleinen Wimpel in der Farbe davor */
 @media (max-width: 40rem) {
+  .wk__namen {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.15rem 0.1rem;
+    margin-top: 0.5rem;
+  }
+
+  .wk__name {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.2rem;
+    align-items: baseline;
+    justify-items: start;
+    padding: 0.25rem 0.1rem;
+    text-align: left;
+  }
+
+  .wk__name::before {
+    content: '';
+    grid-row: span 2;
+    align-self: start;
+    width: 0.5rem;
+    height: 0.6rem;
+    margin-top: 0.2rem;
+    background: var(--wk-farbe);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+
   .wk__kurz {
+    max-width: 100%;
+    overflow: hidden;
     font-size: 0.7rem;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* zu eng für acht Namen nebeneinander: jeder zweite eine Zeile tiefer */
-  .wk__namen li:nth-child(even) .wk__name {
-    padding-top: 1.7rem;
-  }
-
   .wk__zahl {
-    font-size: 0.65rem;
+    font-size: 0.68rem;
   }
 }
 

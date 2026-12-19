@@ -310,7 +310,7 @@ onMounted(() => {
             </li>
           </ul>
         </div>
-        <div>
+        <div v-if="faelligAm(punkt, pl.datum.value) || !punktErledigt(punkt, pl.material.value)">
           <p class="vh-label">Fällig</p>
           <VereinsheimPlanungFaellig :punkt="punkt" gross />
         </div>

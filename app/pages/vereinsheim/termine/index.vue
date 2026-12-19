@@ -212,6 +212,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <span>{{ zeit(t) }}</span>
               <span>{{ t.ort || 'Ort folgt' }}</span>
               <span v-if="t.rhythmus" class="termin__rhythmus">↻ {{ t.rhythmus }}</span>
+              <span v-if="t.im_fokus" class="termin__fokus">★ Nextup</span>
               <VereinsheimStempel v-if="t.status !== 'published'" :status="t.status" />
             </p>
             <div class="termin__leiste">
@@ -249,6 +250,9 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <button type="button" class="termin__mehr-knopf" :aria-expanded="menue === t.id" :aria-label="`Mehr zu ${t.titel}`" @click="menue = menue === t.id ? null : t.id">⋯</button>
               <ul v-if="menue === t.id" class="termin__menue">
                 <li v-if="planungZu(t.id)"><NuxtLink :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`">Planung</NuxtLink></li>
+                <li v-if="nextupMoeglich && t.status === 'published'" class="termin__menue-nextup">
+                  <button type="button" @click="menue = null; nextup(t)">{{ t.im_fokus ? '★ Aus dem Nextup nehmen' : '☆ Ins Nextup (Startseite)' }}</button>
+                </li>
                 <li><NuxtLink :to="`/vereinsheim/termine/${t.id}/anmeldungen`">Anmeldungen &amp; Rundmail</NuxtLink></li>
                 <li><NuxtLink :to="`/vereinsheim/termine/${t.id}/verteiler`">Rundmail an Vereine</NuxtLink></li>
                 <li v-if="t.status === 'published'"><a :href="`/termine/${t.slug}`" target="_blank" rel="noopener">Auf der Website ansehen ↗</a></li>
@@ -443,7 +447,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
   font-size: var(--groesse-xs);
 }
 
-.termin__meta > span:not(.stempel) + span:not(.stempel)::before {
+.termin__meta > span:not(.stempel, .termin__fokus) + span:not(.stempel, .termin__fokus)::before {
   content: '·';
   margin-right: 0.5rem;
 }
@@ -565,6 +569,28 @@ a.termin__anmeldungen:hover {
   color: var(--farbe-orange-text);
 }
 
+.termin__menue-nextup,
+.termin__fokus {
+  display: none;
+}
+
+.termin__fokus {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--farbe-gelb);
+  font-size: var(--groesse-xs);
+}
+
+@media (max-width: 48rem) {
+  .termin__menue-nextup {
+    display: list-item;
+  }
+
+  .termin__fokus {
+    display: inline-block;
+  }
+}
+
 .termin__mehr {
   position: relative;
 }
@@ -625,13 +651,14 @@ a.termin__anmeldungen:hover {
 }
 
 @media (max-width: 48rem) {
+  /* am Handy steht Nextup im ⋯-Menü statt links neben der Karte */
   .termin-zeile--nextup {
-    grid-template-columns: 3.4rem minmax(0, 1fr);
-    gap: var(--abstand-xs);
+    display: block;
   }
 
-  .termin__nextup-text {
-    font-size: 0.65rem;
+  .termin__nextup,
+  .termin__nextup-platz {
+    display: none;
   }
 
   .termin {

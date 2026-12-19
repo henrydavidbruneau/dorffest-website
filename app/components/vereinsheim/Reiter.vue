@@ -8,15 +8,27 @@ const props = defineProps<{
 const route = useRoute()
 const aktiv = defineModel<string>({ required: true })
 
+const leiste = ref<HTMLElement | null>(null)
+// Am Handy scrollt die Leiste seitlich: den aktiven Reiter ins Bild holen (nur die Leiste, nicht die Seite)
+function aktivZeigen() {
+  const el = leiste.value
+  const knopf = el?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!el || !knopf || el.scrollWidth <= el.clientWidth) return
+  el.scrollLeft = Math.max(0, knopf.offsetLeft - (el.clientWidth - knopf.offsetWidth) / 2)
+}
 onMounted(() => {
   const ausAdresse = String(route.query.reiter ?? '')
   if (props.reiter.some(r => r.key === ausAdresse)) aktiv.value = ausAdresse
+  nextTick(aktivZeigen)
 })
-watch(aktiv, key => navigateTo({ query: { ...route.query, reiter: key } }, { replace: true }))
+watch(aktiv, (key) => {
+  navigateTo({ query: { ...route.query, reiter: key } }, { replace: true })
+  nextTick(aktivZeigen)
+})
 </script>
 
 <template>
-  <div class="unterreiter" :class="{ 'unterreiter--zeitung': stil === 'zeitung' }" role="tablist">
+  <div ref="leiste" class="unterreiter" :class="{ 'unterreiter--zeitung': stil === 'zeitung' }" role="tablist">
     <button
       v-for="r in reiter"
       :key="r.key"
@@ -43,6 +55,11 @@ watch(aktiv, key => navigateTo({ query: { ...route.query, reiter: key } }, { rep
   border: 1px solid var(--vh-rand, #e4dccf);
   border-radius: 999px;
   background: var(--farbe-weiss);
+  scrollbar-width: none;
+}
+
+.unterreiter::-webkit-scrollbar {
+  display: none;
 }
 
 .unterreiter__knopf {

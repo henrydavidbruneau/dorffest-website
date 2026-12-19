@@ -123,6 +123,33 @@ function entfernen() {
   gap: 0.3rem 0.5rem;
 }
 
+/* schmal: Kästchen | Titel | ✕ in einer Zeile, Marken darunter am Titel */
+@media (max-width: 40rem) {
+  .tp__zeile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .tp__zeile > input {
+    margin-top: 0.3rem;
+  }
+
+  .tp__titel {
+    text-align: left;
+  }
+
+  .tp__marke,
+  .tp__von {
+    grid-column: 2;
+  }
+
+  .tp__zeile > .vh-aktion:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 .tp__titel {
   padding: 0;
   border: 0;
