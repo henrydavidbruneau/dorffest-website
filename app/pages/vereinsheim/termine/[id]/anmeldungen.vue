@@ -101,7 +101,16 @@ async function loeschen(a: Anmeldung) {
   }
 }
 
-const drucken = () => window.print()
+// „Liste drucken“ = ganze Liste; „Gästeliste“ = nur Name + „+x“ zum Abhaken am Eingang
+const gaesteDruck = ref(false)
+async function drucken(gaeste = false) {
+  gaesteDruck.value = gaeste
+  await nextTick()
+  window.print()
+  gaesteDruck.value = false
+}
+const gaeste = computed(() => [...angemeldet.value].sort((a, b) => a.name.localeCompare(b.name, 'de')))
+const LEERZEILEN = 6
 
 function csv() {
   csvHerunterladen(`anmeldungen-${id}.csv`, ['Name', 'E-Mail', 'Personen', data.value?.termin.mitbringen_frage || 'Mitbringen', 'Nachricht', 'Status', 'Angemeldet am'],
@@ -133,11 +142,32 @@ watch(() => data.value?.termin, (t) => {
 </script>
 
 <template>
-  <div class="anm">
+  <div class="anm" :class="{ 'anm--gaeste': gaesteDruck }">
     <VereinsheimKopf :titel="data?.termin.titel ?? 'Anmeldungen'" :zusatz="`Anmeldungen${kopfDatum ? ` · ${datumAusgeschrieben(kopfDatum)}` : ''}`" :zurueck="{ to: `/vereinsheim/termine/${id}`, text: 'Zum Termin' }">
       <BasisKnopf variante="outline" groesse="klein" @click="csv">CSV</BasisKnopf>
-      <BasisKnopf variante="outline" groesse="klein" @click="drucken">Liste drucken</BasisKnopf>
+      <BasisKnopf variante="outline" groesse="klein" @click="drucken()">Liste drucken</BasisKnopf>
+      <BasisKnopf variante="outline" groesse="klein" :disabled="!angemeldet.length" @click="drucken(true)">Gästeliste drucken</BasisKnopf>
     </VereinsheimKopf>
+
+    <!-- Nur im Druck (Gästeliste): Name + „+x“ zum Abhaken, alphabetisch, unten Platz für Spontane -->
+    <section class="anm__gaeste" aria-hidden="true">
+      <h1>{{ data?.termin.titel }}</h1>
+      <p>Gästeliste{{ kopfDatum ? ` · ${datumAusgeschrieben(kopfDatum)}` : '' }} · {{ personen }} Personen · {{ angemeldet.length }} Anmeldungen</p>
+      <table>
+        <tbody>
+          <tr v-for="a in gaeste" :key="a.id">
+            <td class="anm__kaestchen">☐</td>
+            <td>{{ a.name }}</td>
+            <td class="anm__plus">{{ a.personen > 1 ? `+${a.personen - 1}` : '' }}</td>
+          </tr>
+          <tr v-for="n in LEERZEILEN" :key="`leer-${n}`" class="anm__leerzeile">
+            <td class="anm__kaestchen">☐</td>
+            <td />
+            <td class="anm__plus" />
+          </tr>
+        </tbody>
+      </table>
+    </section>
 
     <div class="anm__blatt">
       <label v-if="runden.length > 1" class="anm__runde">
@@ -482,15 +512,66 @@ watch(() => data.value?.termin, (t) => {
   }
 }
 
+.anm__gaeste {
+  display: none;
+}
+
 @media print {
-  .anm__nicht-drucken,
-    .anm__nur-drucken {
+  .anm__nicht-drucken {
+    display: none;
+  }
+
+  .anm__nur-drucken {
     display: table-cell;
   }
 
   .anm__blatt {
     box-shadow: none;
     background: none;
+  }
+
+  /* Gästeliste: nur der Abhak-Zettel */
+  .anm--gaeste > :not(.anm__gaeste) {
+    display: none;
+  }
+
+  .anm--gaeste .anm__gaeste {
+    display: block;
+  }
+
+  .anm__gaeste h1 {
+    margin: 0;
+    font-size: 1.8rem;
+  }
+
+  .anm__gaeste p {
+    margin: 0.2rem 0 1rem;
+    font-size: 0.95rem;
+  }
+
+  .anm__gaeste table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1.15rem;
+  }
+
+  .anm__gaeste td {
+    height: 2.4rem;
+    padding: 0 0.5rem;
+    border-bottom: 1px solid #999;
+    vertical-align: middle;
+    break-inside: avoid;
+  }
+
+  .anm__kaestchen {
+    width: 2rem;
+    font-size: 1.4rem;
+  }
+
+  .anm__plus {
+    width: 4rem;
+    font-weight: 700;
+    text-align: right;
   }
 }
 </style>
