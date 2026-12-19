@@ -4,7 +4,7 @@
 // /mitsingen fragen das alle paar Sekunden ab und springen mit.
 // Videos starten erst auf Klick (bzw. Leertaste/P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
 // unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
-// Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video abspielen · V Text/Video · F Vollbild · Q QR-Code · L Liste.
+// Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video starten, danach Pause/weiter · V Text/Video · F Vollbild · Q QR-Code · L Liste.
 // Die Leertaste schaltet nie weiter – auch nicht über einen Knopf, der gerade den Fokus hat (Knöpfe gehen per Enter).
 import QRCode from 'qrcode'
 import type { Lied } from '#shared/types/lied'
@@ -86,14 +86,45 @@ const video = computed(() => {
   const start = youtubeStart(l.youtube)
   return {
     vorschau: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-    url: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1${start ? `&start=${start}` : ''}`,
+    // enablejsapi: Wiedergabe per postMessage steuern (Leertaste), ohne ins YouTube-Fenster zu klicken
+    url: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${start ? `&start=${start}` : ''}`,
   }
 })
 /** Lied, dessen Video gerade läuft (null = Vorschaubild); ein anderes Lied zeigt wieder die Vorschau */
 const spielt = ref<number | null>(null)
 const laeuft = computed(() => !!video.value && spielt.value === lied.value?.id)
+// YouTube-Player im iframe: Befehle per postMessage, Zustand kommt als Nachricht zurück
+// (playerState: -1 nicht gestartet, 0 zu Ende, 1 läuft, 2 Pause, 3 lädt, 5 bereit)
+const player = ref<HTMLIFrameElement | null>(null)
+const playerZustand = ref<number | null>(null)
+function befehl(func: 'playVideo' | 'pauseVideo') {
+  player.value?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [], id: 'buehne', channel: 'widget' }), '*')
+}
+function playerGeladen() {
+  playerZustand.value = null
+  // anmelden, damit der Player seinen Zustand schickt; gestartet wird bei „onReady“
+  player.value?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'buehne', channel: 'widget' }), '*')
+}
+function playerNachricht(e: MessageEvent) {
+  if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || e.source !== player.value?.contentWindow) return
+  try {
+    const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data
+    // bereit → starten (manche Browser ignorieren autoplay=1, nehmen aber den Befehl an)
+    if (d?.event === 'onReady') befehl('playVideo')
+    const zustand = d?.event === 'onStateChange' ? d.info : d?.info?.playerState
+    if (typeof zustand === 'number') playerZustand.value = zustand
+  }
+  catch { /* keine Player-Nachricht */ }
+}
+/** Leertaste: Vorschau → Video laden und starten; läuft es → Pause; sonst (pausiert, blockiert, zu Ende) → abspielen */
 function abspielen() {
-  if (video.value && lied.value) spielt.value = lied.value.id
+  if (!video.value || !lied.value) return
+  if (!laeuft.value) {
+    spielt.value = lied.value.id
+    return
+  }
+  if (playerZustand.value === 1 || playerZustand.value === 3) befehl('pauseVideo')
+  else befehl('playVideo')
 }
 function umschalten() {
   const l = lied.value
@@ -106,6 +137,7 @@ function umschalten() {
 
 // QR-Code zu /mitsingen
 const handyLink = ref('')
+const lesbar = useLesbarerLink()
 const qr = ref<string | null>(null)
 const qrGross = ref(false)
 const listeOffen = ref(false)
@@ -176,6 +208,7 @@ function taste(e: KeyboardEvent) {
 let beobachter: ResizeObserver | undefined
 let neuLaden: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
+  window.addEventListener('message', playerNachricht)
   handyLink.value = `${location.origin}/mitsingen`
   qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
   await laden()
@@ -194,6 +227,7 @@ onMounted(async () => {
   }, 20_000)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('message', playerNachricht)
   window.removeEventListener('keydown', taste)
   window.removeEventListener('mousemove', bewegt)
   beobachter?.disconnect()
@@ -211,7 +245,7 @@ onBeforeUnmount(() => {
       <div>
         <p class="bn__hand">Texte aufs Handy</p>
         <h1 class="bn__start-titel">{{ termin?.titel }}</h1>
-        <p class="bn__start-text">QR-Code scannen oder <strong>{{ handyLink.replace(/^https?:\/\//, '') }}</strong> öffnen – der Text springt automatisch mit.</p>
+        <p class="bn__start-text">QR-Code scannen oder <strong>{{ lesbar(handyLink).replace(/^https?:\/\//, '') }}</strong> öffnen – der Text springt automatisch mit.</p>
         <p v-if="!lieder.length" class="bn__start-text">Noch keine Lieder in der Liederliste.</p>
         <button v-else type="button" class="bn__los" @click="setzen(lieder[0]!.id)">Los geht's: {{ lieder[0]!.titel }} →</button>
       </div>
@@ -220,7 +254,7 @@ onBeforeUnmount(() => {
 
     <!-- Video -->
     <section v-else-if="video" class="bn__video">
-      <iframe v-if="laeuft" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" />
+      <iframe v-if="laeuft" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
       <button v-else type="button" class="bn__vorschau" :aria-label="`Video zu ${lied.titel} abspielen`" @click="abspielen">
         <img :src="video.vorschau" alt="">
         <span class="bn__vorschau-text">
@@ -254,7 +288,7 @@ onBeforeUnmount(() => {
     <!-- QR groß -->
     <div v-if="qrGross && qr" class="bn__overlay" role="dialog" aria-label="QR-Code" @click="qrGross = false">
       <img :src="qr" alt="QR-Code zu den Liedtexten" class="bn__qr-gross">
-      <p>{{ handyLink.replace(/^https?:\/\//, '') }}</p>
+      <p>{{ lesbar(handyLink).replace(/^https?:\/\//, '') }}</p>
     </div>
 
     <!-- Liste zum Springen -->
