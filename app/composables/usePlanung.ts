@@ -194,6 +194,28 @@ export function usePlanung(id: number) {
     if (ok && neu.length) $fetch('/api/vereinsheim/planung/benachrichtigen', { method: 'POST', body: { punkt: punkt.id, art: 'zugewiesen', an: neu } }).catch(() => {})
   }
 
+  /** Aufgabe → Material (z.B. „Tassen für Glühwein organisieren“): Zuständige*r, Beschreibung und
+   *  Fälligkeit (als Notiz) wandern mit; die Aufgabe samt Verlauf verschwindet. */
+  async function aufgabeZuMaterial(punkt: PlanungPunkt) {
+    const bereich = MATERIAL_BEREICHE.includes(punkt.bereich as PlanungBereich) ? punkt.bereich as PlanungBereich : 'material'
+    const f = faelligAm(punkt, datum.value)
+    const notiz = [punkt.notiz?.trim(), f ? `Fällig: ${faelligText(f)}` : ''].filter(Boolean).join('\n') || null
+    const neu = await materialAnlegen({ bereich, was: punkt.titel, art: 'offen', status: punkt.erledigt ? 'zugesagt' : 'idee', zustaendig: zustaendigeIds(punkt)[0] ?? null, notiz })
+    if (!neu) return null
+    await punktLoeschen(punkt.id)
+    return neu
+  }
+
+  /** Material → Aufgabe (wenn es doch kein Ding ist): Zuständige*r und Notiz wandern mit */
+  async function materialZuAufgabe(m: PlanungMaterial) {
+    const wer = (typeof m.zustaendig === 'object' ? m.zustaendig?.id : m.zustaendig) ?? null
+    const neu = await punktAnlegen({ bereich: m.bereich, art: 'aufgabe', titel: [m.was, m.menge].filter(Boolean).join(' · '), notiz: m.notiz })
+    if (!neu) return null
+    if (wer) await zustaendigeSetzen(neu, [wer])
+    await materialLoeschen(m.id)
+    return neu
+  }
+
   async function planungAendern(daten: Partial<Planung>) {
     if (!planung.value) return false
     planung.value = { ...planung.value, ...daten } as Planung
@@ -241,7 +263,7 @@ export function usePlanung(id: number) {
     nachbesprechungStarten,
     planung, punkte, material, kommentarAnzahl, laedt, nichtGefunden, datum, stand,
     laden, punktAendern, punktAnlegen, punktLoeschen, zustaendigeSetzen,
-    materialAendern, materialAnlegen, materialLoeschen, planungAendern,
+    materialAendern, materialAnlegen, materialLoeschen, planungAendern, aufgabeZuMaterial, materialZuAufgabe,
     kommentareLaden, kommentieren, kommentarGezaehlt,
   }
 }

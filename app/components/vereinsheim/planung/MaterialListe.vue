@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Materialliste einer Planung: haben / leihen / mieten / kaufen, mit Quelle (Kontakt), Konditionen,
 // Kosten und wer sich kümmert. Ohne `bereich` = alles, mit Filter (Reiter „Material“).
-// `schnell` (in der Frage „Was brauchen wir?“): eintippen + Enter legt an, Treffer aus dem Lager
+// `schnell` (im Bereich unter „Zu organisieren“): eintippen + Enter legt an, Treffer aus dem Lager
 // werden vorgeschlagen („haben wir“, mit Lagerort).
 // Gekauft → „Auslage einreichen“ (Kasse, vorausgefüllt). Nach der Veranstaltung: Zurückgeben und
 // Gegenleistungen zählen erst, wenn sie erledigt sind.
@@ -52,6 +52,10 @@ function ichKuemmere(m: PlanungMaterial) {
   const ichBins = zustaendigId(m) === ich.value.id
   pl.materialAendern(m.id, { zustaendig: ichBins ? null : ich.value.id })
   if (!ichBins) zeige(m.art === 'kaufen' ? 'Danke fürs Besorgen!' : 'Danke, dass du dich kümmerst!')
+}
+
+async function zuAufgabe(m: PlanungMaterial) {
+  if (await pl.materialZuAufgabe(m)) zeige(`„${m.was}“ ist jetzt eine Aufgabe unter „Zu organisieren“.`)
 }
 
 function auslageLink(m: PlanungMaterial) {
@@ -149,6 +153,7 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
             <span class="ml__aktionen">
               <NuxtLink v-if="m.art === 'kaufen' && m.status === 'da'" :to="auslageLink(m)" class="vh-aktion">Auslage einreichen</NuxtLink>
               <button type="button" class="vh-aktion" @click="offen = m.id">Bearbeiten</button>
+              <button type="button" class="vh-aktion" title="Ist eigentlich kein Ding, sondern etwas zu tun: wird eine Aufgabe" @click="zuAufgabe(m)">→ Aufgabe</button>
             </span>
           </div>
         </template>
@@ -160,7 +165,7 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
 
     <form v-if="schnell" class="ml__schnell" @submit.prevent="schnellAnlegen()">
       <label :for="`schnell-${bereich}`" class="nur-screenreader">Was brauchen wir noch?</label>
-      <input :id="`schnell-${bereich}`" ref="schnellFeld" v-model="schnellText" maxlength="160" autocomplete="off" :placeholder="liste.length ? '+ noch etwas …' : 'Eintippen und Enter, z.B. Mikrofone'">
+      <input :id="`schnell-${bereich}`" ref="schnellFeld" v-model="schnellText" maxlength="160" autocomplete="off" :placeholder="liste.length ? '+ Was brauchen wir noch? (Enter)' : '+ Was brauchen wir? (Enter), z.B. Mikrofone'">
       <ul v-if="vorschlaege.length" class="ml__vorschlaege" aria-label="Haben wir im Lager">
         <li v-for="i in vorschlaege" :key="i.id">
           <button type="button" @click="schnellAnlegen(i)">
