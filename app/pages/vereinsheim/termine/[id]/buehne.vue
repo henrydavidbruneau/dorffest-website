@@ -2,9 +2,10 @@
 // Bühne fürs Mitsingen (Laptop/Beamer): zeigt das aktuelle Lied groß – Text (passt sich der Fläche an)
 // oder, wenn eingetragen, das YouTube-Video. „Weiter“ setzt `termine.mitsingen_lied`; die Handys unter
 // /mitsingen fragen das alle paar Sekunden ab und springen mit.
-// Videos starten erst auf Klick (bzw. Taste P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
+// Videos starten erst auf Klick (bzw. Leertaste/P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
 // unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
-// Tasten: → / Leertaste / Bild↓ weiter · ← / Bild↑ zurück · P Video abspielen · V Text/Video · F Vollbild · Q QR-Code · L Liste
+// Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video abspielen · V Text/Video · F Vollbild · Q QR-Code · L Liste.
+// Die Leertaste schaltet nie weiter – auch nicht über einen Knopf, der gerade den Fokus hat (Knöpfe gehen per Enter).
 import QRCode from 'qrcode'
 import type { Lied } from '#shared/types/lied'
 
@@ -155,10 +156,11 @@ function vollbild() {
 function taste(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
   const k = e.key
-  if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') weiter()
-  else if (k === 'ArrowLeft' || k === 'PageUp') zurueck()
+  if (k === 'ArrowRight') weiter()
+  else if (k === 'ArrowLeft') zurueck()
+  else if (k === ' ') abspielen()
   else if (k === 'v' || k === 'V') umschalten()
-  else if (k === 'p' || k === 'P' || k === 'Enter') abspielen()
+  else if (k === 'p' || k === 'P') abspielen()
   else if (k === 'f' || k === 'F') vollbild()
   else if (k === 'q' || k === 'Q') qrGross.value = !qrGross.value
   else if (k === 'l' || k === 'L') listeOffen.value = !listeOffen.value
@@ -225,7 +227,7 @@ onBeforeUnmount(() => {
           <span class="bn__play" aria-hidden="true">▶</span>
           <strong>{{ lied.titel }}</strong>
           <small v-if="lied.interpret">{{ lied.interpret }}</small>
-          <small class="bn__hinweis">Klicken oder P zum Abspielen</small>
+          <small class="bn__hinweis">Klicken oder Leertaste zum Abspielen</small>
         </span>
       </button>
     </section>
