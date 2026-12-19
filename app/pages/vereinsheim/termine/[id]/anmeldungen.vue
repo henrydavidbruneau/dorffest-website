@@ -73,7 +73,7 @@ async function erinnerungLoeschen(e: Erinnerung) {
 // Vorschau der Rundmail, so wie sie bei der ersten Person ankommt
 const vorschauAn = computed(() => angemeldet.value[0] ?? nurErinnerung.value[0] ?? null)
 // {link} wird beim Versand je Person zum eigenen Anpassen-Link; in der Vorschau zeigt er auf die Terminseite
-const vorschauText = computed(() => [`Hallo ${vorname(vorschauAn.value?.name) || 'du'},`, (mail.text.trim() || '…').replaceAll('{link}', `${window.location.origin}/termine/${data.value?.termin.slug ?? ''}`), GRUSS].join('\n\n'))
+const vorschauText = computed(() => [`Hallo ${vorname(vorschauAn.value?.name) || 'du'},`, (mail.text.trim() || '…').replaceAll('{link}', `${useRuntimeConfig().public.siteUrl}/termine/${data.value?.termin.slug ?? ''}`), GRUSS].join('\n\n'))
 const vorschauHtml = computed(() => mailHtml(vorschauText.value, { basis: window.location.origin }))
 
 const kopfDatum = computed(() => (regelmaessig.value ? gewaehlt.value : data.value?.termin.beginn) || null)

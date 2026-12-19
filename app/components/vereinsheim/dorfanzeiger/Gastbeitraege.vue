@@ -17,7 +17,8 @@ const { data, refresh } = useAsyncData('vh-gastbeitraege', async () => {
 
 const eingang = computed(() => data.value.briefe.filter(b => b.status === 'eingereicht'))
 const erledigt = computed(() => data.value.briefe.filter(b => b.status !== 'eingereicht'))
-const linkVon = (schluessel: string) => `${window.location.origin}/gastbeitrag/${schluessel}`
+const lesbar = useLesbarerLink()
+const linkVon = (schluessel: string) => lesbar(`${window.location.origin}/gastbeitrag/${schluessel}`)
 
 // ---------- Link erstellen ----------
 const form = reactive({ name: '', ressort: '', gueltig_bis: '', mehrfach: false, notiz: '' })

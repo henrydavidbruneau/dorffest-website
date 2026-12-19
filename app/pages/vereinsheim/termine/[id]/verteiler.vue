@@ -36,7 +36,7 @@ const termin = computed(() => {
   return { ...t, beginn: naechstes?.beginn ?? t.beginn, rhythmus: regelmaessig ? wiederholungText(t.wiederholung, t.beginn) : '' }
 })
 
-const websiteLink = computed(() => (termin.value ? `${new URL(useRuntimeConfig().public.siteUrl).origin}/termine/${termin.value.slug}` : ''))
+const websiteLink = computed(() => (termin.value ? `${useRuntimeConfig().public.siteUrl}/termine/${termin.value.slug}` : ''))
 
 function vorschlag(t: NonNullable<typeof termin.value>) {
   const wann = t.beginn

@@ -22,7 +22,8 @@ const { data, refresh } = useAsyncData(`vh-lieder-${id}`, async () => {
 }, { server: false })
 
 const lieder = computed(() => data.value?.lieder ?? [])
-const handyLink = computed(() => (import.meta.client ? `${location.origin}/mitsingen` : '/mitsingen'))
+const lesbar = useLesbarerLink()
+const handyLink = computed(() => (import.meta.client ? lesbar(`${location.origin}/mitsingen`) : '/mitsingen'))
 
 // Bearbeiten: id des offenen Lieds, 'neu' für ein neues
 const offen = ref<number | 'neu' | null>(null)

@@ -9,7 +9,7 @@ export function neuerLinkSchluessel() {
 }
 
 /** Link zum Kopieren (volle Adresse) */
-export const planungLink = (pfad: string) => `${window.location.origin}${pfad}`
+export const planungLink = (pfad: string) => lesbarerLink(`${window.location.origin}${pfad}`, useRuntimeConfig().public.siteUrl)
 
 export interface TreffenVoll extends PlanungTreffen {
   optionen: TreffenOption[]

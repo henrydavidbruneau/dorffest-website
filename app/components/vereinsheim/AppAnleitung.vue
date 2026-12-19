@@ -3,13 +3,9 @@
 import type { AppGeraet } from '~/composables/useVereinsheimApp'
 
 defineProps<{ geraet: AppGeraet }>()
-const { public: { siteUrl } } = useRuntimeConfig()
+const lesbar = useLesbarerLink()
 // Umlaut-Domain lesbar zeigen (der Browser kennt sie nur als xn--…)
-const adresse = computed(() => {
-  if (!import.meta.client) return ''
-  const host = window.location.hostname.startsWith('xn--') ? siteUrl.replace(/^https?:\/\//, '') : window.location.host
-  return `${host}/vereinsheim`
-})
+const adresse = computed(() => (import.meta.client ? lesbar(`${window.location.host}/vereinsheim`) : ''))
 </script>
 
 <template>
