@@ -144,6 +144,7 @@ watch(() => data.value?.termin, (t) => {
 <template>
   <div class="anm" :class="{ 'anm--gaeste': gaesteDruck }">
     <VereinsheimKopf :titel="data?.termin.titel ?? 'Anmeldungen'" :zusatz="`Anmeldungen${kopfDatum ? ` · ${datumAusgeschrieben(kopfDatum)}` : ''}`" :zurueck="{ to: `/vereinsheim/termine/${id}`, text: 'Zum Termin' }">
+      <BasisKnopf variante="outline" groesse="klein" :to="`/vereinsheim/termine/${id}/einlass`">Einlass (iPad)</BasisKnopf>
       <BasisKnopf variante="outline" groesse="klein" @click="csv">CSV</BasisKnopf>
       <BasisKnopf variante="outline" groesse="klein" @click="drucken()">Liste drucken</BasisKnopf>
       <BasisKnopf variante="outline" groesse="klein" :disabled="!angemeldet.length" @click="drucken(true)">Gästeliste drucken</BasisKnopf>

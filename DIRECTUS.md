@@ -50,6 +50,7 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `anmeldungen` | Anmeldungen zu Terminen (inkl. Mitbringen) | create, read (nur `termin`, `personen`) | read, update, delete | alles |
 | `beitraege` | „Was bringst du mit?“ bei Terminen ohne Anmeldung | create | read, update, delete | alles |
 | `termin_rundmails` | Mails an alle Angemeldeten (Protokoll) | – | create, read | alles |
+| `nacheinlass` | Einlass: am Abend vergebene freie Plätze (je Vergabe ein Eintrag) | – | alles | alles |
 | `wuensche` | Wunschliste bei Terminen (z.B. Songwünsche; sofort sichtbar, moderierbar) | create, read (published) | read, update, delete | alles |
 | `wunsch_stimmen` | Stimmen für Wünsche (eine je Wunsch und Browser) | create, read, delete | read | alles |
 | `lieder` | Liederliste eines Termins (Mitsingen: `/mitsingen` + Bühne im Vereinsheim) | read | alles | alles |
@@ -134,9 +135,17 @@ Vorstand + Ersteller*in lesbar). Server darf Dateien lesen, die an veröffentlic
 | `personen` | Zahl, 1–10 | Summe ergibt belegte Plätze |
 | `nachricht` | Text, optional | |
 | `mitbringen` | Text, optional | „Was bringst du mit?“ (Seite 1 oder 2) |
+| `erschienen` | Zahl 0–10, optional | Einlass: wie viele gekommen sind; leer = noch nicht abgehakt |
 | `status` | Auswahl: `angemeldet` · `abgemeldet` | abgemeldete zählen nicht |
 
 O2M an `termine`: Alias-Feld `anmeldungen` (für die Übersicht im Vereinsheim).
+
+### `nacheinlass`
+
+Einlass am Abend (`/vereinsheim/termine/:id/einlass`): jede Vergabe eines freien Platzes ist ein Eintrag
+(`termin`, `runde` = Beginn des Treffens bei regelmäßigen Terminen, `personen`), damit mehrere iPads
+gleichzeitig vergeben können, ohne sich zu überschreiben. „Zurücknehmen“ löscht den letzten Eintrag.
+Freie Plätze = (`plaetze` − Angemeldete) + Plätze nicht Erschienener (`personen` − `erschienen`) − vergebene.
 
 ### `beitraege`
 Mitbring-Liste bei Terminen **ohne** Anmeldung: `termin` (M2O), `name`, `was`, `email` (optional).
@@ -259,6 +268,10 @@ Aufgaben verteilen und abhaken.
   Mitbring-Liste aus `beitraege`, Summe Personen, CSV-Export.
 - **„Mail an alle Angemeldeten“**: Betreff + Text → Server-Route schickt über Brevo, legt
   `termin_rundmails` an.
+- **Einlass (iPad)** je Termin: Namen suchen, je Anmeldung antippen, wie viele gekommen sind
+  (`erschienen`); Stapel „Frei für den Nacheinlass“ mit Knopf „Platz vergeben −1“ (`nacheinlass`);
+  „Einlass schließen“ setzt alle noch Offenen auf 0. Gleicht sich alle 5 s mit anderen Geräten ab.
+  „Gästeliste drucken“ unter Anmeldungen: Name, „+x“, ein Kästchen je Person.
 
 ---
 
@@ -585,6 +598,9 @@ und nennt es; Directus meldet unbekannte Felder als „fehlendes Recht“ – di
 
 **Neu am 16.11.2026 (noch ausführen!):** `wuensche.waehler` (Server: anlegen + lesen) für die Grenze von 3 Wünschen
 je Browser.
+
+**Neu am 19.12.2026 (noch ausführen!):** Einlass – Feld `anmeldungen.erschienen`, Collection `nacheinlass`
+(Mitglied/Vorstand: alles). Bis dahin meldet die Einlass-Seite einen Fehler beim Laden.
 
 **Neu am 21.11.2026 (noch ausführen!):** Collections `verteiler` + `verteiler_mails` mit Rechten (Mitglied) für die
 Rundmail an Vereine.
