@@ -152,21 +152,22 @@ watch(() => data.value?.termin, (t) => {
     <!-- Nur im Druck (Gästeliste): Name + „+x“ zum Abhaken, alphabetisch, unten Platz für Spontane -->
     <section class="anm__gaeste" aria-hidden="true">
       <h1>{{ data?.termin.titel }}</h1>
-      <p>Gästeliste{{ kopfDatum ? ` · ${datumAusgeschrieben(kopfDatum)}` : '' }} · {{ personen }} Personen · {{ angemeldet.length }} Anmeldungen</p>
+      <p>Gästeliste{{ kopfDatum ? ` · ${datumAusgeschrieben(kopfDatum)}` : '' }} · {{ personen }} Personen{{ data?.termin.plaetze ? ` von ${data.termin.plaetze} Plätzen` : '' }} · {{ angemeldet.length }} Anmeldungen · ein Kästchen je Person</p>
       <table>
         <tbody>
           <tr v-for="a in gaeste" :key="a.id">
-            <td class="anm__kaestchen">☐</td>
             <td>{{ a.name }}</td>
             <td class="anm__plus">{{ a.personen > 1 ? `+${a.personen - 1}` : '' }}</td>
+            <td class="anm__kaestchen">{{ '☐'.repeat(Math.max(a.personen, 1)) }}</td>
           </tr>
-          <tr v-for="n in LEERZEILEN" :key="`leer-${n}`" class="anm__leerzeile">
-            <td class="anm__kaestchen">☐</td>
+          <tr v-for="n in LEERZEILEN" :key="`leer-${n}`">
             <td />
             <td class="anm__plus" />
+            <td class="anm__kaestchen">☐</td>
           </tr>
         </tbody>
       </table>
+      <p class="anm__nacheinlass">Nicht abgehakt = frei für den Nacheinlass: ________</p>
     </section>
 
     <div class="anm__blatt">
@@ -564,14 +565,22 @@ watch(() => data.value?.termin, (t) => {
   }
 
   .anm__kaestchen {
-    width: 2rem;
-    font-size: 1.4rem;
+    width: 1%;
+    font-size: 1.5rem;
+    letter-spacing: 0.25em;
+    white-space: nowrap;
   }
 
   .anm__plus {
-    width: 4rem;
+    width: 3.5rem;
     font-weight: 700;
     text-align: right;
+  }
+
+  .anm__gaeste .anm__nacheinlass {
+    margin-top: 1.5rem;
+    font-size: 1.15rem;
+    font-weight: 700;
   }
 }
 </style>
