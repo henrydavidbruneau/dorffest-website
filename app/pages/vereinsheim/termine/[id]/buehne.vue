@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
 
     <!-- Video -->
     <section v-else-if="video" class="bn__video">
-      <video v-if="laeuft && video.eigen && eigeneUrl" ref="eigenesVideo" :key="eigeneUrl" :src="eigeneUrl" autoplay playsinline controls :aria-label="`Video: ${lied.titel}`" />
+      <video v-if="laeuft && video.eigen && eigeneUrl" ref="eigenesVideo" :key="eigeneUrl" :src="eigeneUrl" autoplay playsinline controls :aria-label="`Video: ${lied.titel}`" @error="zeige('Diese Videodatei kann der Browser nicht abspielen (Format?). Mit V auf den Text umschalten.', 'fehler')" />
       <iframe v-else-if="laeuft && !video.eigen" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
       <div v-if="laeuft && istGesperrt" class="bn__gesperrt">
         <strong>{{ lied.titel }}</strong>
