@@ -86,6 +86,7 @@ const video = computed(() => {
   const start = youtubeStart(l.youtube)
   return {
     vorschau: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+    youtube: `https://www.youtube.com/watch?v=${vid}${start ? `&t=${start}s` : ''}`,
     // enablejsapi: Wiedergabe per postMessage steuern (Leertaste), ohne ins YouTube-Fenster zu klicken
     url: `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${start ? `&start=${start}` : ''}`,
   }
@@ -97,6 +98,14 @@ const laeuft = computed(() => !!video.value && spielt.value === lied.value?.id)
 // (playerState: -1 nicht gestartet, 0 zu Ende, 1 läuft, 2 Pause, 3 lädt, 5 bereit)
 const player = ref<HTMLIFrameElement | null>(null)
 const playerZustand = ref<number | null>(null)
+// Manche Kanäle (z.B. Sing King) erlauben ihre Videos nicht auf fremden Seiten → Fehler 101/150.
+// Umgehen lässt sich das nicht; dann bietet die Bühne an, das Video auf YouTube zu öffnen.
+const gesperrt = ref(new Set<number>())
+const istGesperrt = computed(() => !!lied.value && gesperrt.value.has(lied.value.id))
+function aufYoutube() {
+  // immer dasselbe Fenster, das kann auf dem Beamer im Vollbild liegen bleiben
+  if (video.value) window.open(video.value.youtube, 'buehne-youtube')
+}
 function befehl(func: 'playVideo' | 'pauseVideo') {
   player.value?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [], id: 'buehne', channel: 'widget' }), '*')
 }
@@ -111,6 +120,7 @@ function playerNachricht(e: MessageEvent) {
     const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data
     // bereit → starten (manche Browser ignorieren autoplay=1, nehmen aber den Befehl an)
     if (d?.event === 'onReady') befehl('playVideo')
+    if (d?.event === 'onError' && [100, 101, 150].includes(d.info) && spielt.value) gesperrt.value = new Set(gesperrt.value).add(spielt.value)
     const zustand = d?.event === 'onStateChange' ? d.info : d?.info?.playerState
     if (typeof zustand === 'number') playerZustand.value = zustand
   }
@@ -119,6 +129,7 @@ function playerNachricht(e: MessageEvent) {
 /** Leertaste: Vorschau → Video laden und starten; läuft es → Pause; sonst (pausiert, blockiert, zu Ende) → abspielen */
 function abspielen() {
   if (!video.value || !lied.value) return
+  if (istGesperrt.value) return aufYoutube()
   if (!laeuft.value) {
     spielt.value = lied.value.id
     return
@@ -255,6 +266,14 @@ onBeforeUnmount(() => {
     <!-- Video -->
     <section v-else-if="video" class="bn__video">
       <iframe v-if="laeuft" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
+      <div v-if="laeuft && istGesperrt" class="bn__gesperrt">
+        <strong>{{ lied.titel }}</strong>
+        <p>Dieses Video darf nur direkt auf YouTube laufen – der Kanal erlaubt es nicht auf anderen Seiten.</p>
+        <div class="bn__gesperrt-knoepfe">
+          <button type="button" class="bn__los" @click="aufYoutube">Auf YouTube öffnen ↗ <small>(Leertaste)</small></button>
+          <button type="button" class="bn__gesperrt-text" @click="umschalten">Text zeigen (V)</button>
+        </div>
+      </div>
       <button v-else type="button" class="bn__vorschau" :aria-label="`Video zu ${lied.titel} abspielen`" @click="abspielen">
         <img :src="video.vorschau" alt="">
         <span class="bn__vorschau-text">
@@ -406,8 +425,52 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* Video, das nicht eingebettet werden darf */
+.bn__gesperrt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  background: var(--farbe-lila);
+  color: var(--farbe-creme);
+  text-align: center;
+}
+
+.bn__gesperrt strong {
+  font-family: var(--schrift-display);
+  font-size: clamp(2rem, 5vw, 4rem);
+  text-transform: uppercase;
+}
+
+.bn__gesperrt p {
+  max-width: 36rem;
+  font-size: 1.25rem;
+}
+
+.bn__gesperrt-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+}
+
+.bn__gesperrt-text {
+  border: 2px solid var(--farbe-creme);
+  border-radius: 999px;
+  padding: 0.75rem 1.5rem;
+  background: none;
+  color: var(--farbe-creme);
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Video */
 .bn__video {
+  position: relative;
   display: flex;
   background: #000;
 }
