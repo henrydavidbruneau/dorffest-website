@@ -6,6 +6,18 @@ import type { TreffenTo } from '#shared/types/planung'
 const props = defineProps<{ punkt: TreffenTo, tr: ReturnType<typeof usePlanungTreffen>, offen: boolean }>()
 const emit = defineEmits<{ umschalten: [] }>()
 const { name } = usePlanungPersonen()
+const pl = usePlanungKontext()
+const { zeige } = useVereinsheimMeldung()
+
+// „→ als ToDo“: aus der TO (oder einem Unterpunkt) ein freies ToDo im Eingangskorb machen.
+// Gibt es schon einen Punkt mit diesem Titel, steht dort „✓ ToDo“ statt des Knopfs.
+const istToDo = (text: string) => pl.punkte.value.some(p => p.titel.trim().toLowerCase() === text.trim().toLowerCase())
+async function alsToDo(text: string) {
+  if (istToDo(text)) return
+  if (await pl.punktAnlegen({ bereich: EINGANG, art: 'aufgabe', titel: text.trim().slice(0, 200) })) {
+    zeige('ToDo angelegt – liegt unter Bereiche im Eingangskorb.')
+  }
+}
 
 const vonWem = computed(() => {
   const u = props.punkt.user_created
@@ -74,13 +86,19 @@ function entfernen() {
 
     <div v-if="offen" :id="panelId" class="tp__panel">
       <label class="tp__label" :for="`to-titel-${punkt.id}`">Punkt</label>
-      <input :id="`to-titel-${punkt.id}`" v-model="titel" class="tp__eingabe" type="text" maxlength="300" @blur="titelSpeichern" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+      <div class="tp__titelzeile">
+        <input :id="`to-titel-${punkt.id}`" v-model="titel" class="tp__eingabe" type="text" maxlength="300" @blur="titelSpeichern" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+        <span v-if="istToDo(punkt.text)" class="tp__todo-ok">✓ ToDo</span>
+        <button v-else type="button" class="vh-aktion tp__todo" title="Diesen Punkt als freies ToDo in den Eingangskorb" @click="alsToDo(punkt.text)">→ als ToDo</button>
+      </div>
 
       <p class="tp__label">Unterpunkte</p>
       <ul v-if="unter.length" class="tp__unter">
         <li v-for="(u, i) in unter" :key="i">
           <input :id="`to-${punkt.id}-u${i}`" type="checkbox" :checked="u.erledigt" @change="unterHaken(i)">
           <label :for="`to-${punkt.id}-u${i}`" :class="{ 'tp__erledigt': u.erledigt }">{{ u.text }}</label>
+          <span v-if="istToDo(u.text)" class="tp__todo-ok">✓ ToDo</span>
+          <button v-else type="button" class="vh-aktion tp__todo" :title="`„${u.text}“ als freies ToDo in den Eingangskorb`" @click="alsToDo(u.text)">→ als ToDo</button>
           <button type="button" class="vh-aktion vh-aktion--gefahr" :aria-label="`${u.text} entfernen`" @click="unterWeg(i)">✕</button>
         </li>
       </ul>
@@ -114,6 +132,27 @@ function entfernen() {
 <style scoped>
 .tp {
   padding: 0.15rem 0;
+}
+
+.tp__titelzeile {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tp__titelzeile .tp__eingabe {
+  flex: 1;
+  min-width: 0;
+}
+
+.tp__todo {
+  white-space: nowrap;
+}
+
+.tp__todo-ok {
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+  white-space: nowrap;
 }
 
 .tp__zeile {
@@ -231,5 +270,10 @@ function entfernen() {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.tp__unter label {
+  flex: 1;
+  min-width: 0;
 }
 </style>

@@ -21,7 +21,7 @@ export const PLANUNG_BEREICHE = [
 
 export type PlanungBereich = typeof PLANUNG_BEREICHE[number]['schluessel']
 
-export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? (b === 'nachbesprechung' ? 'Nachbesprechung' : b)
+export const bereichName = (b: string) => PLANUNG_BEREICHE.find(x => x.schluessel === b)?.name ?? ({ nachbesprechung: 'Nachbesprechung', eingang: 'Unsortiert' } as Record<string, string>)[b] ?? b
 
 /** Bereiche mit eigener Materialliste (nicht bei Ort und Programm: Technik, Möbel usw. gehören zu Material & Technik) */
 export const MATERIAL_BEREICHE: PlanungBereich[] = ['material', 'deko', 'verpflegung']
@@ -79,8 +79,36 @@ export function materialStatusFuer(art: MaterialArt): MaterialStatus[] {
   return ['idee', 'angefragt', 'zugesagt', 'da', 'zurueck']
 }
 
-/** Punkte gehören zu einem Bereich – oder zur Nachbesprechung (zählt nicht in der Wimpelkette) */
-export type PunktBereich = PlanungBereich | 'nachbesprechung'
+/** Punkte gehören zu einem Bereich – oder zur Nachbesprechung (zählt nicht in der Wimpelkette)
+ *  oder liegen als freies ToDo im Eingangskorb („Unsortiert“), bis jemand sie einem Bereich zuordnet */
+export type PunktBereich = PlanungBereich | 'nachbesprechung' | 'eingang'
+export const EINGANG = 'eingang' as const
+
+/** Stichwörter für den Zuordnen-Vorschlag im Eingangskorb (klein geschrieben, Teilwörter genügen) */
+const BEREICH_STICHWOERTER: Record<PlanungBereich, string[]> = {
+  ort: ['raum', 'saal', 'kirche', 'location', 'schlüssel', 'halle', 'zelt', 'platz', 'miete'],
+  programm: ['programm', 'band', 'musik', 'lied', 'auftritt', 'rede', 'moderat', 'ablauf', 'spiel', 'kinder', 'workshop'],
+  material: ['bierb', 'bänke', 'tisch', 'stuhl', 'stühle', 'mikro', 'box', 'lautsprecher', 'technik', 'kabel', 'strom', 'beamer', 'pavillon', 'licht', 'leih', 'transport', 'anhänger'],
+  deko: ['deko', 'gestalt', 'blume', 'girlande', 'lichterkette', 'kerze', 'tischdecke', 'schmück', 'raumplan'],
+  verpflegung: ['essen', 'kuchen', 'getränk', 'bier', 'kaffee', 'glühwein', 'buffet', 'grill', 'tassen', 'becher', 'geschirr', 'einkauf', 'spüle'],
+  rechtliches: ['gema', 'genehmig', 'ordnungsamt', 'polizei', 'versicher', 'anmeld', 'hygiene', 'jugendschutz', 'erlaubnis'],
+  presse: ['presse', 'flyer', 'plakat', 'zeitung', 'insta', 'facebook', 'newsletter', 'rundbrief', 'werbung', 'foto', 'aushang', 'whatsapp', 'social'],
+  orga: ['helfer', 'schicht', 'treffen', 'plenum', 'kasse', 'geld', 'abrechn', 'danke', 'liste'],
+}
+/** Welcher Bereich passt vermutlich zu einem freien ToDo? (null = keine Ahnung) */
+export function bereichVorschlag(text: string): PlanungBereich | null {
+  const t = text.toLowerCase()
+  let bester: PlanungBereich | null = null
+  let treffer = 0
+  for (const [b, woerter] of Object.entries(BEREICH_STICHWOERTER) as [PlanungBereich, string[]][]) {
+    const n = woerter.filter(w => t.includes(w)).length
+    if (n > treffer) {
+      bester = b
+      treffer = n
+    }
+  }
+  return bester
+}
 
 export interface VorlagePunkt {
   schluessel: string
@@ -395,6 +423,8 @@ export interface BereichStand {
 
 export interface PlanungStand {
   bereiche: BereichStand[]
+  /** offene freie ToDos im Eingangskorb; solange es welche gibt, ist die Planung nicht „Startklar!“ */
+  unsortiert: number
   gesamt: number
   erledigt: number
   ueberfaellig: number
@@ -420,12 +450,14 @@ export function planungStand(punkte: PunktFuerStand[], material: MaterialFuerSta
   })
   const gesamt = bereiche.reduce((s, b) => s + b.gesamt, 0)
   const erledigt = bereiche.reduce((s, b) => s + b.erledigt, 0)
+  const unsortiert = punkte.filter(p => p.bereich === EINGANG && punktSichtbar(p, punkte) && !punktErledigt(p, material)).length
   return {
     bereiche,
+    unsortiert,
     gesamt,
     erledigt,
     ueberfaellig: bereiche.reduce((s, b) => s + b.ueberfaellig, 0),
     anteil: gesamt ? erledigt / gesamt : 0,
-    startklar: gesamt > 0 && erledigt >= gesamt,
+    startklar: gesamt > 0 && erledigt >= gesamt && !unsortiert,
   }
 }

@@ -50,6 +50,21 @@ watch(
   },
 )
 
+// ---------- Freie ToDos: schnell notieren, landen im Eingangskorb (Reiter Bereiche) ----------
+const schnell = ref('')
+async function schnellNotieren() {
+  const titel = schnell.value.trim()
+  if (!titel) return
+  schnell.value = ''
+  if (await pl.punktAnlegen({ bereich: EINGANG, art: 'aufgabe', titel })) {
+    zeige(reiter.value === 'bereiche' ? 'Notiert – liegt oben im Eingangskorb.' : 'Notiert – liegt unter Bereiche im Eingangskorb.')
+  }
+}
+function zumKorb() {
+  reiter.value = 'bereiche'
+  nextTick(() => document.getElementById('eingangskorb')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
+
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
 provide(PLANUNG_REITER_KEY, async (r: string) => {
@@ -176,6 +191,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
             <strong>{{ stand.erledigt }}</strong> von {{ stand.gesamt }} erledigt
             <span v-if="stand.ueberfaellig" class="pb__rot"> · {{ stand.ueberfaellig }} überfällig</span>
             <span v-if="ohneZustaendige"> · {{ ohneZustaendige }} ohne Zuständige</span>
+            <template v-if="stand.unsortiert"> · <button type="button" class="pb__unsortiert" @click="zumKorb">{{ stand.unsortiert }} unsortiert</button></template>
           </p>
         </div>
         <VereinsheimPlanungWimpelkette :stand="stand" @bereich="zuBereich" />
@@ -197,9 +213,16 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
         </button>
       </section>
 
+      <form v-if="planung.status === 'aktiv'" class="pb__notiz" @submit.prevent="schnellNotieren">
+        <label class="nur-screenreader" for="pb-notiz">Freies ToDo notieren</label>
+        <input id="pb-notiz" v-model="schnell" type="text" maxlength="200" placeholder="+ Schnell notieren … (Enter) – zuordnen kannst du später" enterkeyhint="done" autocomplete="off">
+        <BasisKnopf type="submit" groesse="klein" :disabled="!schnell.trim()">Notieren</BasisKnopf>
+      </form>
+
       <VereinsheimReiter v-model="reiter" :reiter="reiterListe" class="pb__reiter" />
 
       <div v-if="reiter === 'bereiche'" class="pb__bereiche">
+        <VereinsheimPlanungEingang @oeffnen="offenerPunkt = $event" />
         <VereinsheimPlanungBereich
           v-for="b in PLANUNG_BEREICHE"
           :key="b.schluessel"
@@ -263,6 +286,38 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 .pb {
   display: grid;
   gap: var(--abstand-m);
+}
+
+.pb__notiz {
+  display: flex;
+  gap: var(--abstand-xs);
+}
+
+.pb__notiz input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem 0.85rem;
+  border: 1px dashed var(--vh-rand-stark);
+  border-radius: 0.6rem;
+  background: var(--farbe-weiss);
+  font: inherit;
+  font-size: var(--groesse-s);
+}
+
+.pb__notiz input:focus {
+  border-style: solid;
+  border-color: var(--farbe-lila);
+}
+
+.pb__unsortiert {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--farbe-orange-text);
+  font: inherit;
+  font-weight: var(--gewicht-text-fett);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .pb__reiter {

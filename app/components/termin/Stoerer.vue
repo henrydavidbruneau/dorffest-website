@@ -47,7 +47,7 @@ const hinweis = computed(() => {
   const t = props.termin
   if (t.vergangen) return 'Dieser Termin liegt schon zurück. Schau bei den anderen Terminen vorbei!'
   if (!t.anmeldung_aktiv) return 'Wenn du etwas beitragen magst, trag es hier ein – dann sehen wir, was schon da ist.'
-  if (ausgebucht.value) return 'Alle Plätze sind vergeben. Schreib uns trotzdem gern – manchmal wird noch etwas frei.'
+  if (ausgebucht.value) return 'Alle Plätze sind vergeben. Schau kurz vorher nochmal hier rein: Manchmal kann jemand doch nicht oder wird krank – dann werden Plätze wieder frei.'
   if (seite.value === 2) return 'Ganz freiwillig – wenn nicht, komm einfach so!'
   if (begrenzt.value) return 'Für diese Veranstaltung gibt es nur begrenzt Plätze. Melde dich jetzt an, um dir einen zu sichern!'
   return 'Mit deiner Anmeldung halten wir dich zu diesem Termin auf dem Laufenden – und sie hilft uns, besser zu planen.'
@@ -126,6 +126,9 @@ async function anpassenLinkSchicken() {
 
     <template v-else>
       <p class="stoerer__hinweis">{{ hinweis }}</p>
+      <p v-if="offen && termin.anmeldung_aktiv && ausgebucht" class="stoerer__hinweis stoerer__abendkasse">
+        <span class="handschrift">Und sonst?</span> Bleibt noch die „Abendkasse“: Ist vor Ort genug Platz, lassen wir gern noch Leute rein. Versprechen können wir’s leider nicht.
+      </p>
 
       <form v-if="mitAnmeldung || nurMitbringen" class="stoerer__formular" novalidate @submit.prevent="absenden">
         <!-- Seite 1: Angaben (bzw. Mitbringen ohne Anmeldung) -->
@@ -264,6 +267,12 @@ async function anpassenLinkSchicken() {
   max-width: 36rem;
   margin: 0.6rem 0 0;
   font-weight: var(--gewicht-text-normal);
+}
+
+.stoerer__abendkasse .handschrift {
+  font-size: 1.5em;
+  line-height: 1;
+  color: var(--farbe-lila);
 }
 
 .stoerer__formular {

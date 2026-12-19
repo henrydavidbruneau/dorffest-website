@@ -446,7 +446,7 @@ const COLLECTIONS = [
     fields: [
       idField(),
       m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
-      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Gestaltung'], ['verpflegung', 'Verpflegung'], ['rechtliches', 'Rechtliches'], ['presse', 'Presse & Öffentlichkeit'], ['orga', 'Orga']], { def: 'orga' }),
+      select('bereich', [['ort', 'Ort'], ['programm', 'Programm'], ['material', 'Material & Technik'], ['deko', 'Gestaltung'], ['verpflegung', 'Verpflegung'], ['rechtliches', 'Rechtliches'], ['presse', 'Presse & Öffentlichkeit'], ['orga', 'Orga'], ['nachbesprechung', 'Nachbesprechung'], ['eingang', 'Unsortiert (Eingangskorb)']], { def: 'orga' }),
       select('art', [['frage', 'Zu klären'], ['aufgabe', 'Zu organisieren']], { def: 'aufgabe' }),
       str('titel', { required: true, max: 200 }),
       markdown('notiz'),

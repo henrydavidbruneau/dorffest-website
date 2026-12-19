@@ -199,6 +199,8 @@ Aufgaben verteilen und abhaken.
   `planungen.datum` (wandert mit) oder festes `faellig`; neue Punkte aus Schema F haben keine – die
   `tage` der Vorlage sind nur der Vorschlag im Knopf „+ Fällig“ (`vorschlagTage()`). Zuständige: M2M `zustaendige` über
   `planung_punkte_personen` (abgewählte Zeilen werden gelöscht, `one_deselect_action: delete`).
+  `bereich` = `eingang`: freies ToDo im Eingangskorb („Unsortiert“, zählt nicht in der Wimpelkette, aber
+  „Startklar!“ erst, wenn keins mehr offen ist); Zuordnen setzt einfach `bereich`. `nachbesprechung` = Nachbesprechung.
   `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`), `unterpunkte` die Unteraufgaben
   (`[{ text, erledigt, faellig }]`, an der Aufgabe als „☑ 1/2“).
 - **Material = Antwort auf „Was brauchen wir?“:** In Material & Technik, Deko und Verpflegung ist je eine
