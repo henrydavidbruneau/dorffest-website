@@ -140,7 +140,7 @@ export const texte = {
   spenden: {
     meta: 'Unterstütze RücktZusammen e.V. mit einer Spende – für Feste, Treffpunkte und Begegnungen in Königsdorf. Gemeinnützig, mit Spendenquittung.',
     zusatz: 'jeder Euro hilft',
-    intro: 'Alles, was wir in Königsdorf auf die Beine stellen, machen wir ehrenamtlich. Trotzdem kostet ein Fest Geld: Zelte, Technik, Material, Getränke, Druck. Mit deiner Spende hilfst du uns, weitere Events zu veranstalten.',
+    intro: 'Alles, was wir in Königsdorf auf die Beine stellen, machen wir ehrenamtlich. Trotzdem kosten ein paar Dinge Geld: Zelte, Technik, Material, Getränke, Druck und so weiter. Mit deiner Spende hilfst du uns, weiter kostenfreie Begegnungsmomente zu schaffen.',
     zeffy: 'Wir sammeln Spenden über Zeffy, weil dort für uns keine Gebühren anfallen. Zeffy bittet beim Bezahlen um einen freiwilligen Beitrag für sich selbst. Den kannst du auf 0 setzen, dann kommt deine ganze Spende bei uns an.',
     ueberweisung: {
       titel: 'Lieber überweisen?',

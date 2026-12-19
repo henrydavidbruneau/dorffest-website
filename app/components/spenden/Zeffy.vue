@@ -21,6 +21,13 @@ const verbunden = ref(false)
 const ersatz = ref(false)
 let wartet: ReturnType<typeof setTimeout> | undefined
 
+// Nur hochscrollen, wenn der Anfang des Formulars oben aus dem Bild ist (z.B. nach „Weiter“ am Handy).
+// Zeffy meldet „step-changed“ schon beim Laden – ohne diese Prüfung spränge die Seite dann zum Formular.
+function obenZeigen() {
+  const r = rahmen.value
+  if (r && r.getBoundingClientRect().top < 0) r.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 function nachricht(e: MessageEvent) {
   if (e.origin !== ZEFFY) return
   const d = e.data as { type?: string, embedId?: string, height?: number, step?: string } | null
@@ -37,10 +44,8 @@ function nachricht(e: MessageEvent) {
       }
       break
     case 'zeffy-embed:step-changed':
-      rahmen.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-      break
     case 'zeffy-embed:thank-you-page-shown':
-      rahmen.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      obenZeigen()
       break
   }
 }
@@ -62,7 +67,7 @@ onBeforeUnmount(() => {
   <div
     ref="rahmen"
     class="zeffy"
-    :class="{ 'zeffy--bereit': verbunden }"
+    :class="{ 'zeffy--bereit': verbunden, 'zeffy--ersatz': ersatz }"
     :style="hoehe && !ersatz ? { height: `${hoehe}px` } : undefined"
   >
     <p v-if="!verbunden" class="zeffy__laedt" aria-hidden="true">Spendenformular lädt …</p>
@@ -80,14 +85,20 @@ onBeforeUnmount(() => {
 <style scoped>
 .zeffy {
   position: relative;
+  scroll-margin-top: calc(var(--kopf-hoehe) + 1rem);
   width: 100%;
   max-width: 600px;
-  /* bis Zeffy seine Höhe meldet; ohne Meldung (Ersatz) bleibt es hierbei, mit Scrollbalken */
-  height: 800px;
+  /* ungefähr die Höhe des ersten Schritts, bis Zeffy seine echte Höhe meldet */
+  height: 520px;
   margin-inline: auto;
   overflow: hidden;
   border-radius: var(--radius-xl);
   background: var(--farbe-weiss);
+}
+
+.zeffy--ersatz {
+  /* keine Meldung von Zeffy: feste Höhe mit Scrollbalken */
+  height: 800px;
 }
 
 .zeffy--bereit {

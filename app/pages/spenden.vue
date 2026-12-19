@@ -21,58 +21,60 @@ watchEffect(async () => {
 </script>
 
 <template>
-  <div class="spenden">
-    <header class="kopf inhalt">
+  <div class="spenden inhalt">
+    <header class="kopf">
       <p class="kopf__zusatz handschrift">{{ t.zusatz }}</p>
-      <h1 class="kopf__titel">Spende fürs <BasisHervorhebung>Dorf!</BasisHervorhebung></h1>
+      <h1 class="kopf__titel">Spende für <BasisHervorhebung>Zusammenhalt</BasisHervorhebung></h1>
       <p class="kopf__text">{{ t.intro }}</p>
     </header>
 
-    <div class="raster inhalt">
-      <section class="formular" aria-label="Spendenformular">
-        <SpendenZeffy :url="links.zeffySpende" />
-        <p class="formular__hinweis">{{ t.zeffy }}</p>
-      </section>
+    <section class="formular" aria-label="Spendenformular">
+      <SpendenZeffy :url="links.zeffySpende" />
+      <p class="formular__hinweis">{{ t.zeffy }}</p>
+    </section>
 
-      <aside class="seite">
-        <BasisNotizzettel farbe="pfirsich" tape="mitte" tape-farbe="flieder" :drehung="1.2" class="zettel">
-          <h2 class="zettel__titel">{{ t.ueberweisung.titel }}</h2>
-          <p>{{ t.ueberweisung.text }}</p>
-          <p class="konto">
-            <strong>{{ verein.kontoinhaber }}</strong><br>
-            IBAN <strong class="konto__iban">{{ verein.iban }}</strong><br>
-            Verwendungszweck: {{ t.ueberweisung.zweck }}
-          </p>
-          <figure v-if="qr" class="giro">
-            <img :src="qr" alt="GiroCode für die Überweisung an unser Vereinskonto" width="160" height="160" class="giro__qr">
-            <figcaption class="giro__text">Mit der Banking-App scannen, Betrag eintragen, fertig.</figcaption>
-          </figure>
-        </BasisNotizzettel>
-
-        <BasisNotizzettel farbe="weiss" befestigung="pin" :drehung="-1" class="zettel">
-          <h2 class="zettel__titel">{{ t.quittung.titel }}</h2>
-          <p>
-            {{ t.quittung.text }}
-            <a :href="`mailto:${verein.kontakt_email}?subject=Spendenquittung`" class="zettel__mail">{{ verein.kontakt_email }}</a>.
-          </p>
-        </BasisNotizzettel>
-
-        <p class="seite__mehr">
-          Regelmäßig unterstützen?
-          <NuxtLink :to="links.mitgliedWerden" class="handlink">→ Fördermitglied werden</NuxtLink>
+    <aside class="seite">
+      <BasisNotizzettel farbe="pfirsich" tape="mitte" tape-farbe="flieder" :drehung="1.2" class="zettel">
+        <h2 class="zettel__titel">{{ t.ueberweisung.titel }}</h2>
+        <p>{{ t.ueberweisung.text }}</p>
+        <p class="konto">
+          <strong>{{ verein.kontoinhaber }}</strong><br>
+          IBAN <strong class="konto__iban">{{ verein.iban }}</strong><br>
+          Verwendungszweck: {{ t.ueberweisung.zweck }}
         </p>
-      </aside>
-    </div>
+        <figure v-if="qr" class="giro">
+          <img :src="qr" alt="GiroCode für die Überweisung an unser Vereinskonto" width="160" height="160" class="giro__qr">
+          <figcaption class="giro__text">Mit der Banking-App scannen, Betrag eintragen, fertig.</figcaption>
+        </figure>
+      </BasisNotizzettel>
+
+      <BasisNotizzettel farbe="weiss" befestigung="pin" :drehung="-1" class="zettel">
+        <h2 class="zettel__titel">{{ t.quittung.titel }}</h2>
+        <p>
+          {{ t.quittung.text }}
+          <a :href="`mailto:${verein.kontakt_email}?subject=Spendenquittung`" class="zettel__mail">{{ verein.kontakt_email }}</a>.
+        </p>
+      </BasisNotizzettel>
+
+      <p class="seite__mehr">
+        Regelmäßig unterstützen?
+        <NuxtLink :to="links.mitgliedWerden" class="handlink">→ Fördermitglied werden</NuxtLink>
+      </p>
+    </aside>
   </div>
 </template>
 
 <style scoped>
 .spenden {
-  padding-bottom: var(--abstand-sektion);
+  display: grid;
+  grid-template-areas: 'kopf' 'formular' 'seite';
+  gap: var(--abstand-xl);
+  align-items: start;
+  padding-block: clamp(2.5rem, 5vw, 4.5rem) var(--abstand-sektion);
 }
 
 .kopf {
-  padding-top: clamp(2.5rem, 5vw, 4.5rem);
+  grid-area: kopf;
 }
 
 .kopf__zusatz {
@@ -84,26 +86,21 @@ watchEffect(async () => {
 
 .kopf__titel {
   margin-top: 0.3rem;
-  font-size: var(--groesse-h1);
-  line-height: 0.9;
+  /* „Zusammenhalt“ muss in die halbe Breite passen */
+  font-size: clamp(2.5rem, 5.4vw, 4.75rem);
+  line-height: 0.95;
 }
 
 .kopf__text {
-  max-width: 44rem;
+  max-width: 34rem;
   margin: var(--abstand-m) 0 0;
   font-size: var(--groesse-l);
   line-height: 1.6;
 }
 
-.raster {
-  display: grid;
-  gap: var(--abstand-xl);
-  align-items: start;
-  margin-top: var(--abstand-xl);
-}
-
 /* Formular auf lila Fläche, damit die weiße Zeffy-Karte auf Creme nicht verschwimmt */
 .formular {
+  grid-area: formular;
   padding: clamp(1rem, 3vw, 2rem);
   border-radius: var(--radius-xl);
   background: var(--farbe-lila);
@@ -118,6 +115,7 @@ watchEffect(async () => {
 }
 
 .seite {
+  grid-area: seite;
   display: grid;
   gap: var(--abstand-l);
 }
@@ -178,9 +176,17 @@ watchEffect(async () => {
   color: var(--farbe-lila);
 }
 
+/* breit: Formular gleich rechts neben der Überschrift, Überweisung + Quittung links darunter */
 @media (min-width: 60rem) {
-  .raster {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  .spenden {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'kopf formular' 'seite formular';
+    column-gap: var(--abstand-l);
+  }
+
+  .seite {
+    max-width: 30rem;
   }
 }
 </style>
