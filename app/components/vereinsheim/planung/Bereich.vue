@@ -130,6 +130,7 @@ async function neuSpeichern() {
               <span v-if="pl.kommentarAnzahl.value[f.id]" class="br__zahl" :title="`${pl.kommentarAnzahl.value[f.id]} Kommentare`">💬 {{ pl.kommentarAnzahl.value[f.id] }}</span>
               <VereinsheimPlanungAvatare v-if="zustaendigeIds(f).length" :ids="zustaendigeIds(f)" :groesse="22" />
               <button type="button" class="br__details" :aria-label="`Details zu „${f.titel}“: Zuständige, Kommentare, Links`" title="Zuständige, Kommentare, Links …" @click="emit('oeffnen', f.id)">Details ›</button>
+              <VereinsheimPlanungMuell v-if="!istMaterialFrage(f)" :punkt="f" />
             </div>
             <div v-if="istMaterialFrage(f)" class="br__material">
               <p v-if="f.hinweis && !materialDa" class="br__hinweis">{{ f.hinweis }}</p>

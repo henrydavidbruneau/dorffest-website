@@ -57,6 +57,7 @@ function uebernehmen() {
       <span v-if="kommentare" class="af__symbol" :title="`${kommentare} Einträge im Verlauf`">💬 {{ kommentare }}</span>
       <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="26" />
       <button v-else-if="!erledigt" type="button" class="af__wer" @click="uebernehmen">Wer macht’s? <span aria-hidden="true">✋</span></button>
+      <VereinsheimPlanungMuell :punkt="punkt" />
     </span>
   </div>
 </template>
