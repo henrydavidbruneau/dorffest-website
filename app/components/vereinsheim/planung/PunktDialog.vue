@@ -223,17 +223,6 @@ function ausblenden() {
     emit('zu')
   }
 }
-// Aufgabe ist eigentlich ein Ding? → auf die Materialliste
-async function zuMaterial() {
-  if (!punkt.value) return
-  const verlauf = (pl.kommentarAnzahl.value[punkt.value.id] ?? 0) > 0 || !!punkt.value.unterpunkte?.length || !!punkt.value.links?.length || !!punkt.value.dateien?.length
-  if (verlauf && !window.confirm(`„${punkt.value.titel}“ auf die Materialliste setzen? Verlauf, Unteraufgaben, Links und Dateien bleiben dabei nicht erhalten.`)) return
-  const p = punkt.value
-  emit('zu')
-  const neu = await pl.aufgabeZuMaterial(p)
-  if (neu) zeige(`„${neu.was}“ steht jetzt beim Material (${bereichName(neu.bereich)}).`)
-}
-
 async function loeschen() {
   if (!punkt.value) return
   const hinweis = punkt.value.vorlage ? '\n\nTipp: Punkte aus dem Schema F lieber ausblenden – dann sieht man später, dass es bewusst weggelassen wurde.' : ''
@@ -461,7 +450,6 @@ onMounted(() => {
 
       <footer class="pd__fuss">
         <button type="button" class="vh-aktion" @click="ausblenden">{{ punkt.ausgeblendet ? 'Wieder einblenden' : 'Ausblenden' }}</button>
-        <button v-if="punkt.art === 'aufgabe' && punkt.bereich !== 'nachbesprechung'" type="button" class="vh-aktion" title="Ist eigentlich ein Ding: kommt auf die Materialliste (mit Status angefragt/zugesagt/da)" @click="zuMaterial">→ ist Material</button>
         <button type="button" class="vh-aktion vh-aktion--gefahr" @click="loeschen">Löschen</button>
         <BasisKnopf groesse="klein" variante="outline" class="pd__fertig" @click="schliessen">Fertig</BasisKnopf>
       </footer>

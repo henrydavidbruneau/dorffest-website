@@ -1,10 +1,7 @@
 <script setup lang="ts">
-// Ein Bereich des Planungsbretts (Ort, Programm, …):
-// „Zu klären“ = echte Fragen/Entscheidungen (direkt beantworten); beantwortete klappen zur Zeile
-// „Geklärt“ zusammen (beim Beantworten bleiben sie offen, bis der Bereich zugeklappt wird).
-// „Zu organisieren“ = Aufgaben UND Material in einer Liste: bei Material & Technik, Gestaltung und
-// Verpflegung steht dort die Materialliste mit „+ Was brauchen wir? (Enter)“ (Vorschläge aus dem
-// Lager). Die Schema-F-Frage „Was brauchen wir?“ bleibt im Hintergrund (für „Brauchen wir nicht“).
+// Ein Bereich des Planungsbretts (Ort, Programm, …): „Zu klären“ (Fragen, direkt beantworten),
+// „Zu organisieren“ (Aufgaben abhaken, öffnen). Bei Material & Technik, Deko und Verpflegung ist die
+// Frage „Was brauchen wir?“ selbst die Materialliste (eintippen + Enter, Vorschläge aus dem Lager).
 // Aufgaben mit Bedingung erscheinen erst, wenn die Ja/Nein-Frage mit „ja“ beantwortet ist.
 import type { PlanungPunkt } from '#shared/types/planung'
 
@@ -22,14 +19,7 @@ const stand = computed(() => pl.stand.value.bereiche.find(b => b.bereich === pro
 })())
 const eigene = computed(() => pl.punkte.value.filter(p => p.bereich === props.bereich))
 const sichtbar = computed(() => eigene.value.filter(p => punktSichtbar(p, pl.punkte.value)))
-const fragen = computed(() => sichtbar.value.filter(p => p.art === 'frage' && !istMaterialFrage(p)))
-const materialFrage = computed(() => sichtbar.value.find(p => p.art === 'frage' && istMaterialFrage(p)) ?? null)
-// beantwortete Fragen: kompakt unter „Geklärt“ – außer gerade in Arbeit (bleiben, bis der Bereich zuklappt)
-const inArbeit = reactive(new Set<number>())
-watch(() => props.offen, (o) => { if (!o) inArbeit.clear() })
-const offeneFragen = computed(() => fragen.value.filter(f => !erledigt(f) || inArbeit.has(f.id)))
-const geklaert = computed(() => fragen.value.filter(f => erledigt(f) && !inArbeit.has(f.id)))
-const antwortText = (f: PlanungPunkt) => (f.janein ? (f.antwort === 'ja' ? 'Ja' : 'Nein') : f.antwort ?? '')
+const fragen = computed(() => sichtbar.value.filter(p => p.art === 'frage'))
 const aufgaben = computed(() => sichtbar.value.filter(p => p.art === 'aufgabe'))
 const ausgeblendet = computed(() => eigene.value.filter(p => p.ausgeblendet))
 const zeigeAusgeblendete = ref(false)
@@ -68,7 +58,6 @@ function antwortSpeichern(f: PlanungPunkt) {
   if (neu !== (f.antwort ?? '')) pl.punktAendern(f.id, { antwort: neu || null })
 }
 function janein(f: PlanungPunkt, wert: 'ja' | 'nein') {
-  inArbeit.add(f.id)
   pl.punktAendern(f.id, { antwort: f.antwort === wert ? null : wert })
 }
 
@@ -131,36 +120,35 @@ async function neuSpeichern() {
           </button>
         </div>
       </div>
-      <div v-if="offeneFragen.length" class="br__gruppe">
+      <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
         <ul class="br__liste">
-          <li v-for="f in offeneFragen" :key="f.id" class="br__frage" :class="{ 'br__frage--klar': erledigt(f), 'br__frage--rot': ueberfaellig(f) }">
+          <li v-for="f in fragen" :key="f.id" class="br__frage" :class="{ 'br__frage--klar': erledigt(f), 'br__frage--rot': ueberfaellig(f), 'br__frage--material': istMaterialFrage(f) }">
             <div class="br__frage-kopf">
               <span class="br__marke" aria-hidden="true">{{ erledigt(f) ? '✓' : '?' }}</span>
               <span class="br__titeltext">{{ f.titel }}</span>
               <span v-if="pl.kommentarAnzahl.value[f.id]" class="br__zahl" :title="`${pl.kommentarAnzahl.value[f.id]} Kommentare`">💬 {{ pl.kommentarAnzahl.value[f.id] }}</span>
               <VereinsheimPlanungAvatare v-if="zustaendigeIds(f).length" :ids="zustaendigeIds(f)" :groesse="22" />
               <button type="button" class="br__details" :aria-label="`Details zu „${f.titel}“: Zuständige, Kommentare, Links`" title="Zuständige, Kommentare, Links …" @click="emit('oeffnen', f.id)">Details ›</button>
-              <VereinsheimPlanungMuell :punkt="f" />
+              <VereinsheimPlanungMuell v-if="!istMaterialFrage(f)" :punkt="f" />
             </div>
-            <div v-if="f.janein" class="br__janein" role="group" :aria-label="f.titel">
+            <div v-if="istMaterialFrage(f)" class="br__material">
+              <p v-if="f.hinweis && !materialDa" class="br__hinweis">{{ f.hinweis }}</p>
+              <p v-if="f.antwort === MATERIAL_NICHTS && !materialDa" class="br__nichts">
+                Brauchen wir nicht. <button type="button" class="vh-aktion" @click="brauchenNicht(f)">Doch</button>
+              </p>
+              <template v-else>
+                <VereinsheimPlanungMaterialListe :bereich="(bereich as PlanungBereich)" schnell @angelegt="materialAngelegt(f)" />
+                <button v-if="!materialDa" type="button" class="vh-aktion br__nichts-knopf" @click="brauchenNicht(f)">Brauchen wir nicht</button>
+              </template>
+            </div>
+            <div v-else-if="f.janein" class="br__janein" role="group" :aria-label="f.titel">
               <button v-for="w in (['ja', 'nein'] as const)" :key="w" type="button" :aria-pressed="f.antwort === w" @click="janein(f, w)">{{ w === 'ja' ? 'Ja' : 'Nein' }}</button>
             </div>
             <template v-else>
               <label :for="`antwort-${f.id}`" class="nur-screenreader">Antwort: {{ f.titel }}</label>
-              <textarea :id="`antwort-${f.id}`" v-model="antworten[f.id]" class="br__antwort" rows="1" placeholder="Antwort …" @focus="inArbeit.add(f.id)" @blur="antwortSpeichern(f)" />
+              <textarea :id="`antwort-${f.id}`" v-model="antworten[f.id]" class="br__antwort" rows="1" placeholder="Antwort …" @blur="antwortSpeichern(f)" />
             </template>
-          </li>
-        </ul>
-      </div>
-
-      <div v-if="geklaert.length" class="br__gruppe">
-        <h3 class="br__unter">Geklärt</h3>
-        <ul class="br__geklaert">
-          <li v-for="f in geklaert" :key="f.id">
-            <span class="br__geklaert-haken" aria-hidden="true">✓</span>
-            <span class="br__geklaert-text"><span class="br__geklaert-frage">{{ f.titel }}</span> <strong>{{ antwortText(f) }}</strong></span>
-            <button type="button" class="br__aendern" :aria-label="`„${f.titel}“ ändern`" @click="inArbeit.add(f.id)">ändern</button>
           </li>
         </ul>
       </div>
@@ -173,19 +161,7 @@ async function neuSpeichern() {
             <VereinsheimPlanungRueckgabeListe v-if="a.vorlage === RUECKGABE_VORLAGE" kompakt />
           </li>
         </ul>
-        <div v-if="materialFrage" class="br__material">
-          <p v-if="materialFrage.antwort === MATERIAL_NICHTS && !materialDa" class="br__nichts">
-            Material: brauchen wir nicht. <button type="button" class="vh-aktion" @click="brauchenNicht(materialFrage)">Doch</button>
-          </p>
-          <template v-else>
-            <VereinsheimPlanungMaterialListe :bereich="(bereich as PlanungBereich)" schnell @angelegt="materialAngelegt(materialFrage)" />
-            <p v-if="!materialDa" class="br__hinweis">
-              <template v-if="materialFrage.hinweis">{{ materialFrage.hinweis }} · </template>
-              <button type="button" class="vh-aktion br__nichts-knopf" @click="brauchenNicht(materialFrage)">Brauchen wir nicht</button>
-            </p>
-          </template>
-        </div>
-        <p v-else-if="!aufgaben.length" class="br__leer">Nichts zu organisieren.</p>
+        <p v-else class="br__leer">Nichts zu organisieren.</p>
       </div>
 
       <form v-if="neu.art" class="br__neu" @submit.prevent="neuSpeichern">
@@ -338,6 +314,10 @@ async function neuSpeichern() {
   }
 }
 
+.br__frage--material {
+  grid-template-columns: 1fr;
+}
+
 .br__material {
   display: grid;
   gap: 0.4rem;
@@ -465,51 +445,6 @@ async function neuSpeichern() {
 .br__janein button[aria-pressed='true'] {
   background: var(--farbe-lila);
   color: var(--farbe-weiss);
-}
-
-.br__geklaert {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.br__geklaert li {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-size: var(--groesse-xs);
-}
-
-.br__geklaert-haken {
-  flex: none;
-  color: #1f7a3a;
-  font-weight: var(--gewicht-text-fett);
-}
-
-.br__geklaert-text {
-  min-width: 0;
-}
-
-.br__geklaert-frage {
-  color: var(--vh-gedaempft);
-}
-
-.br__aendern {
-  flex: none;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--vh-gedaempft);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.br__aendern:hover {
-  color: var(--farbe-lila);
 }
 
 .br__leer {
