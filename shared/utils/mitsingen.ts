@@ -12,8 +12,8 @@ export const MITSINGEN_PAUSE_NACH = 9
 // Deutsche Fassung der Seite (Bruno hatte ?lang=en geschickt; der Abend ist auf Deutsch)
 export const MITSINGEN_SPENDE = {
   name: 'Under One Tent',
-  titel: 'Wärme für Kyjiw',
-  text: 'Kyjiw steht vor einem lebensbedrohlichen Winter: Bei bis zu −20 °C sitzen Menschen in Wohnungen, die sie nicht heizen können. Under One Tent bringt beheizte Notfallzelte mit Strom, Licht und Wärme in die Stadt – Ziel sind mindestens 20 Zelte.',
+  titel: 'Wärme für Kiew',
+  text: 'Kiew steht vor einem lebensbedrohlichen Winter: Bei bis zu −20 °C sitzen Menschen in Wohnungen, die sie nicht heizen können. Under One Tent bringt beheizte Notfallzelte mit Strom, Licht und Wärme in die Stadt – Ziel sind mindestens 20 Zelte.',
   link: 'https://www.dbjw.org/under-one-tent',
 }
 

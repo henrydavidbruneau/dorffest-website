@@ -303,7 +303,7 @@ onMounted(async () => {
   eigeneLaden()
   handyLink.value = `${location.origin}/mitsingen`
   qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
-  spendenQr.value = await QRCode.toDataURL(MITSINGEN_SPENDE.link, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
+  spendenQr.value = await QRCode.toDataURL(MITSINGEN_SPENDE.link, { errorCorrectionLevel: 'M', margin: 2, width: 1000, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
   await laden()
   einpassen()
   window.addEventListener('keydown', taste)
@@ -350,17 +350,17 @@ onBeforeUnmount(() => {
     </section>
 
     <!-- Pause: Spendenaktion -->
-    <section v-else-if="folie.art === 'pause'" class="bn__start bn__kachel">
+    <section v-else-if="folie.art === 'pause'" class="bn__start bn__kachel bn__pause">
       <div>
-        <p class="bn__hand">Pause!</p>
-        <h1 class="bn__start-titel">{{ MITSINGEN_SPENDE.titel }}</h1>
+        <h1 class="bn__pause-titel">Pause!</h1>
+        <p class="bn__hand">{{ MITSINGEN_SPENDE.titel }}</p>
         <p class="bn__start-text">{{ MITSINGEN_SPENDE.text }}</p>
-        <p class="bn__start-text">Spenden: QR-Code scannen oder <strong class="bn__adresse">{{ lesbar(MITSINGEN_SPENDE.link).replace(/^https?:\/\/(www\.)?/, '') }}</strong></p>
+        <p class="bn__start-text">Jetzt spenden: QR-Code scannen oder <strong class="bn__adresse">{{ lesbar(MITSINGEN_SPENDE.link).replace(/^https?:\/\/(www\.)?/, '') }}</strong></p>
         <p v-if="nachPause" class="bn__weiter-mit">Gleich geht's weiter mit: <strong>{{ nachPause.titel }}</strong></p>
       </div>
       <figure class="bn__spende">
-        <img v-if="spendenQr" :src="spendenQr" :alt="`QR-Code zur Spendenaktion ${MITSINGEN_SPENDE.name}`" class="bn__start-qr">
-        <figcaption>{{ MITSINGEN_SPENDE.name }}</figcaption>
+        <img v-if="spendenQr" :src="spendenQr" :alt="`QR-Code zur Spendenaktion ${MITSINGEN_SPENDE.name}`" class="bn__spende-qr">
+        <figcaption>Spenden für {{ MITSINGEN_SPENDE.name }}</figcaption>
       </figure>
     </section>
 
@@ -561,9 +561,33 @@ onBeforeUnmount(() => {
   font-size: clamp(1.1rem, 1.8vw, 1.8rem);
 }
 
+.bn__pause {
+  gap: 4vw;
+  padding-inline: 4vw;
+}
+
+.bn__pause-titel {
+  margin: 0;
+  color: var(--farbe-gelb);
+  font-family: var(--schrift-display);
+  font-size: clamp(4rem, 13vw, 14rem);
+  font-weight: 900;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
 .bn__spende {
+  flex: none;
   margin: 0;
   text-align: center;
+}
+
+/* groß, damit man ihn auch aus den hinteren Reihen scannen kann */
+.bn__spende-qr {
+  display: block;
+  width: min(calc(100vh - var(--leiste) - 12rem), 46vw);
+  height: auto;
+  border-radius: 1rem;
 }
 
 .bn__spende figcaption {
