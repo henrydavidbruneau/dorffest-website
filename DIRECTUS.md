@@ -599,8 +599,8 @@ und nennt es; Directus meldet unbekannte Felder als „fehlendes Recht“ – di
 **Neu am 16.11.2026 (noch ausführen!):** `wuensche.waehler` (Server: anlegen + lesen) für die Grenze von 3 Wünschen
 je Browser.
 
-**Neu am 19.12.2026 (noch ausführen!):** Einlass – Feld `anmeldungen.erschienen`, Collection `nacheinlass`
-(Mitglied/Vorstand: alles). Bis dahin meldet die Einlass-Seite einen Fehler beim Laden.
+**Neu am 19.12.2026 (ausgeführt am 20.12.2026):** Einlass – Feld `anmeldungen.erschienen`, Collection `nacheinlass`
+(Mitglied/Vorstand: alles).
 
 **Neu am 21.11.2026 (noch ausführen!):** Collections `verteiler` + `verteiler_mails` mit Rechten (Mitglied) für die
 Rundmail an Vereine.
