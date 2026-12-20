@@ -140,8 +140,10 @@ async function videosGewaehlt(e: Event) {
   if (ohne.length) zeige(`${passend} Video${passend === 1 ? '' : 's'} zugeordnet. Ohne passendes Lied: ${ohne.join(', ')}`, passend ? 'gut' : 'fehler')
   else zeige(`${passend} Video${passend === 1 ? '' : 's'} zugeordnet – sie laufen jetzt von diesem Laptop.`)
 }
-const mitDatei = computed(() => lieder.value.filter(l => eigene.value.has(youtubeId(l.youtube) ?? '')).length)
-const mitVideo = computed(() => lieder.value.filter(l => youtubeId(l.youtube)).length)
+// der Film vor der Pause zählt mit, sobald es die Folie gibt
+const hatFilm = computed(() => folien.value.some(f => f.art === 'film'))
+const mitDatei = computed(() => lieder.value.filter(l => eigene.value.has(youtubeId(l.youtube) ?? '')).length + (hatFilm.value && eigene.value.has(MITSINGEN_FILM_INFO.instagram) ? 1 : 0))
+const mitVideo = computed(() => lieder.value.filter(l => youtubeId(l.youtube)).length + (hatFilm.value ? 1 : 0))
 const video = computed(() => {
   const l = lied.value
   if (!l) return null
@@ -509,7 +511,7 @@ onBeforeUnmount(() => {
       <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!folie && !naechsteFolie)" @click="weiter">{{ folie ? 'Weiter ›' : 'Los ›' }}</button>
       <span class="bn__werkzeug">
         <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ textAnsicht ? 'Video zeigen (V)' : 'Text zeigen (V)' }}</button>
-        <button type="button" class="bn__knopf" :title="`Mit yt-dlp geladene Dateien („… [ID].mp4“) – bleiben auf diesem Laptop. ${mitDatei}/${mitVideo} Lieder haben eine Datei.`" @click="dateiWahl?.click()">Videos laden ({{ mitDatei }}/{{ mitVideo }})</button>
+        <button type="button" class="bn__knopf" :title="`Mit yt-dlp geladene Dateien („… [ID].mp4“) – bleiben auf diesem Laptop. ${mitDatei}/${mitVideo} Videos haben eine Datei${hatFilm && !eigene.has(MITSINGEN_FILM_INFO.instagram) ? ' – es fehlt noch der Film vor der Pause' : ''}.`" @click="dateiWahl?.click()">Videos laden ({{ mitDatei }}/{{ mitVideo }})</button>
         <input ref="dateiWahl" type="file" accept="video/*" multiple hidden @change="videosGewaehlt">
         <button type="button" class="bn__knopf" :aria-expanded="listeOffen" @click="listeOffen = !listeOffen">Liste (L)</button>
         <button type="button" class="bn__knopf" @click="qrGross = !qrGross">QR (Q)</button>
