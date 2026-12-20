@@ -16,13 +16,22 @@ const route = useRoute()
 const id = Number(route.params.id)
 const { zeige, fehler } = useVereinsheimMeldung()
 
-const { data, refresh } = useAsyncData(`vh-einlass-${id}`, async () => {
-  const [termin, anmeldungen, nacheinlass] = await Promise.all([
+// Fehlen `anmeldungen.erschienen` oder `nacheinlass` noch in Directus (Setup-Skript nicht gelaufen),
+// zeigt die Seite trotzdem alle Namen und sagt, was fehlt – abhaken geht erst danach.
+const schemaFehlt = ref(false)
+const { data, refresh, error } = useAsyncData(`vh-einlass-${id}`, async () => {
+  const filter = { termin: { _eq: id }, status: { _eq: 'angemeldet' } }
+  const [termin, einlass] = await Promise.all([
     vh.eins<Termin>('termine', id, { fields: 'id,slug,titel,beginn,ende,plaetze,wiederholung,wiederholung_bis' }),
-    vh.liste<Anmeldung>('anmeldungen', { fields: 'id,status,name,personen,erschienen,date_created', filter: { termin: { _eq: id }, status: { _eq: 'angemeldet' } } }),
-    vh.liste<Nacheinlass>('nacheinlass', { fields: 'id,runde,personen,date_created', filter: { termin: { _eq: id } }, sort: 'date_created' }),
+    Promise.all([
+      vh.liste<Anmeldung>('anmeldungen', { fields: 'id,status,name,personen,erschienen,date_created', filter }),
+      vh.liste<Nacheinlass>('nacheinlass', { fields: 'id,runde,personen,date_created', filter: { termin: { _eq: id } }, sort: 'date_created' }),
+    ]).catch(() => null),
   ])
-  return { termin, anmeldungen, nacheinlass }
+  schemaFehlt.value = !einlass
+  if (einlass) return { termin, anmeldungen: einlass[0], nacheinlass: einlass[1] }
+  const anmeldungen = await vh.liste<Omit<Anmeldung, 'erschienen'>>('anmeldungen', { fields: 'id,status,name,personen,date_created', filter })
+  return { termin, anmeldungen: anmeldungen.map(a => ({ ...a, erschienen: null })), nacheinlass: [] as Nacheinlass[] }
 }, { server: false })
 
 // Regelmäßige Termine: nur die Anmeldungen fürs nächste Treffen (wie unter „Anmeldungen“)
@@ -159,7 +168,7 @@ const zustand = (a: Anmeldung) => {
           </p>
         </div>
         <div class="ein__stapel-knoepfe">
-          <button type="button" class="ein__vergeben" :disabled="arbeitet || frei <= 0" @click="platzVergeben">Platz vergeben −1</button>
+          <button type="button" class="ein__vergeben" :disabled="arbeitet || schemaFehlt || frei <= 0" @click="platzVergeben">Platz vergeben −1</button>
           <button v-if="vergeben" type="button" class="ein__zurueck" :disabled="arbeitet" @click="vergabeZuruecknehmen">letzte Vergabe zurücknehmen</button>
         </div>
       </section>
@@ -175,6 +184,12 @@ const zustand = (a: Anmeldung) => {
       </div>
     </div>
 
+    <p v-if="error" class="ein__warnung" role="alert">Die Anmeldungen ließen sich nicht laden: {{ error.message }}</p>
+    <p v-else-if="schemaFehlt" class="ein__warnung" role="alert">
+      Directus kennt das Abhaken noch nicht (Feld <code>anmeldungen.erschienen</code> bzw. Sammlung <code>nacheinlass</code> fehlt).
+      Bitte einmal <code>node scripts/directus-setup.mjs</code> ausführen – bis dahin sind die Namen zu sehen, aber nicht abzuhaken.
+    </p>
+
     <p class="ein__stand">
       <strong>{{ daPersonen }} da</strong> von {{ angemeldetPersonen }} Angemeldeten<template v-if="vergeben"> · + {{ vergeben }} Nacheinlass</template><template v-if="plaetze"> · {{ plaetze }} Plätze</template>
     </p>
@@ -186,7 +201,7 @@ const zustand = (a: Anmeldung) => {
           <span>{{ a.personen === 1 ? 'allein' : `${a.personen} Personen (+${a.personen - 1})` }}</span>
         </div>
         <div class="ein__auswahl" role="group" :aria-label="`Wie viele von ${a.name} sind gekommen?`">
-          <button v-for="n in a.personen + 1" :key="n" type="button" :aria-pressed="erschienen(a) === n - 1" :class="{ 'ein__alle': n - 1 === a.personen }" @click="setzen(a, n - 1)">
+          <button v-for="n in a.personen + 1" :key="n" type="button" :aria-pressed="erschienen(a) === n - 1" :class="{ 'ein__alle': n - 1 === a.personen }" :disabled="schemaFehlt" @click="setzen(a, n - 1)">
             {{ n - 1 === a.personen ? `✓ ${n - 1}` : n - 1 }}
           </button>
           <button v-if="erschienen(a) !== null" type="button" class="ein__reset" :aria-label="`${a.name} wieder auf „noch nicht da“`" @click="setzen(a, null)">↺</button>
@@ -198,7 +213,7 @@ const zustand = (a: Anmeldung) => {
     <p v-else-if="data" class="ein__leer">Hier ist gerade niemand.</p>
 
     <div v-if="offen.length" class="ein__schluss">
-      <button type="button" :disabled="arbeitet" @click="einlassSchliessen">Einlass schließen: {{ offen.length }} noch nicht da → nicht gekommen</button>
+      <button type="button" :disabled="arbeitet || schemaFehlt" @click="einlassSchliessen">Einlass schließen: {{ offen.length }} noch nicht da → nicht gekommen</button>
       <p>Ihre Plätze kommen auf den Stapel. Wer doch noch kommt, lässt sich jederzeit wieder abhaken.</p>
     </div>
   </div>
@@ -336,6 +351,15 @@ const zustand = (a: Anmeldung) => {
   border-color: var(--farbe-lila);
   background: var(--farbe-lila);
   color: var(--farbe-weiss);
+}
+
+.ein__warnung {
+  margin: var(--abstand-s) 0 0;
+  padding: var(--abstand-s) var(--abstand-m);
+  border: 2px solid #a1260d;
+  border-radius: var(--vh-radius);
+  background: #fff3f0;
+  color: #a1260d;
 }
 
 .ein__stand {
