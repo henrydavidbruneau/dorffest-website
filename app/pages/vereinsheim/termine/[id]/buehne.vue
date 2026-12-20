@@ -4,6 +4,7 @@
 // /mitsingen fragen das alle paar Sekunden ab und springen mit.
 // Videos starten erst auf Klick (bzw. Leertaste/P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
 // unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
+// Nach Lied MITSINGEN_PAUSE_NACH kommt eine Pause-Kachel (Spendenaktion), am Ende „Schön, dass ihr da wart“.
 // Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video starten, danach Pause/weiter · V Text/Video · F Vollbild · Q QR-Code · L Liste.
 // Eigene Videodateien (mit yt-dlp geladen, Name „… [YouTube-ID].mp4“) über „Videos laden“: bleiben im Browser
 // dieses Laptops (IndexedDB, app/utils/videoAblage.ts), gehen nie auf den Server, und laufen statt YouTube –
@@ -44,11 +45,29 @@ async function laden() {
 }
 
 const live = computed(() => !!termin.value?.mitsingen_live)
-const index = computed(() => (live.value ? lieder.value.findIndex(l => l.id === termin.value?.mitsingen_lied) : -1))
-const lied = computed(() => lieder.value[index.value] ?? null)
-const naechstes = computed(() => lieder.value[index.value + 1] ?? null)
 
-/** Lied setzen (null = Startbild mit QR-Code); schaltet live an */
+// Ablauf auf der Bühne: Lieder, nach Lied MITSINGEN_PAUSE_NACH eine Pause-Kachel (Spendenaktion), am Ende „Schön, dass ihr da wart“.
+// Die Kacheln stehen als MITSINGEN_PAUSE/MITSINGEN_ENDE in `mitsingen_lied`, die Handys zeigen sie mit.
+type Folie = { art: 'lied', id: number, lied: Eintrag } | { art: 'pause' | 'ende', id: number }
+const folien = computed<Folie[]>(() => {
+  const f: Folie[] = []
+  lieder.value.forEach((l, i) => {
+    f.push({ art: 'lied', id: l.id, lied: l })
+    if (i + 1 === MITSINGEN_PAUSE_NACH && i < lieder.value.length - 1) f.push({ art: 'pause', id: MITSINGEN_PAUSE })
+  })
+  if (lieder.value.length) f.push({ art: 'ende', id: MITSINGEN_ENDE })
+  return f
+})
+const position = computed(() => (live.value ? folien.value.findIndex(f => f.id === termin.value?.mitsingen_lied) : -1))
+const folie = computed(() => folien.value[position.value] ?? null)
+const naechsteFolie = computed(() => folien.value[position.value + 1] ?? null)
+const lied = computed(() => (folie.value?.art === 'lied' ? folie.value.lied : null))
+const index = computed(() => (lied.value ? lieder.value.indexOf(lied.value) : -1))
+/** erstes Lied nach der Pause (für „Gleich geht's weiter mit …“) */
+const nachPause = computed(() => (folie.value?.art === 'pause' && naechsteFolie.value?.art === 'lied' ? naechsteFolie.value.lied : null))
+const folienName = (f: Folie) => (f.art === 'lied' ? f.lied.titel : f.art === 'pause' ? 'Pause (Spendenaktion)' : 'Schön, dass ihr da wart')
+
+/** Lied/Kachel setzen (null = Startbild mit QR-Code); schaltet live an */
 async function setzen(liedId: number | null, liveAn = true) {
   if (!termin.value) return
   const vorher = { ...termin.value }
@@ -64,14 +83,14 @@ async function setzen(liedId: number | null, liveAn = true) {
 }
 
 function weiter() {
-  if (!lieder.value.length) return
-  const neu = lieder.value[index.value + 1]
+  if (!folien.value.length) return
+  const neu = folien.value[position.value + 1]
   if (neu) setzen(neu.id)
 }
 
 function zurueck() {
-  if (index.value <= 0) return setzen(null)
-  setzen(lieder.value[index.value - 1]!.id)
+  if (position.value <= 0) return setzen(null)
+  setzen(folien.value[position.value - 1]!.id)
 }
 
 function beenden() {
@@ -207,6 +226,7 @@ const handyLink = ref('')
 const lesbar = useLesbarerLink()
 const qr = ref<string | null>(null)
 const qrGross = ref(false)
+const spendenQr = ref<string | null>(null)
 const listeOffen = ref(false)
 
 // Text so groß wie möglich: 1–3 Spalten durchprobieren, je Spaltenzahl die größte Schrift suchen
@@ -283,6 +303,7 @@ onMounted(async () => {
   eigeneLaden()
   handyLink.value = `${location.origin}/mitsingen`
   qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
+  spendenQr.value = await QRCode.toDataURL(MITSINGEN_SPENDE.link, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
   await laden()
   einpassen()
   window.addEventListener('keydown', taste)
@@ -317,7 +338,7 @@ onBeforeUnmount(() => {
     <p v-if="!geladen" class="bn__start-text">Wird geladen …</p>
 
     <!-- Startbild: QR-Code zum Mitlesen -->
-    <section v-else-if="!lied" class="bn__start">
+    <section v-else-if="!folie" class="bn__start">
       <div>
         <p class="bn__hand">Texte aufs Handy</p>
         <h1 class="bn__start-titel">{{ termin?.titel }}</h1>
@@ -328,8 +349,32 @@ onBeforeUnmount(() => {
       <img v-if="qr" :src="qr" alt="QR-Code zu den Liedtexten" class="bn__start-qr">
     </section>
 
+    <!-- Pause: Spendenaktion -->
+    <section v-else-if="folie.art === 'pause'" class="bn__start bn__kachel">
+      <div>
+        <p class="bn__hand">Pause!</p>
+        <h1 class="bn__start-titel">{{ MITSINGEN_SPENDE.titel }}</h1>
+        <p class="bn__start-text">{{ MITSINGEN_SPENDE.text }}</p>
+        <p class="bn__start-text">Spenden: QR-Code scannen oder <strong class="bn__adresse">{{ lesbar(MITSINGEN_SPENDE.link).replace(/^https?:\/\/(www\.)?/, '') }}</strong></p>
+        <p v-if="nachPause" class="bn__weiter-mit">Gleich geht's weiter mit: <strong>{{ nachPause.titel }}</strong></p>
+      </div>
+      <figure class="bn__spende">
+        <img v-if="spendenQr" :src="spendenQr" :alt="`QR-Code zur Spendenaktion ${MITSINGEN_SPENDE.name}`" class="bn__start-qr">
+        <figcaption>{{ MITSINGEN_SPENDE.name }}</figcaption>
+      </figure>
+    </section>
+
+    <!-- Schluss -->
+    <section v-else-if="folie.art === 'ende'" class="bn__start bn__kachel bn__ende">
+      <div>
+        <p class="bn__hand">Danke fürs Mitsingen!</p>
+        <h1 class="bn__start-titel">Schön, dass ihr da wart!</h1>
+        <p class="bn__start-text bn__ende-text">Bis zum nächsten Mal!</p>
+      </div>
+    </section>
+
     <!-- Video -->
-    <template v-else>
+    <template v-else-if="lied">
     <section v-if="video && (laeuft || !textAnsicht)" v-show="!textAnsicht" class="bn__video">
       <video v-if="laeuft && video.eigen && eigeneUrl" ref="eigenesVideo" :key="eigeneUrl" :src="eigeneUrl" autoplay playsinline controls :aria-label="`Video: ${lied.titel}`" @error="zeige('Diese Videodatei kann der Browser nicht abspielen (Format?). Mit V auf den Text umschalten.', 'fehler')" />
       <iframe v-else-if="laeuft && !video.eigen" ref="player" :key="video.url" :src="video.url" :title="`Video: ${lied.titel}`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" @load="playerGeladen" />
@@ -384,11 +429,14 @@ onBeforeUnmount(() => {
     <nav v-if="listeOffen" class="bn__liste" aria-label="Lied auswählen">
       <ol>
         <li>
-          <button type="button" :class="{ 'ist-aktiv': !lied }" @click="setzen(null)">Startbild (QR-Code)</button>
+          <button type="button" :class="{ 'ist-aktiv': !folie }" @click="setzen(null)">Startbild (QR-Code)</button>
         </li>
-        <li v-for="(l, i) in lieder" :key="l.id">
-          <button type="button" :class="{ 'ist-aktiv': l.id === lied?.id }" @click="setzen(l.id)">
-            <span class="bn__liste-nr">{{ i + 1 }}</span> {{ l.titel }}<small v-if="eigene.has(youtubeId(l.youtube) ?? '')" title="Videodatei auf diesem Laptop"> 🎞</small><small v-else-if="youtubeId(l.youtube)"> ▶</small>
+        <li v-for="f in folien" :key="f.id">
+          <button v-if="f.art === 'lied'" type="button" :class="{ 'ist-aktiv': f.id === folie?.id }" @click="setzen(f.id)">
+            <span class="bn__liste-nr">{{ lieder.indexOf(f.lied) + 1 }}</span> {{ f.lied.titel }}<small v-if="eigene.has(youtubeId(f.lied.youtube) ?? '')" title="Videodatei auf diesem Laptop"> 🎞</small><small v-else-if="youtubeId(f.lied.youtube)"> ▶</small>
+          </button>
+          <button v-else type="button" class="bn__liste-kachel" :class="{ 'ist-aktiv': f.id === folie?.id }" @click="setzen(f.id)">
+            <span class="bn__liste-nr">{{ f.art === 'pause' ? '☕' : '♥' }}</span> {{ folienName(f) }}
           </button>
         </li>
       </ol>
@@ -396,14 +444,15 @@ onBeforeUnmount(() => {
 
     <!-- Steuerleiste -->
     <footer ref="leisteEl" class="bn__leiste">
-      <button type="button" class="bn__knopf" :disabled="!lied" @click="zurueck">‹ Zurück</button>
+      <button type="button" class="bn__knopf" :disabled="!folie" @click="zurueck">‹ Zurück</button>
       <div class="bn__stand">
         <span v-if="live" class="bn__live">● live</span>
         <span v-else class="bn__aus">nicht live</span>
         <span v-if="lied">Lied {{ index + 1 }}/{{ lieder.length }}</span>
-        <span v-if="naechstes" class="bn__naechstes">Als Nächstes: {{ naechstes.titel }}</span>
+        <span v-else-if="folie">{{ folienName(folie) }}</span>
+        <span v-if="naechsteFolie" class="bn__naechstes">Als Nächstes: {{ folienName(naechsteFolie) }}</span>
       </div>
-      <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!lied && !naechstes)" @click="weiter">{{ lied ? 'Weiter ›' : 'Los ›' }}</button>
+      <button type="button" class="bn__knopf bn__knopf--weiter" :disabled="!lieder.length || (!!folie && !naechsteFolie)" @click="weiter">{{ folie ? 'Weiter ›' : 'Los ›' }}</button>
       <span class="bn__werkzeug">
         <button v-if="lied && youtubeId(lied.youtube)" type="button" class="bn__knopf" @click="umschalten">{{ textAnsicht ? 'Video zeigen (V)' : 'Text zeigen (V)' }}</button>
         <button type="button" class="bn__knopf" :title="`Mit yt-dlp geladene Dateien („… [ID].mp4“) – bleiben auf diesem Laptop. ${mitDatei}/${mitVideo} Lieder haben eine Datei.`" @click="dateiWahl?.click()">Videos laden ({{ mitDatei }}/{{ mitVideo }})</button>
@@ -495,6 +544,49 @@ onBeforeUnmount(() => {
   font-weight: 900;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+/* Pause- und Schluss-Kachel */
+.bn__kachel .bn__start-text {
+  max-width: 42ch;
+}
+
+.bn__adresse {
+  white-space: nowrap;
+}
+
+.bn__weiter-mit {
+  margin-top: 3vh;
+  color: var(--farbe-gelb);
+  font-size: clamp(1.1rem, 1.8vw, 1.8rem);
+}
+
+.bn__spende {
+  margin: 0;
+  text-align: center;
+}
+
+.bn__spende figcaption {
+  margin-top: 1rem;
+  font-family: var(--schrift-display);
+  font-size: clamp(1.2rem, 2.2vw, 2.2rem);
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.bn__ende {
+  text-align: center;
+}
+
+.bn__ende .bn__start-titel {
+  font-size: clamp(3rem, 9vw, 10rem);
+}
+
+.bn__ende .bn__ende-text {
+  max-width: none;
+  font-family: var(--schrift-hand);
+  font-size: clamp(2rem, 5vw, 5rem);
+  color: var(--farbe-gelb);
 }
 
 /* Video, das nicht eingebettet werden darf */

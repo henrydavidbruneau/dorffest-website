@@ -3,6 +3,20 @@
 /** Ohne Weiterklicken endet „live“ nach so vielen Stunden von selbst (falls jemand vergisst, die Bühne zu beenden) */
 export const MITSINGEN_LIVE_STUNDEN = 8
 
+/** Sonder-Kacheln zwischen den Liedern: stehen statt einer Lied-ID in `termine.mitsingen_lied` (Handys sehen sie mit) */
+export const MITSINGEN_PAUSE = -1
+export const MITSINGEN_ENDE = -2
+/** Pause-Kachel nach diesem Lied (Brunos Wunsch für „Königsdorf singt zusammen“, 20.12.2026) */
+export const MITSINGEN_PAUSE_NACH = 9
+/** Spendenaktion, die in der Pause gezeigt wird (QR-Code auf der Bühne, Knopf am Handy) */
+// Deutsche Fassung der Seite (Bruno hatte ?lang=en geschickt; der Abend ist auf Deutsch)
+export const MITSINGEN_SPENDE = {
+  name: 'Under One Tent',
+  titel: 'Wärme für Kyjiw',
+  text: 'Kyjiw steht vor einem lebensbedrohlichen Winter: Bei bis zu −20 °C sitzen Menschen in Wohnungen, die sie nicht heizen können. Under One Tent bringt beheizte Notfallzelte mit Strom, Licht und Wärme in die Stadt – Ziel sind mindestens 20 Zelte.',
+  link: 'https://www.dbjw.org/under-one-tent',
+}
+
 /** So oft fragen die Handys nach, ob es ein neues Lied gibt (ms) */
 export const MITSINGEN_ABFRAGE_MS = 3000
 

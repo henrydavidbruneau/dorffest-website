@@ -170,7 +170,7 @@ Vereinsheim-Geräte mit Benachrichtigungen (öffnet `/vereinsheim/termine/:id/wu
 Liederliste eines Termins, z.B. „Königsdorf singt zusammen“: `termin` (M2O, CASCADE), `sort`, `titel`, `interpret`,
 `text` (Zeilen untereinander, Strophen durch Leerzeile; Strophen, die sich wiederholen, markiert die Website als Refrain),
 `youtube` (Karaoke-/Lyric-Video, nur Bühne). Gepflegt im Vereinsheim unter Termin → „Liederliste & Mitsingen“
-(`/vereinsheim/termine/:id/lieder`). Live-Stand am Termin: `termine.mitsingen_live` + `mitsingen_lied` (ID des Lieds),
+(`/vereinsheim/termine/:id/lieder`). Live-Stand am Termin: `termine.mitsingen_live` + `mitsingen_lied` (ID des Lieds; −1 = Pause-Kachel, −2 = Schluss-Kachel),
 gesetzt von der Bühne (`/vereinsheim/termine/:id/buehne`, Mitglied darf `termine` ändern). `GET /api/mitsingen`
 (Liste, 5 s im Netlify-CDN) und `GET /api/mitsingen/stand` (Termin, Lied, Versions-Fingerabdruck; 2 s im CDN) – die Handys
 fragen den Stand alle 3 s ab und laden die Liste nur neu, wenn sich die Version ändert. „Live“ gilt nur, solange der

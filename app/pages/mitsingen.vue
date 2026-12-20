@@ -18,6 +18,8 @@ const lieder = computed(() => data.value?.lieder ?? [])
 const live = computed(() => !!data.value?.termin)
 const liveLied = computed(() => lieder.value.find(l => l.id === data.value?.lied) ?? null)
 const angezeigt = computed(() => (gewaehlt.value !== null ? lieder.value.find(l => l.id === gewaehlt.value) : null) ?? liveLied.value)
+/** Pause- oder Schluss-Kachel auf der Bühne */
+const kachel = computed(() => (data.value?.lied === MITSINGEN_PAUSE ? 'pause' : data.value?.lied === MITSINGEN_ENDE ? 'ende' : null))
 const folgt = computed(() => gewaehlt.value === null || gewaehlt.value === liveLied.value?.id)
 const nummer = (id: number | undefined) => lieder.value.findIndex(l => l.id === id) + 1
 
@@ -137,6 +139,20 @@ onBeforeUnmount(() => {
         </p>
       </article>
 
+      <div v-else-if="kachel === 'pause'" class="ms__pause">
+        <p class="ms__zusatz handschrift">Pause!</p>
+        <h1 class="ms__pause-titel">{{ MITSINGEN_SPENDE.titel }}</h1>
+        <p>{{ MITSINGEN_SPENDE.text }}</p>
+        <p><a :href="MITSINGEN_SPENDE.link" class="ms__spenden" target="_blank" rel="noopener">Jetzt spenden bei {{ MITSINGEN_SPENDE.name }} ↗</a></p>
+        <p>Gleich geht's weiter – der nächste Text erscheint dann hier von selbst.</p>
+      </div>
+
+      <div v-else-if="kachel === 'ende'" class="ms__pause">
+        <p class="ms__zusatz handschrift">Danke fürs Mitsingen!</p>
+        <h1 class="ms__pause-titel">Schön, dass ihr da wart!</h1>
+        <p>Bis zum nächsten Mal! Unter „Alle Lieder“ kannst du die Texte noch mal nachlesen.</p>
+      </div>
+
       <div v-else class="ms__pause">
         <p class="ms__zusatz handschrift">gleich geht's los!</p>
         <h1 class="ms__pause-titel">{{ data?.titel }}</h1>
@@ -179,6 +195,19 @@ onBeforeUnmount(() => {
 
 .ms__link {
   color: var(--farbe-gelb);
+}
+
+.ms__spenden {
+  display: inline-block;
+  margin-block: var(--abstand-s, 0.75rem);
+  padding: 0.8em 1.4em;
+  border-radius: 999px;
+  background: var(--farbe-gelb);
+  color: var(--farbe-lila);
+  font-family: var(--schrift-display);
+  font-weight: 900;
+  text-decoration: none;
+  text-transform: uppercase;
 }
 
 /* Leiste oben, bleibt beim Scrollen stehen */
