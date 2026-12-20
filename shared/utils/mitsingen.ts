@@ -6,6 +6,7 @@ export const MITSINGEN_LIVE_STUNDEN = 8
 /** Sonder-Kacheln zwischen den Liedern: stehen statt einer Lied-ID in `termine.mitsingen_lied` (Handys sehen sie mit) */
 export const MITSINGEN_PAUSE = -1
 export const MITSINGEN_ENDE = -2
+export const MITSINGEN_FILM = -3
 /** Pause-Kachel nach diesem Lied (Brunos Wunsch für „Königsdorf singt zusammen“, 20.12.2026) */
 export const MITSINGEN_PAUSE_NACH = 9
 /** Spendenaktion, die in der Pause gezeigt wird (QR-Code auf der Bühne, Knopf am Handy) */
@@ -15,6 +16,17 @@ export const MITSINGEN_SPENDE = {
   titel: 'Wärme für Kiew',
   text: 'Kiew steht vor einem lebensbedrohlichen Winter: Bei bis zu −20 °C sitzen Menschen in Wohnungen, die sie nicht heizen können. Under One Tent bringt beheizte Notfallzelte mit Strom, Licht und Wärme in die Stadt – Ziel sind mindestens 20 Zelte.',
   link: 'https://www.dbjw.org/under-one-tent',
+}
+
+/**
+ * Film vor der Pause (Brunos Wunsch, 20.12.2026): Reel von Under One Tent auf Instagram.
+ * Die Bühne bettet den Post ein; liegt über „Videos laden“ eine Datei „… [DhFjRuJByB3].mp4“ im Browser
+ * (yt-dlp mit dem Instagram-Link), läuft stattdessen die Datei – groß, mit Leertaste, auch offline.
+ */
+export const MITSINGEN_FILM_INFO = {
+  /** Kurzcode des Posts (instagram.com/p/<code>/), zugleich Schlüssel in der Video-Ablage */
+  instagram: 'DhFjRuJByB3',
+  link: 'https://www.instagram.com/p/DhFjRuJByB3/',
 }
 
 /** So oft fragen die Handys nach, ob es ein neues Lied gibt (ms) */

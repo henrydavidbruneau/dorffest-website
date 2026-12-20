@@ -4,7 +4,8 @@
 // /mitsingen fragen das alle paar Sekunden ab und springen mit.
 // Videos starten erst auf Klick (bzw. Leertaste/P): bis dahin Vorschaubild mit Play-Knopf. Der Klick landet so auf
 // unserer Seite, nicht im YouTube-Fenster – die Tasten zum Weiterschalten funktionieren also weiter.
-// Nach Lied MITSINGEN_PAUSE_NACH kommt eine Pause-Kachel (Spendenaktion), am Ende „Schön, dass ihr da wart“.
+// Nach Lied MITSINGEN_PAUSE_NACH kommen ein Film (Instagram-Reel von Under One Tent) und eine Pause-Kachel (Spendenaktion),
+// am Ende „Schön, dass ihr da wart“.
 // Tasten (Brunos Wunsch): nur → weiter · ← zurück · Leertaste/P Video starten, danach Pause/weiter · V Text/Video · F Vollbild · Q QR-Code · L Liste.
 // Eigene Videodateien (mit yt-dlp geladen, Name „… [YouTube-ID].mp4“) über „Videos laden“: bleiben im Browser
 // dieses Laptops (IndexedDB, app/utils/videoAblage.ts), gehen nie auf den Server, und laufen statt YouTube –
@@ -48,12 +49,15 @@ const live = computed(() => !!termin.value?.mitsingen_live)
 
 // Ablauf auf der Bühne: Lieder, nach Lied MITSINGEN_PAUSE_NACH eine Pause-Kachel (Spendenaktion), am Ende „Schön, dass ihr da wart“.
 // Die Kacheln stehen als MITSINGEN_PAUSE/MITSINGEN_ENDE in `mitsingen_lied`, die Handys zeigen sie mit.
-type Folie = { art: 'lied', id: number, lied: Eintrag } | { art: 'pause' | 'ende', id: number }
+type Folie = { art: 'lied', id: number, lied: Eintrag } | { art: 'film' | 'pause' | 'ende', id: number }
 const folien = computed<Folie[]>(() => {
   const f: Folie[] = []
   lieder.value.forEach((l, i) => {
     f.push({ art: 'lied', id: l.id, lied: l })
-    if (i + 1 === MITSINGEN_PAUSE_NACH && i < lieder.value.length - 1) f.push({ art: 'pause', id: MITSINGEN_PAUSE })
+    if (i + 1 === MITSINGEN_PAUSE_NACH && i < lieder.value.length - 1) {
+      f.push({ art: 'film', id: MITSINGEN_FILM })
+      f.push({ art: 'pause', id: MITSINGEN_PAUSE })
+    }
   })
   if (lieder.value.length) f.push({ art: 'ende', id: MITSINGEN_ENDE })
   return f
@@ -65,7 +69,9 @@ const lied = computed(() => (folie.value?.art === 'lied' ? folie.value.lied : nu
 const index = computed(() => (lied.value ? lieder.value.indexOf(lied.value) : -1))
 /** erstes Lied nach der Pause (für „Gleich geht's weiter mit …“) */
 const nachPause = computed(() => (folie.value?.art === 'pause' && naechsteFolie.value?.art === 'lied' ? naechsteFolie.value.lied : null))
-const folienName = (f: Folie) => (f.art === 'lied' ? f.lied.titel : f.art === 'pause' ? 'Pause (Spendenaktion)' : 'Schön, dass ihr da wart')
+const KACHEL_NAMEN = { film: `Film: ${MITSINGEN_SPENDE.name}`, pause: 'Pause (Spendenaktion)', ende: 'Schön, dass ihr da wart' } as const
+const KACHEL_ZEICHEN = { film: '🎬', pause: '☕', ende: '♥' } as const
+const folienName = (f: Folie) => (f.art === 'lied' ? f.lied.titel : KACHEL_NAMEN[f.art])
 
 /** Lied/Kachel setzen (null = Startbild mit QR-Code); schaltet live an */
 async function setzen(liedId: number | null, liveAn = true) {
@@ -113,7 +119,7 @@ async function videosGewaehlt(e: Event) {
   const input = e.target as HTMLInputElement
   const dateien = [...(input.files ?? [])]
   input.value = ''
-  const gesucht = new Set(lieder.value.map(l => youtubeId(l.youtube)).filter(Boolean))
+  const gesucht = new Set([...lieder.value.map(l => youtubeId(l.youtube)).filter(Boolean), MITSINGEN_FILM_INFO.instagram])
   let passend = 0
   const ohne: string[] = []
   for (const datei of dateien) {
@@ -158,6 +164,30 @@ watch(() => (video.value?.eigen ? video.value.vid : null), async (vid) => {
   const datei = await videoAblage.holen(vid).catch(() => undefined)
   if (datei && video.value?.vid === vid) eigeneUrl.value = URL.createObjectURL(datei)
 })
+// Film vor der Pause: eigene Datei (falls geladen) groß, sonst der eingebettete Instagram-Post
+const istFilm = computed(() => folie.value?.art === 'film')
+const filmEigen = computed(() => eigene.value.has(MITSINGEN_FILM_INFO.instagram))
+const filmUrl = ref<string | null>(null)
+const filmVideo = ref<HTMLVideoElement | null>(null)
+const filmEmbed = ref<HTMLIFrameElement | null>(null)
+watch(() => istFilm.value && filmEigen.value, async (an) => {
+  if (filmUrl.value) URL.revokeObjectURL(filmUrl.value)
+  filmUrl.value = null
+  if (!an) return
+  const datei = await videoAblage.holen(MITSINGEN_FILM_INFO.instagram).catch(() => undefined)
+  if (datei && istFilm.value) filmUrl.value = URL.createObjectURL(datei)
+})
+// Klick ins Instagram-Fenster holt den Tastatur-Fokus dorthin → zurückholen, damit die Pfeiltasten weiter gehen
+// (das Video läuft dabei weiter)
+function fensterVerlassen() {
+  setTimeout(() => {
+    if (filmEmbed.value && document.activeElement === filmEmbed.value) {
+      filmEmbed.value.blur()
+      window.focus()
+    }
+  }, 0)
+}
+
 /** Lied, dessen Video gerade läuft (null = Vorschaubild); ein anderes Lied zeigt wieder die Vorschau */
 const spielt = ref<number | null>(null)
 const laeuft = computed(() => !!video.value && spielt.value === lied.value?.id)
@@ -197,6 +227,12 @@ function playerNachricht(e: MessageEvent) {
 }
 /** Leertaste: Vorschau → Video laden und starten; läuft es → Pause; sonst (pausiert, blockiert, zu Ende) → abspielen */
 function abspielen() {
+  if (istFilm.value) {
+    const el = filmVideo.value
+    if (el?.paused) el.play().catch(() => {})
+    else el?.pause()
+    return
+  }
   if (!video.value || !lied.value) return
   if (istGesperrt.value) return aufYoutube()
   if (!laeuft.value) {
@@ -300,6 +336,7 @@ let leisteBeobachter: ResizeObserver | undefined
 let neuLaden: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   window.addEventListener('message', playerNachricht)
+  window.addEventListener('blur', fensterVerlassen)
   eigeneLaden()
   handyLink.value = `${location.origin}/mitsingen`
   qr.value = await QRCode.toDataURL(handyLink.value, { errorCorrectionLevel: 'M', margin: 1, width: 600, color: { dark: '#7a2a7e', light: '#fffdf7' } }).catch(() => null)
@@ -323,7 +360,9 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('message', playerNachricht)
+  window.removeEventListener('blur', fensterVerlassen)
   if (eigeneUrl.value) URL.revokeObjectURL(eigeneUrl.value)
+  if (filmUrl.value) URL.revokeObjectURL(filmUrl.value)
   window.removeEventListener('keydown', taste)
   window.removeEventListener('mousemove', bewegt)
   beobachter?.disconnect()
@@ -347,6 +386,21 @@ onBeforeUnmount(() => {
         <button v-else type="button" class="bn__los" @click="setzen(lieder[0]!.id)">Los geht's: {{ lieder[0]!.titel }} →</button>
       </div>
       <img v-if="qr" :src="qr" alt="QR-Code zu den Liedtexten" class="bn__start-qr">
+    </section>
+
+    <!-- Film vor der Pause -->
+    <section v-else-if="folie.art === 'film'" class="bn__start bn__kachel bn__film">
+      <div>
+        <p class="bn__hand">Film ab!</p>
+        <h1 class="bn__start-titel">{{ MITSINGEN_SPENDE.name }}</h1>
+        <p class="bn__start-text">{{ MITSINGEN_SPENDE.titel }}</p>
+        <p v-if="filmUrl" class="bn__musik">Leertaste: Abspielen/Pause</p>
+        <p v-else class="bn__musik">Mit „Videos laden“ und der Datei „… [{{ MITSINGEN_FILM_INFO.instagram }}].mp4“ läuft der Film groß und ohne Instagram.</p>
+      </div>
+      <div class="bn__film-rahmen">
+        <video v-if="filmUrl" ref="filmVideo" :key="filmUrl" :src="filmUrl" playsinline controls :aria-label="`Film: ${MITSINGEN_SPENDE.name}`" />
+        <iframe v-else-if="!filmEigen" ref="filmEmbed" :src="`https://www.instagram.com/p/${MITSINGEN_FILM_INFO.instagram}/embed/`" :title="`Film: ${MITSINGEN_SPENDE.name} (Instagram)`" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen scrolling="no" />
+      </div>
     </section>
 
     <!-- Pause: Spendenaktion -->
@@ -436,7 +490,7 @@ onBeforeUnmount(() => {
             <span class="bn__liste-nr">{{ lieder.indexOf(f.lied) + 1 }}</span> {{ f.lied.titel }}<small v-if="eigene.has(youtubeId(f.lied.youtube) ?? '')" title="Videodatei auf diesem Laptop"> 🎞</small><small v-else-if="youtubeId(f.lied.youtube)"> ▶</small>
           </button>
           <button v-else type="button" class="bn__liste-kachel" :class="{ 'ist-aktiv': f.id === folie?.id }" @click="setzen(f.id)">
-            <span class="bn__liste-nr">{{ f.art === 'pause' ? '☕' : '♥' }}</span> {{ folienName(f) }}
+            <span class="bn__liste-nr">{{ KACHEL_ZEICHEN[f.art] }}</span> {{ folienName(f) }}
           </button>
         </li>
       </ol>
@@ -559,6 +613,35 @@ onBeforeUnmount(() => {
   margin-top: 3vh;
   color: var(--farbe-gelb);
   font-size: clamp(1.1rem, 1.8vw, 1.8rem);
+}
+
+/* Film: Hochkant-Video so hoch wie möglich, Text daneben */
+.bn__film {
+  gap: 4vw;
+  padding-block: 2vh;
+}
+
+.bn__film-rahmen {
+  flex: none;
+  height: calc(100vh - var(--leiste) - 4vh);
+  aspect-ratio: 9 / 16;
+  max-width: 50vw;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #000;
+}
+
+.bn__film-rahmen video,
+.bn__film-rahmen iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Instagram-Einbettung: weiß, mit Kopf- und Fußzeile → auf Creme setzen */
+.bn__film-rahmen:has(iframe) {
+  background: var(--farbe-creme);
 }
 
 .bn__pause {

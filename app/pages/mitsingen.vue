@@ -19,7 +19,8 @@ const live = computed(() => !!data.value?.termin)
 const liveLied = computed(() => lieder.value.find(l => l.id === data.value?.lied) ?? null)
 const angezeigt = computed(() => (gewaehlt.value !== null ? lieder.value.find(l => l.id === gewaehlt.value) : null) ?? liveLied.value)
 /** Pause- oder Schluss-Kachel auf der Bühne */
-const kachel = computed(() => (data.value?.lied === MITSINGEN_PAUSE ? 'pause' : data.value?.lied === MITSINGEN_ENDE ? 'ende' : null))
+const KACHELN: Record<number, 'film' | 'pause' | 'ende'> = { [MITSINGEN_FILM]: 'film', [MITSINGEN_PAUSE]: 'pause', [MITSINGEN_ENDE]: 'ende' }
+const kachel = computed(() => KACHELN[data.value?.lied ?? 0] ?? null)
 const folgt = computed(() => gewaehlt.value === null || gewaehlt.value === liveLied.value?.id)
 const nummer = (id: number | undefined) => lieder.value.findIndex(l => l.id === id) + 1
 
@@ -138,6 +139,13 @@ onBeforeUnmount(() => {
           <button type="button" class="ms__knopf" :disabled="nummer(angezeigt.id) >= lieder.length" @click="blaettern(1)">nächstes ›</button>
         </p>
       </article>
+
+      <div v-else-if="kachel === 'film'" class="ms__pause">
+        <p class="ms__zusatz handschrift">Film ab!</p>
+        <h1 class="ms__pause-titel">{{ MITSINGEN_SPENDE.name }}</h1>
+        <p>Schau mal nach vorn – ein kurzer Film zu „{{ MITSINGEN_SPENDE.titel }}“. Danach machen wir Pause.</p>
+        <p><a :href="MITSINGEN_FILM_INFO.link" class="ms__link" target="_blank" rel="noopener">Film auf Instagram ↗</a></p>
+      </div>
 
       <div v-else-if="kachel === 'pause'" class="ms__pause">
         <p class="ms__zusatz handschrift">Pause!</p>
