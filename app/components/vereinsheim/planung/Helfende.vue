@@ -99,6 +99,11 @@ async function hutAuf(s: SchichtVoll) {
 }
 // „Aufbau“: zeigt unten das Gestaltungskonzept (Text, Deko-Material, Raumplan); wer was macht, wird vor Ort eingeteilt
 const dekoMaterial = computed(() => pl.material.value.filter(m => m.bereich === 'deko'))
+async function konzeptUmschalten(s: SchichtVoll, sichtbar: boolean) {
+  if (await props.hf.schichtAendern(s.id, { konzept_intern: !sichtbar })) {
+    zeige(sichtbar ? 'Das Gestaltungskonzept steht jetzt auf der Seite zum Eintragen.' : 'Das Gestaltungskonzept ist jetzt nur hier im Vereinsheim zu sehen.')
+  }
+}
 const zeit = (s: PlanungSchicht) => zeitText(s)
 </script>
 
@@ -182,7 +187,11 @@ const zeit = (s: PlanungSchicht) => zeitText(s)
             </div>
           </div>
           <details v-if="istAufbau(s)" class="hf__deko">
-            <summary class="hf__deko-auf">Gestaltungskonzept ansehen</summary>
+            <summary class="hf__deko-auf">Gestaltungskonzept ansehen<span v-if="s.konzept_intern" class="hf__intern">nur intern</span></summary>
+            <label class="hf__schalter">
+              <input type="checkbox" :checked="!s.konzept_intern" @change="konzeptUmschalten(s, ($event.target as HTMLInputElement).checked)">
+              Auch auf der Seite zum Eintragen zeigen (Text und Raumplan, ohne Deko-Material)
+            </label>
             <p class="hf__deko-titel">Deko &amp; Stimmung</p>
             <p v-if="pl.planung.value?.dekokonzept" class="hf__konzept">{{ pl.planung.value.dekokonzept }}</p>
             <p v-else class="hf__klein">Noch kein Konzept – steht dann hier (Bereich Gestaltung).</p>
@@ -255,6 +264,26 @@ const zeit = (s: PlanungSchicht) => zeitText(s)
   font-weight: var(--gewicht-text-mittel);
   color: var(--farbe-lila);
   cursor: pointer;
+}
+
+.hf__deko-auf .hf__intern {
+  margin-left: 0.5rem;
+  color: var(--farbe-schwarz, #000);
+  font-weight: var(--gewicht-text, 300);
+}
+
+.hf__schalter {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0.2rem 0;
+  font-size: var(--groesse-xs);
+  cursor: pointer;
+}
+
+.hf__schalter input {
+  margin-top: 0.15rem;
+  accent-color: var(--farbe-lila);
 }
 
 .hf__fenster {

@@ -159,7 +159,7 @@ export function usePlanungHelfende(planungId: number) {
   async function laden() {
     try {
       schichten.value = await vh.liste<SchichtVoll>('planung_schichten', {
-        fields: 'id,planung,titel,von,bis,plaetze,verantwortlich,vorlage,zeiten,intern,beschreibung,sort,helfende.id,helfende.schicht,helfende.zeit,helfende.name,helfende.person,helfende.kontakt',
+        fields: 'id,planung,titel,von,bis,plaetze,verantwortlich,vorlage,zeiten,intern,konzept_intern,beschreibung,sort,helfende.id,helfende.schicht,helfende.zeit,helfende.name,helfende.person,helfende.kontakt',
         filter: { planung: { _eq: planungId } },
         sort: 'sort,von,id',
         deep: { helfende: { _sort: 'id' } },

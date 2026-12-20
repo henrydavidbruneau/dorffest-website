@@ -196,6 +196,8 @@ export interface PlanungSchicht {
   zeiten?: HelferZeit[] | null
   /** nur im Vereinsheim verteilen (nicht auf der Seite zum Eintragen) */
   intern?: boolean
+  /** „Aufbau“: Gestaltungskonzept nur im Vereinsheim, nicht auf /helfen/… */
+  konzept_intern?: boolean
   beschreibung: string | null
   sort: number | null
 }

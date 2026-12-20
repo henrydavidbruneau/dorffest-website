@@ -105,12 +105,15 @@ async function planungVon(schluessel: string) {
 }
 
 async function schichtenVon(planungId: number) {
-  const schichten = await directusListe<PlanungSchicht>('planung_schichten', { fields: 'id,titel,von,bis,plaetze,beschreibung,sort,vorlage,zeiten', filter: { planung: { _eq: planungId }, intern: { _neq: true } }, sort: 'sort,von,id' })
+  const schichten = await directusListe<PlanungSchicht>('planung_schichten', { fields: 'id,titel,von,bis,plaetze,beschreibung,sort,vorlage,zeiten,konzept_intern', filter: { planung: { _eq: planungId }, intern: { _neq: true } }, sort: 'sort,von,id' })
   const helfende = schichten.length
     ? await directusListe<{ id: number, schicht: number, zeit: string | null, name: string, waehler: string | null, person: string | null }>('planung_helfende', { fields: 'id,schicht,zeit,name,waehler,person', filter: { schicht: { _in: schichten.map(s => s.id) } }, sort: 'id' })
     : []
   return { schichten, helfende }
 }
+
+/** Gestaltungskonzept auf /helfen/… nur bei „Aufbau“ und nur, wenn es im Vereinsheim nicht auf intern steht */
+const konzeptZeigen = (s: PlanungSchicht) => istAufbau(s) && !s.konzept_intern
 
 export async function helfenOeffentlich(event: H3Event, schluessel: string): Promise<HelfenOeffentlich> {
   const p = await planungVon(schluessel)
@@ -122,8 +125,8 @@ export async function helfenOeffentlich(event: H3Event, schluessel: string): Pro
     schichten: schichten.map(s => ({
       id: s.id, titel: s.titel, von: s.von, bis: s.bis, plaetze: s.plaetze, beschreibung: s.beschreibung,
       zeiten: zeitenSortiert(s.zeiten),
-      dekokonzept: istAufbau(s) ? (p.dekokonzept?.trim() || null) : null,
-      raumplan: istAufbau(s) && p.raumplan?.elemente?.length ? p.raumplan : null,
+      dekokonzept: konzeptZeigen(s) ? (p.dekokonzept?.trim() || null) : null,
+      raumplan: konzeptZeigen(s) && p.raumplan?.elemente?.length ? p.raumplan : null,
       helfende: helfende.filter(h => h.schicht === s.id).map(h => ({ id: h.id, name: h.name, zeit: h.zeit, meine: (!!waehler && h.waehler === waehler) || (!!ich && h.person === ich.id) })),
     })),
     ichName: ich?.name || null,
