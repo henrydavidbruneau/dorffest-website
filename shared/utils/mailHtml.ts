@@ -5,7 +5,7 @@
 //   # Du bist ==dabei!==       Überschrift, ==…== = lila hervorgehoben (geht auch im Text)
 //   ## Zwischenüberschrift
 //   **fett** · *kursiv* · [Linktext](https://…)
-//   [Knopftext](https://…)     allein im Absatz = lila Knopf (volle Breite)
+//   [Knopftext](https://…)     allein in einer Zeile = lila Knopf (volle Breite), auch mehrere untereinander
 //   [A](…) · [B](…) · [C](…)   allein im Absatz = Reihe kleiner grauer Knöpfe (z.B. Google · Outlook · .ics)
 //   ![Beschreibung](/bilder/… "Bildunterschrift")   allein im Absatz = Bild
 //   - Punkt                    Aufzählung
@@ -105,6 +105,16 @@ function absatzHtml(roh: string, basis: string): string {
     return `<div style="margin:4px 0 24px"><img src="${esc(absolut(url!, basis))}" alt="${esc(alt ?? '')}" width="560" style="display:block;width:100%;max-width:560px;height:auto;border:0">`
       + (unterschrift ? `<p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:${GRAU}">${esc(unterschrift)}</p>` : '')
       + '</div>'
+  }
+  // Knopf-Zeilen ohne Leerzeile davor/danach (z.B. zwei Knöpfe untereinander): Absatz an ihnen aufteilen
+  const zeilenRoh = a.split('\n').map(z => z.trim())
+  if (zeilenRoh.length > 1 && zeilenRoh.some(z => KNOPF.test(z))) {
+    const teile: string[] = []
+    for (const z of zeilenRoh) {
+      if (KNOPF.test(z) || !teile.length || KNOPF.test(teile.at(-1)!)) teile.push(z)
+      else teile[teile.length - 1] += `\n${z}`
+    }
+    return teile.filter(Boolean).map(t => absatzHtml(t, basis)).join('\n')
   }
   const k = a.match(KNOPF)
   if (k) return knopf(k[1]!, absolut(k[2]!, basis))
