@@ -34,7 +34,7 @@ export default defineNuxtConfig({
     brevoNewsletterListe: '',
     // Absender bei Brevo (Domain muss dort verifiziert sein)
     mailVon: 'kontakt@koenigsdorf-rueckt-zusammen.de',
-    mailVonName: 'Rückt Zusammen e.V.',
+    mailVonName: 'Königsdorf rückt zusammen',
     // Adresse für Logo, Schriften und Bilder in Mails: die Netlify-Adresse der Seite (SITE_NAME setzt Netlify
     // beim Build). Nicht `URL` – die zeigt auf die eingetragene Domain, und die läuft bis zum Umzug noch auf
     // der alten Seite. Überschreibbar mit NUXT_MAIL_BASIS; ohne beides siteUrl.
