@@ -3,13 +3,13 @@ import { texte } from '~/texte'
 
 const t = texte.start.wasKommt
 const [{ data: termine }, { data: fokus }] = await Promise.all([
-  useTermine({ hervorgehoben: true, limit: 3 }),
+  useTermine({ hervorgehoben: true, limit: 4 }),
   useTermine({ fokus: true, limit: 1 }),
 ])
 // Band (Nextup): der im Vereinsheim gewählte Termin, sonst der nächste.
-// Zettel: die nächsten drei – der nächste taucht dort bewusst noch einmal auf.
+// Zettel: die nächsten drei ohne den Termin im Band (darum vier laden).
 const naechster = computed(() => fokus.value[0] ?? termine.value[0] ?? null)
-const weitere = computed(() => termine.value.slice(0, 3))
+const weitere = computed(() => termine.value.filter(t => t.id !== naechster.value?.id).slice(0, 3))
 
 // Drehung der Zettel wie im Design
 const drehungen = [-1.3, 0.8, -0.5]
