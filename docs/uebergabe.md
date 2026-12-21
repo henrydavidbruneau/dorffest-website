@@ -64,7 +64,7 @@ wo wir gerade sind und was als Nächstes kommt.
 
 - **Plenum-Erinnerung automatisch** (3 Tage vorher, Netlify Scheduled Function – läuft nur auf dem Produktions-Deploy);
   Abos stehen in der Anmeldeliste des Plenums. Anmeldung ohne „Nachricht an uns“.
-- **Mails im Website-Look** (HTML-Vorlage, Knöpfe, Logo), Absender „Königsdorf rückt zusammen“; Vorschau bei Rundmails.
+- **Schlichte HTML-Mails** (Vorlage nach Campact-Art, Knöpfe, Logo), Absender „Königsdorf rückt zusammen“; Vorschau bei Rundmails.
 - **Rundbrief** an die Newsletter-Liste unter Post (Brevo-Kampagne, Test an mich). Zum ersten Mal mit „Test an mich“
   ausprobieren; der Brevo-Schlüssel braucht Kampagnen-Rechte.
 

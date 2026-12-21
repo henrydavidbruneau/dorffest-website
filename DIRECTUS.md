@@ -846,7 +846,7 @@ Ohne echte E-Mail gibt es kein „Passwort vergessen“ – dann setzt ein Admin
   Die Person sieht die Mail hervorgehoben und im Reiter „Für mich“; „erledigt ✓“ setzt `erledigt`. Nur Vorstand.
 - **Rundbrief-Bilder:** Upload im Vereinsheim in den Ordner `rundbrief`; die Server-Policy darf ihn lesen,
   in der Mail als `/bilder/<id>?width=1200&format=jpg`.
-- **Mail-Design:** alle Mails (außer den persönlichen aus „Post“) kommen als HTML im Website-Look
+- **Mail-Design:** alle Mails (außer den persönlichen aus „Post“) kommen als schlichtes HTML (weiß, Logo klein oben links, Systemschrift)
   (`shared/utils/mailHtml.ts`, Logo `public/mail/logo.png` von `siteUrl`); dieselbe Funktion zeigt die
   Vorschau im Vereinsheim (Rundmail, Rundbrief).
 
