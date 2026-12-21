@@ -181,6 +181,11 @@ Logik in `server/utils/mitsingen.ts`, Helfer in `shared/utils/mitsingen.ts`.
 Protokoll der Mails an alle Angemeldeten: `termin` (M2O), `betreff`, `text` (Markdown),
 `empfaenger_anzahl`, `gesendet_am`, `user_created` (wer geschickt hat). Versand über Brevo
 (transaktional, BCC-frei: einzeln je Empfänger*in).
+Unter „Schon verschickt“ stehen je Rundmail **gelesen/geklickt** aus dem Brevo-Ereignis-Log
+(`GET /api/vereinsheim/termine/:id/rundmail-statistik`, `server/utils/mailStatistik.ts`): Mails mit Tag
+`rundmail` und gleichem Betreff bis 30 min vor `gesendet_am`, Öffnungen/Klicks über die `messageId`.
+„gelesen 35–66“ = sicher geöffnet bis inkl. Apple-Mail-Vorladen (`loadedByProxy`); Klicks je Link
+ohne persönliche Teile. Brevo liefert nur 90 Tage.
 
 ### `verteiler` + `verteiler_mails`
 Verteiler Zivilgesellschaft: Vereine, Initiativen und Gruppen, die wir zu Terminen einladen. `verteiler` =

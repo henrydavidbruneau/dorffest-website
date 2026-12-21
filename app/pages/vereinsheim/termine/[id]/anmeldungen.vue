@@ -128,13 +128,20 @@ async function rundmail() {
     zeige(`Ab in die Post: ${r.gesendet} Mails verschickt.`)
     mail.betreff = ''
     mail.text = ''
-    await refresh()
+    await Promise.all([refresh(), ladeStatistik()])
   }
   catch (e) {
     fehler(e)
   }
   sendet.value = false
 }
+
+// Öffnungen und Klicks je Rundmail aus Brevo (getrennt geladen, die Liste wartet nicht darauf)
+interface RundmailZahlen { empfaenger: number, geoeffnet: number, nurApple: number, geklickt: number, links: { link: string, personen: number }[] }
+const { data: statistik, refresh: ladeStatistik } = useAsyncData(`vh-rundmail-statistik-${id}`,
+  () => $fetch<{ zahlen: Record<number, RundmailZahlen> }>(`/api/vereinsheim/termine/${id}/rundmail-statistik`).catch(() => ({ zahlen: {} as Record<number, RundmailZahlen> })),
+  { server: false, lazy: true })
+const gelesen = (z: RundmailZahlen) => (z.nurApple ? `${z.geoeffnet}–${z.geoeffnet + z.nurApple}` : `${z.geoeffnet}`)
 
 watch(() => data.value?.termin, (t) => {
   if (t && !mail.betreff) mail.betreff = `Neues zu: ${t.titel}`
@@ -255,8 +262,25 @@ watch(() => data.value?.termin, (t) => {
           <ul>
             <li v-for="r in data.rundmails" :key="r.id">
               „{{ r.betreff }}“ – {{ r.gesendet_am ? datumLang(r.gesendet_am) : '' }} an {{ r.empfaenger_anzahl }}{{ r.user_created?.first_name ? `, von ${r.user_created.first_name}` : '' }}
+              <details v-if="statistik?.zahlen[r.id]" class="anm__zahlen">
+                <summary>
+                  gelesen {{ gelesen(statistik.zahlen[r.id]!) }} · geklickt {{ statistik.zahlen[r.id]!.geklickt }}
+                </summary>
+                <p>
+                  Von {{ statistik.zahlen[r.id]!.empfaenger }} Mails sicher geöffnet: {{ statistik.zahlen[r.id]!.geoeffnet }}<template v-if="statistik.zahlen[r.id]!.nurApple">, dazu {{ statistik.zahlen[r.id]!.nurApple }} mit Apple Mail – die lädt jede Mail vor, ob sie gelesen wurde, weiß man nicht</template>.
+                  Programme, die keine Bilder laden, zählen gar nicht mit. Klicks sind dagegen genau.
+                </p>
+                <ul v-if="statistik.zahlen[r.id]!.links.length">
+                  <li v-for="l in statistik.zahlen[r.id]!.links" :key="l.link">
+                    {{ l.personen }} × {{ l.link }}
+                  </li>
+                </ul>
+              </details>
             </li>
           </ul>
+          <p v-if="data.rundmails.length && statistik && !Object.keys(statistik.zahlen).length" class="anm__vorschau-hinweis">
+            Keine Zahlen von Brevo – die gibt es nur für die letzten 90 Tage.
+          </p>
         </div>
       </div>
     </section>
@@ -496,6 +520,28 @@ watch(() => data.value?.termin, (t) => {
   margin: var(--abstand-xs) 0 0;
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
+}
+
+.anm__zahlen {
+  margin-block: var(--abstand-3xs) var(--abstand-xs);
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.anm__zahlen summary {
+  cursor: pointer;
+  inline-size: fit-content;
+}
+
+.anm__zahlen p {
+  margin: var(--abstand-3xs) 0;
+  max-inline-size: 60ch;
+}
+
+.anm__zahlen ul {
+  margin: 0;
+  padding-inline-start: 1.2em;
+  overflow-wrap: anywhere;
 }
 
 .anm__protokoll h3 {
