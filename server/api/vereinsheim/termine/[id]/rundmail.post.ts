@@ -1,6 +1,6 @@
 // POST /api/vereinsheim/termine/:id/rundmail – Mail an alle Angemeldeten (einzeln, ohne BCC)
 // und Protokoll in `termin_rundmails`. Läuft mit dem Token der Person (Recht: anmeldungen lesen).
-// Beim Plenum auf Wunsch auch an alle, die erinnert werden wollen (mit Abmelde-Link).
+// Beim Plenum auch an die Erinnerungs-Abos der gewählten Runde (IDs aus der Liste, mit Abmelde-Link).
 // Platzhalter {link} im Text = persönlicher Link zum Anpassen der Personenzahl bzw. Austragen.
 export default defineEventHandler(async (event) => {
   rateLimit(event, 'vereinsheim-rundmail', 10)
@@ -17,9 +17,10 @@ export default defineEventHandler(async (event) => {
   const anmeldungen = await directusPerson<{ id: number, name: string, email: string }[]>(event, '/items/anmeldungen', {
     query: { fields: 'id,name,email', filter: { termin: { _eq: id }, status: { _eq: 'angemeldet' }, ...(ids ? { id: { _in: ids.length ? ids : [0] } } : {}) }, limit: -1 },
   })
-  const abos = istPlenum(termin.slug) && body.mitErinnerung === true
+  const aboIds = Array.isArray(body.erinnerungIds) ? body.erinnerungIds.map(Number).filter(Number.isInteger) : []
+  const abos = istPlenum(termin.slug) && aboIds.length
     ? await directusPerson<PlenumAbo[]>(event, '/items/plenum_erinnerungen', {
-        query: { fields: 'id,name,email,wie', filter: { bestaetigt: { _eq: true }, abgemeldet_am: { _null: true } }, limit: -1 },
+        query: { fields: 'id,name,email,wie', filter: { id: { _in: aboIds }, bestaetigt: { _eq: true }, abgemeldet_am: { _null: true } }, limit: -1 },
       })
     : []
   // jede Adresse nur einmal (Angemeldete zuerst, sie brauchen keinen Abmelde-Link)

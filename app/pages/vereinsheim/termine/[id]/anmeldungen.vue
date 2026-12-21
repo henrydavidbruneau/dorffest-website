@@ -7,7 +7,7 @@ useSeoMeta({ title: 'Anmeldungen · Vereinsheim', robots: 'noindex, nofollow' })
 interface Anmeldung { id: number, status: string, name: string, email: string, personen: number, nachricht: string | null, mitbringen: string | null, date_created: string }
 interface Beitrag { id: number, name: string, was: string, email: string | null, date_created: string }
 interface Rundmail { id: number, betreff: string, empfaenger_anzahl: number | null, gesendet_am: string | null, user_created: { first_name: string | null } | null }
-interface Erinnerung { id: number, name: string | null, email: string, wie: string, zuletzt_erinnert_am: string | null }
+interface Erinnerung { id: number, name: string | null, email: string, wie: string, abgemeldet_am: string | null, zuletzt_erinnert_am: string | null, date_created: string }
 interface Termin { id: number, slug: string, titel: string, beginn: string | null, ende: string | null, plaetze: number | null, mitbringen_frage?: string | null, wiederholung?: string | null, wiederholung_bis?: string | null }
 
 const route = useRoute()
@@ -22,9 +22,9 @@ const { data, refresh } = useAsyncData(`vh-anmeldungen-${id}`, async () => {
     vh.liste<Beitrag>('beitraege', { fields: 'id,name,was,email,date_created', filter: { termin: { _eq: id } }, sort: 'date_created' }),
     vh.liste<Rundmail>('termin_rundmails', { fields: 'id,betreff,empfaenger_anzahl,gesendet_am,user_created.first_name', filter: { termin: { _eq: id } }, sort: '-gesendet_am' }),
   ])
-  // Plenum: wer erinnert werden will, steht bei jedem Treffen mit auf der Liste
+  // Plenum: Erinnerungs-Abos zählen (wie Anmeldungen) zum Treffen, vor dem sie sich eingetragen haben
   const erinnerungen = istPlenum(termin.slug)
-    ? await vh.liste<Erinnerung>('plenum_erinnerungen', { fields: 'id,name,email,wie,zuletzt_erinnert_am', filter: { bestaetigt: { _eq: true }, abgemeldet_am: { _null: true } }, sort: 'name' })
+    ? await vh.liste<Erinnerung>('plenum_erinnerungen', { fields: 'id,name,email,wie,abgemeldet_am,zuletzt_erinnert_am,date_created', filter: { bestaetigt: { _eq: true } }, sort: 'date_created' })
     : []
   return { termin, anmeldungen, beitraege, rundmails, erinnerungen }
 }, { server: false })
@@ -38,7 +38,7 @@ const runde = ref('')
 const gewaehlt = computed(() => runde.value || naechsteRunde.value)
 const runden = computed(() => {
   if (!regelmaessig.value || !data.value) return []
-  const alle = new Set([naechsteRunde.value, ...[...data.value.anmeldungen, ...data.value.beitraege].map(a => rundeVon(a.date_created))])
+  const alle = new Set([naechsteRunde.value, ...[...data.value.anmeldungen, ...data.value.beitraege, ...data.value.erinnerungen].map(a => rundeVon(a.date_created))])
   return [...alle].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))
 })
 const inRunde = (zeit: string) => !regelmaessig.value || rundeVon(zeit) === gewaehlt.value
@@ -52,10 +52,16 @@ const mitbringen = computed(() => [
 ])
 // „Nachricht an uns“ gibt es im Formular nicht mehr – Spalte nur für alte Anmeldungen mit Nachricht
 const mitNachricht = computed(() => anmeldungen.value.some(a => a.nachricht))
-// Erinnerungs-Abos gehören immer zum nächsten Treffen
-const erinnerungen = computed(() => (gewaehlt.value === naechsteRunde.value ? data.value?.erinnerungen ?? [] : []))
+// Plenum ist für neue Leute: jedes Treffen hat eine eigene Liste. Erinnerungs-Abos stehen nur bei
+// dem Treffen, vor dem sie sich eingetragen haben; wer „jedes Plenum“ gewählt hat, wird danach
+// weiter automatisch erinnert, steht aber nicht mehr auf der Liste („Bestand“, nur als Zahl).
+const erinnerungen = computed(() => data.value?.erinnerungen.filter(e => inRunde(e.date_created) && (gewaehlt.value !== naechsteRunde.value || !e.abgemeldet_am)) ?? [])
+const bestand = computed(() => (regelmaessig.value && gewaehlt.value === naechsteRunde.value
+  ? data.value?.erinnerungen.filter(e => e.wie === 'jedes' && !e.abgemeldet_am && !inRunde(e.date_created)).length ?? 0
+  : 0))
+const aktiveErinnerungen = computed(() => erinnerungen.value.filter(e => !e.abgemeldet_am))
 const angemeldeteMails = computed(() => new Set(angemeldet.value.map(a => a.email.toLowerCase())))
-const nurErinnerung = computed(() => erinnerungen.value.filter(e => !angemeldeteMails.value.has(e.email.toLowerCase())))
+const nurErinnerung = computed(() => aktiveErinnerungen.value.filter(e => !angemeldeteMails.value.has(e.email.toLowerCase())))
 const empfaengerAnzahl = computed(() => angemeldet.value.length + nurErinnerung.value.length)
 
 async function erinnerungLoeschen(e: Erinnerung) {
@@ -124,7 +130,7 @@ async function rundmail() {
   if (!window.confirm(`Mail an ${empfaengerAnzahl.value} Leute schicken?`)) return
   sendet.value = true
   try {
-    const r = await $fetch<{ gesendet: number }>(`/api/vereinsheim/termine/${id}/rundmail`, { method: 'POST', body: { ...mail, ids: angemeldet.value.map(a => a.id), mitErinnerung: erinnerungen.value.length > 0 } })
+    const r = await $fetch<{ gesendet: number }>(`/api/vereinsheim/termine/${id}/rundmail`, { method: 'POST', body: { ...mail, ids: angemeldet.value.map(a => a.id), erinnerungIds: aktiveErinnerungen.value.map(e => e.id) } })
     zeige(`Ab in die Post: ${r.gesendet} Mails verschickt.`)
     mail.betreff = ''
     mail.text = ''
@@ -221,15 +227,18 @@ watch(() => data.value?.termin, (t) => {
       <section v-if="erinnerungen.length" class="anm__erinnerung" aria-labelledby="erinnerung-titel">
         <h2 id="erinnerung-titel">Wollen erinnert werden <span>· {{ erinnerungen.length }}</span></h2>
         <p class="anm__erinnerung-info">
-          Eingetragen über „Mitmachen“. Die Erinnerung geht automatisch {{ ERINNERUNG_TAGE_VORHER }} Tage vorher raus; „Mail an alle“ unten erreicht sie auch.
+          Für dieses Treffen über „Mitmachen“ eingetragen. Die Erinnerung geht automatisch {{ ERINNERUNG_TAGE_VORHER }} Tage vorher raus; „Mail an alle“ unten erreicht sie auch.
         </p>
         <ul>
           <li v-for="e in erinnerungen" :key="e.id">
             <span><strong>{{ e.name || '–' }}</strong> · {{ e.email }} · {{ e.wie === 'jedes' ? 'jedes Plenum' : 'nur das nächste' }}<template v-if="e.zuletzt_erinnert_am"> · zuletzt erinnert {{ datumLang(e.zuletzt_erinnert_am) }}</template></span>
-            <button type="button" class="anm__weg anm__nicht-drucken" @click="erinnerungLoeschen(e)">nicht mehr erinnern</button>
+            <button v-if="!e.abgemeldet_am" type="button" class="anm__weg anm__nicht-drucken" @click="erinnerungLoeschen(e)">nicht mehr erinnern</button>
           </li>
         </ul>
       </section>
+      <p v-if="bestand" class="anm__erinnerung-info anm__nicht-drucken">
+        Dazu {{ bestand === 1 ? 'eine Person' : `${bestand} Leute` }} aus früheren Runden, die vor jedem Plenum erinnert {{ bestand === 1 ? 'wird' : 'werden' }} – nicht auf dieser Liste, die Erinnerung bekommen sie trotzdem.
+      </p>
 
       <section v-if="mitbringen.length" class="anm__mitbringen">
         <h2>{{ data?.termin.mitbringen_frage || 'Wer bringt was mit?' }}</h2>

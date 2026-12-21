@@ -784,7 +784,9 @@ Ohne echte E-Mail gibt es kein „Passwort vergessen“ – dann setzt ein Admin
   regelmäßig erlaubt) höchstens 3 Tage entfernt, bekommen alle Bestätigten eine Mail (`server/utils/plenum.ts`),
   jede*r einmal pro Treffen (`zuletzt_erinnert_am`); „nur das nächste“ wird danach abgemeldet. Server-Policy
   darf dafür `plenum_erinnerungen` lesen und `zuletzt_erinnert_am` setzen. Im Vereinsheim stehen die Abos in der
-  Anmeldeliste des Plenums; die Rundmail erreicht sie auch (`mitErinnerung`, mit Abmelde-Link).
+  Anmeldeliste des Plenums, aber **nur bei dem Treffen, vor dem sie sich eingetragen haben** (jedes Plenum hat
+  eine neue Liste, es ist für neue Leute); „jedes Plenum“-Abos aus früheren Runden erscheinen nur als Zahl
+  („Bestand“) und werden weiter erinnert. Die Rundmail erreicht die Abos der gewählten Runde (`erinnerungIds`, mit Abmelde-Link).
 - **Vorstand?** = darf `mitglieder` lesen (Policy `Vorstand`).
 - **Push-Benachrichtigungen** (Web Push, keine App im Store): Das Vereinsheim ist eine installierbare Web-App
   (`public/app/manifest.webmanifest`, Icons `public/app/` (KRZ-Schild ohne Pfosten auf Lila, Vorlage `schild.svg`), `public/sw.js` nur für Push, kein Offline-Speicher).
