@@ -2,6 +2,8 @@
 // Auslagen-Liste. Mitglieder und Vorstand: die eigenen mit Status. Kasse (Policy): alle, mit den Schritten
 // Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
 // „gespendet“ bei Aufwandsspenden (Teilspende: Auszahlen nur des Rests); Ablehnen mit Grund.
+// Rechnungen (art = rechnung) stehen mit drin: gleicher Ablauf, bezahlt wird direkt an die Rechnungsstellerin
+// (mit ihrem Verwendungszweck); fällige/überfällige stehen in „Offen“ oben und sind markiert.
 import type { BankZugang, KasseAuslage } from '#shared/types/kasse'
 
 const props = defineProps<{ auslagen: KasseAuslage[], kasse: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
@@ -15,10 +17,22 @@ const { zeige, fehler } = useVereinsheimMeldung()
 
 const filter = ref<'offen' | 'alle'>('offen')
 const projektFilter = ref('')
+const artFilter = ref<'' | 'auslage' | 'rechnung'>('')
 const offen = (a: KasseAuslage) => a.status === 'eingereicht' || a.status === 'genehmigt'
 const imProjekt = (a: KasseAuslage) => !projektFilter.value || (projektFilter.value === 'verein' ? !a.projekt : String(a.projekt) === projektFilter.value)
-const liste = computed(() => props.auslagen.filter(a => imProjekt(a) && (filter.value === 'alle' || offen(a))))
-const summeOffen = computed(() => props.auslagen.filter(a => offen(a) && imProjekt(a)).reduce((s, a) => s + erstattung(a), 0))
+const derArt = (a: KasseAuslage) => !artFilter.value || (artFilter.value === 'rechnung') === istRechnung(a)
+const hatRechnungen = computed(() => props.auslagen.some(istRechnung))
+const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
+const faellig = (a: KasseAuslage) => faelligkeit(a, heute)
+// offene Rechnungen, die (bald) fällig sind, nach vorn – die dringendste zuerst
+const liste = computed(() => {
+  const l = props.auslagen.filter(a => imProjekt(a) && derArt(a) && (filter.value === 'alle' || offen(a)))
+  if (filter.value !== 'offen') return l
+  const dringend = l.filter(a => faellig(a)).sort((x, y) => String(x.faellig_am).localeCompare(String(y.faellig_am)))
+  return [...dringend, ...l.filter(a => !faellig(a))]
+})
+const summeOffen = computed(() => props.auslagen.filter(a => offen(a) && imProjekt(a) && derArt(a)).reduce((s, a) => s + erstattung(a), 0))
+const name = (a: KasseAuslage) => istRechnung(a) ? 'Rechnung' : 'Auslage'
 const hatProjekte = computed(() => !!props.projekte && Object.keys(props.projekte).length > 0)
 const ausgaben = kategorienFuer('ausgabe')
 
@@ -58,10 +72,10 @@ function umschalten(id: number) {
 }
 async function ueberweisen() {
   const gewaehlt = props.auslagen.filter(x => markiert.value.has(x.id))
-  // Auslagen an dieselbe Person (IBAN) gehen als EINE Überweisung raus
-  const empfaenger = new Set(gewaehlt.map(x => ibanNormal(x.iban))).size
-  const freigaben = empfaenger > 1 ? `Du bekommst nacheinander ${empfaenger} pushTANs (eine je Empfänger*in)` : 'Danach'
-  if (!window.confirm(`${gewaehlt.length} Auslage(n) über ${euro(auswahlSumme.value)} überweisen? ${freigaben} in deiner S-pushTAN-App freigeben.`)) return
+  // Auslagen an dieselbe Person (IBAN) gehen als EINE Überweisung raus, Rechnungen jede einzeln
+  const empfaenger = new Set(gewaehlt.map(x => istRechnung(x) ? `rechnung-${x.id}` : ibanNormal(x.iban))).size
+  const freigaben = empfaenger > 1 ? `Du bekommst nacheinander ${empfaenger} pushTANs (eine je Überweisung)` : 'Danach'
+  if (!window.confirm(`${gewaehlt.length} Posten über ${euro(auswahlSumme.value)} überweisen? ${freigaben} in deiner S-pushTAN-App freigeben.`)) return
   arbeitet.value = true
   try {
     await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
@@ -86,6 +100,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
         <button type="button" :aria-pressed="filter === 'offen'" @click="filter = 'offen'">Offen</button>
         <button type="button" :aria-pressed="filter === 'alle'" @click="filter = 'alle'">Alle</button>
       </div>
+      <BasisFeld v-if="hatRechnungen" v-model="artFilter" label="Art" name="art-filter" :optionen="{ '': 'alle', auslage: 'Auslagen', rechnung: 'Rechnungen' }" class="auslagen__projekt" />
       <BasisFeld v-if="kasse && hatProjekte" v-model="projektFilter" label="Projekt" name="projekt-filter" :optionen="{ '': 'alle', verein: 'Verein allgemein', ...projekte }" class="auslagen__projekt" />
       <p class="auslagen__summe">Offen: <strong>{{ euro(summeOffen) }}</strong></p>
     </div>
@@ -96,22 +111,28 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
       <button type="button" class="auslagen__link" @click="markiert = new Set()">Auswahl aufheben</button>
     </div>
 
-    <p v-if="!liste.length" class="auslagen__leer">{{ filter === 'offen' ? 'Keine offenen Auslagen. Die Kasse stimmt!' : 'Noch keine Auslagen.' }}</p>
+    <p v-if="!liste.length" class="auslagen__leer">{{ filter === 'offen' ? 'Nichts offen. Die Kasse stimmt!' : 'Noch keine Auslagen oder Rechnungen.' }}</p>
     <ul class="auslagen__zeilen">
-      <li v-for="a in liste" :key="a.id" class="auslage" :class="{ 'auslage--auf': aktiv?.id === a.id }">
+      <li v-for="a in liste" :key="a.id" class="auslage" :class="{ 'auslage--auf': aktiv?.id === a.id, 'auslage--ueberfaellig': faellig(a)?.stufe === 'ueberfaellig' }">
         <div class="auslage__zeile">
           <span class="auslage__wahl-zelle">
             <input v-if="kasse && bankBereit && darfUeberweisen && ueberweisbar(a)" type="checkbox" class="auslage__wahl" :checked="markiert.has(a.id)" :aria-label="`${a.titel} für die Überweisung auswählen`" @change="umschalten(a.id)">
           </span>
           <span class="auslage__datum">{{ datumLang(a.datum) }}</span>
           <div class="auslage__text">
+            <span v-if="istRechnung(a)" class="auslage__spende auslage__rechnung">Rechnung</span>
             <strong>{{ a.titel }}</strong>
             <span v-if="a.termin" class="auslage__klein"> · {{ a.termin.titel }}</span>
             <span v-if="kasse && a.user_created" class="auslage__klein"> – {{ wer(a) }}</span>
             <span v-if="a.projekt" class="auslage__spende auslage__projekt">{{ projekte?.[String(a.projekt)] ?? 'Projekt' }}</span>
-            <span v-if="a.als_spende" class="auslage__spende">Spende</span>
+            <span v-if="a.als_spende && !istRechnung(a)" class="auslage__spende">Spende</span>
             <span v-else-if="spendeTeil(a) > 0" class="auslage__spende" :title="`${euro(spendeTeil(a))} gespendet, ${euro(erstattung(a))} werden erstattet`">Teilspende {{ euro(spendeTeil(a)) }}</span>
             <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
+            <p v-if="istRechnung(a)" class="auslage__klein">
+              an <strong>{{ a.kontoinhaber_in || '?' }}</strong><template v-if="a.rechnungsnummer"> · Nr. {{ a.rechnungsnummer }}</template><template v-if="a.faellig_am"> · fällig am {{ datumLang(a.faellig_am) }}</template>
+              <span v-if="faellig(a)" class="auslage__faellig" :class="`auslage__faellig--${faellig(a)!.stufe}`">{{ rechnungFaelligText(faellig(a)!) }}</span>
+            </p>
+            <p v-if="istRechnung(a) && kasse && a.verwendungszweck" class="auslage__klein">Verwendungszweck: {{ a.verwendungszweck }}</p>
             <p v-if="a.link" class="auslage__klein">über den Auslagen-Link „{{ a.link.name }}“<template v-if="a.einreicher_name"> · ohne Konto<template v-if="kasse && a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template></template></p>
             <p v-else-if="kasse && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
@@ -130,7 +151,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <VereinsheimStempel :status="a.status" />
             <div v-if="kasse" class="auslage__knoepfe">
               <button v-if="a.status === 'eingereicht'" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'genehmigen')">Genehmigen</button>
-              <button v-if="a.status === 'genehmigt' && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
+              <button v-if="a.status === 'genehmigt' && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ istRechnung(a) ? 'Bezahlen' : a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
               <button v-if="a.status === 'eingereicht' || (a.status === 'genehmigt' && !a.bank_auftrag)" type="button" class="auslage__knopf" @click="oeffne(a, 'ablehnen')">Ablehnen</button>
             </div>
           </div>
@@ -141,20 +162,31 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
           <BasisFeld v-model="wahl.kategorie" label="Kategorie" name="kategorie" :optionen="ausgaben" />
           <BasisFeld v-model="wahl.bereich" label="Bereich" name="bereich" :optionen="{ '': `wie Kategorie (${BEREICHE[KATEGORIEN[wahl.kategorie]?.bereich ?? 'ideell']})`, ...BEREICHE }" />
           <BasisFeld v-if="hatProjekte" v-model="wahl.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" :hinweis="a.einreicher_name && !a.link ? 'über die Projekt-Schnittstelle eingereicht' : 'beim Einreichen vergessen? Hier korrigieren'" />
-          <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus der Kasse genehmigen.</p>
+          <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene {{ name(a) }} – ab dem Freigabebetrag muss jemand anderes aus der Kasse genehmigen.</p>
           <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
         </form>
 
         <!-- Auszahlen -->
         <div v-if="aktiv?.id === a.id && aktiv.schritt === 'auszahlen'" class="auslage__schritt">
-          <template v-if="a.als_spende">
+          <template v-if="istRechnung(a)">
+            <p>Rechnung an <strong>{{ a.kontoinhaber_in || '?' }}</strong> über {{ euro(a.betrag) }} bezahlen<template v-if="a.faellig_am">, fällig am {{ datumLang(a.faellig_am) }}</template>.</p>
+            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="Number(a.betrag)" :zweck="ueberweisungsZweck(a)" />
+            <p v-else class="auslage__ohne">Keine gültige IBAN angegeben – bitte auf der Rechnung nachsehen.</p>
+            <BasisFeld v-model="wahl.datum" label="Bezahlt am" name="datum" type="date" />
+            <div class="auslage__knoepfe auslage__knoepfe--zeile">
+              <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>
+              <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">Bar bezahlt ✓</BasisKnopf>
+            </div>
+            <p v-if="bankBereit && ueberweisbar(a)" class="auslage__klein">Oder links ankreuzen und „Über die Bank überweisen“ – dann kommt eine pushTAN.</p>
+          </template>
+          <template v-else-if="a.als_spende">
             <p>Aufwandsspende: {{ wer(a) || 'Die Person' }} verzichtet auf die Erstattung. Gebucht werden Ausgabe und Spende ohne Geldfluss. <strong>Danach eine Zuwendungsbestätigung ausstellen.</strong></p>
             <BasisFeld v-model="wahl.datum" label="Datum" name="datum" type="date" />
             <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'gespendet', { datum: wahl.datum })">Als Spende buchen</BasisKnopf>
           </template>
           <template v-else>
             <p v-if="spendeTeil(a) > 0">Teilspende: {{ wer(a) || 'Die Person' }} bekommt {{ euro(erstattung(a)) }} zurück und spendet {{ euro(spendeTeil(a)) }}. Gebucht werden Erstattung, gespendeter Teil und Spende. <strong>Danach eine Zuwendungsbestätigung über {{ euro(spendeTeil(a)) }} ausstellen.</strong></p>
-            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="erstattung(a)" :zweck="`Erstattung Auslage ${a.titel}`" />
+            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="erstattung(a)" :zweck="ueberweisungsZweck(a)" />
             <p v-if="!(a.iban && ibanGueltig(a.iban))" class="auslage__ohne">Keine gültige IBAN angegeben – bitte bei {{ wer(a) || 'der Person' }} nachfragen oder bar erstatten.</p>
             <BasisFeld v-model="wahl.datum" label="Ausgezahlt am" name="datum" type="date" />
             <div class="auslage__knoepfe auslage__knoepfe--zeile">
@@ -295,6 +327,32 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 
 .auslage__eigen {
   background: var(--farbe-gelb);
+}
+
+.auslage__rechnung {
+  margin: 0 0.4rem 0 0;
+  background: var(--farbe-lila);
+  color: var(--farbe-weiss);
+}
+
+.auslage__faellig {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.auslage__faellig--bald {
+  background: var(--farbe-gelb);
+}
+
+.auslage__faellig--ueberfaellig {
+  background: #b3261e;
+  color: var(--farbe-weiss);
+}
+
+.auslage--ueberfaellig {
+  box-shadow: inset 4px 0 0 #b3261e;
 }
 
 .auslage__bank {

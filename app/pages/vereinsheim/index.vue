@@ -38,6 +38,8 @@ const { data } = useAsyncData('vh-dashboard', async () => {
       neu('ideen', { date_created: WOCHE }),
       neu('auslagen', { status: { _eq: 'eingereicht' } }),
       ich.value?.vorstand ? neu('mitgliedsantraege', { status: { _eq: 'eingereicht' } }) : Promise.resolve(0),
+      // Kasse: offene Rechnungen, die in höchstens 3 Tagen fällig oder schon überfällig sind
+      ich.value?.kasse ? neu('auslagen', { _and: [{ art: { _eq: 'rechnung' } }, { status: { _in: ['eingereicht', 'genehmigt'] } }, { faellig_am: { _lte: '$NOW(+3 days)' } }] }) : Promise.resolve(0),
     ]),
     // Planung: meine offenen Aufgaben + die nächste Veranstaltung in Planung
     Promise.all([
@@ -56,13 +58,13 @@ const { data } = useAsyncData('vh-dashboard', async () => {
     auslagen = await vh.liste<Auslage>('auslagen', { fields: 'id,titel,betrag,status,datum', sort: '-date_created', limit: 4 }).catch(() => [])
   }
 
-  const [anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege] = neuIn
+  const [anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege, faellig] = neuIn
   const jetzt = Date.now()
   const kommend = naechster
     .map(t => ({ ...t, beginn: naechstesVorkommen(t, jetzt)?.beginn ?? t.beginn }))
     .filter(t => Date.parse(t.beginn) >= jetzt)
     .sort((a, b) => Date.parse(a.beginn) - Date.parse(b.beginn))
-  return { naechster: kommend[0] ?? null, planung: { meine: planung[0], naechste: planung[1][0] ?? null }, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege } }
+  return { naechster: kommend[0] ?? null, planung: { meine: planung[0], naechste: planung[1][0] ?? null }, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege, faellig } }
 }, { server: false })
 
 // Begrüßung je nach Tageszeit: Spruch als Überschrift, Name hervorgehoben
@@ -103,12 +105,12 @@ const kacheln = computed<Kachel[]>(() => {
     { titel: 'Dorfanzeiger', text: 'Artikel schreiben, Leserbriefe lesen, Gastbeiträge prüfen.', to: '/vereinsheim/dorfanzeiger', link: 'Zum Redaktionstisch', icon: 'dorfanzeiger', neu: !!(n?.gastbeitraege || n?.leserbriefe), tape: 'mitte', farbe: 'flieder' },
     { titel: 'Ideensammlung', text: 'Vorschläge von außen, die Ideenwand und das Plenum.', to: '/vereinsheim/ideensammlung', link: 'Ideen sortieren', icon: 'ideen', neu: !!(n?.vorschlaege || n?.ideen), tape: 'rechts', farbe: 'gelb' },
     { titel: 'Über uns', text: 'Stimmen aus dem Verein und die Fragen auf der Startseite.', to: '/vereinsheim/ueber-uns', link: 'Stimmen & Fragen', icon: 'ueber', neu: false, tape: 'links', farbe: 'flieder' },
-    { titel: 'Kasse', text: 'Etwas ausgelegt? Hier einreichen, wir zahlen es zurück.', to: '/vereinsheim/kassenbuch', link: 'Auslage einreichen', icon: 'kasse', neu: !!(ich.value?.kasse && n?.kasse), tape: 'mitte', farbe: 'gelb' },
+    { titel: 'Kasse', text: n?.faellig ? `${n.faellig === 1 ? 'Eine Rechnung ist' : `${n.faellig} Rechnungen sind`} bald fällig oder überfällig.` : 'Etwas ausgelegt oder eine Rechnung? Hier einreichen.', to: n?.faellig ? '/vereinsheim/kassenbuch?reiter=auslagen' : '/vereinsheim/kassenbuch', link: n?.faellig ? 'Rechnungen bezahlen' : 'Einreichen', icon: 'kasse', neu: !!(ich.value?.kasse && (n?.kasse || n?.faellig)), tape: 'mitte', farbe: 'gelb' },
     ...(ich.value?.vorstand ? [{ titel: 'Mitglieder', text: 'Anträge entscheiden, Mitgliederliste und Vereinsdaten.', to: '/vereinsheim/mitglieder', link: 'Zur Mitgliederliste', icon: 'mitglieder' as const, neu: !!n?.antraege, tape: 'rechts' as const, farbe: 'flieder' as const }] : []),
   ]
 })
 
-const STEMPEL: Record<string, string> = { eingereicht: 'eingereicht', genehmigt: 'genehmigt', ausgezahlt: 'ausgezahlt', abgelehnt: 'abgelehnt' }
+const STEMPEL: Record<string, string> = { eingereicht: 'eingereicht', genehmigt: 'genehmigt', ausgezahlt: 'ausgezahlt', gespendet: 'gespendet', abgelehnt: 'abgelehnt' }
 </script>
 
 <template>

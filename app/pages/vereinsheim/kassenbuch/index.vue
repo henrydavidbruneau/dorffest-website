@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kasse. Mitglieder: Auslage einreichen (Beleg per Kamera oder Datei) und die eigenen sehen.
+// Kasse. Mitglieder: Auslage oder Rechnung (bezahlt der Verein direkt) einreichen (Beleg per Kamera oder Datei) und die eigenen sehen.
 // Vorstand: zusätzlich der Kontostand. Kasse (Policy `Kasse`, beim User zusätzlich zur Rolle): Übersicht (Kontostand, Bankanbindung), alle Auslagen (genehmigen, auszahlen),
 // Kassenbuch (Buchungen, Storno), Kontoumsätze (CSV/Bank → buchen) und Jahresabschluss.
 // Rechte setzt Directus: Mitglieder können Buchungen, Umsätze und Kontostand gar nicht lesen.
@@ -13,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 
 type Reiter = 'uebersicht' | 'auslagen' | 'buchungen' | 'umsaetze' | 'projekte' | 'abschluss'
-const REITER: Record<Reiter, string> = { uebersicht: 'Übersicht', auslagen: 'Auslagen', buchungen: 'Kassenbuch', umsaetze: 'Kontoumsätze', projekte: 'Projekte', abschluss: 'Jahresabschluss' }
+const REITER: Record<Reiter, string> = { uebersicht: 'Übersicht', auslagen: 'Auslagen & Rechnungen', buchungen: 'Kassenbuch', umsaetze: 'Kontoumsätze', projekte: 'Projekte', abschluss: 'Jahresabschluss' }
 const reiter = computed<Reiter>({
   get: () => (ich.value?.kasse && String(route.query.reiter) in REITER ? route.query.reiter as Reiter : ich.value?.kasse ? 'uebersicht' : 'auslagen'),
   set: wert => router.replace({ query: { ...route.query, reiter: wert } }),
@@ -26,7 +26,7 @@ const { data, refresh } = useAsyncData('vh-kassenbuch', async () => {
   const [auslagen, termine, mitglieder, projekte] = await Promise.all([
     vh.liste<KasseAuslage>('auslagen', {
       // Buchung und Bankauftrag darf nur die Kasse lesen
-      fields: `id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,link.name,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
+      fields: `id,status,art,rechnungsnummer,faellig_am,verwendungszweck,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,link.name,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
       sort: '-datum,-id',
     }).then(l => kasse ? l : l.map(a => ({ ...a, bank_auftrag: null, buchung: null }))).catch(() => vh.liste<KasseAuslage>('auslagen', {
       // ältere Directus-Stände ohne die neuen Felder (directus-setup.mjs noch nicht gelaufen)
@@ -62,8 +62,8 @@ async function alles() {
 
 <template>
   <div class="kasse">
-    <VereinsheimKopf titel="Die" hervorhebung="Kasse" :zusatz="ich?.kasse ? 'Auslagen, Kassenbuch und Konto' : 'Deine Auslagen'">
-      <BasisKnopf @click="offenesFormular = !offenesFormular">{{ offenesFormular ? 'Doch nicht' : '+ Auslage einreichen' }}</BasisKnopf>
+    <VereinsheimKopf titel="Die" hervorhebung="Kasse" :zusatz="ich?.kasse ? 'Auslagen, Rechnungen, Kassenbuch und Konto' : 'Deine Auslagen und Rechnungen'">
+      <BasisKnopf @click="offenesFormular = !offenesFormular">{{ offenesFormular ? 'Doch nicht' : '+ Auslage oder Rechnung' }}</BasisKnopf>
     </VereinsheimKopf>
 
     <VereinsheimKasseAuslageFormular v-if="offenesFormular" class="kasse__formular" :termine="data.termine" :projekte="data.aktiveProjekte" @fertig="offenesFormular = false; alles()" @abbrechen="offenesFormular = false" />

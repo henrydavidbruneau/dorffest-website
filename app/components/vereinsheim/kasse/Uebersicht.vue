@@ -105,8 +105,10 @@ async function grenzeSpeichern() {
     <div class="vh-karte ueber__todo">
       <h2>Zu tun</h2>
       <ul>
-        <li v-if="stand.offeneAuslagen.zuGenehmigen"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.zuGenehmigen }} Auslage(n) genehmigen</button></li>
-        <li v-if="stand.offeneAuslagen.anzahl - stand.offeneAuslagen.zuGenehmigen > 0"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.anzahl - stand.offeneAuslagen.zuGenehmigen }} genehmigte Auslage(n) auszahlen</button></li>
+        <li v-if="stand.offeneAuslagen.ueberfaellig" class="ueber__warn"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.ueberfaellig }} Rechnung(en) überfällig – bitte bezahlen</button></li>
+        <li v-if="stand.offeneAuslagen.faellig"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.faellig }} Rechnung(en) in den nächsten Tagen fällig</button></li>
+        <li v-if="stand.offeneAuslagen.zuGenehmigen"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.zuGenehmigen }} Auslage(n)/Rechnung(en) genehmigen</button></li>
+        <li v-if="stand.offeneAuslagen.anzahl - stand.offeneAuslagen.zuGenehmigen > 0"><button type="button" @click="emit('reiter', 'auslagen')">{{ stand.offeneAuslagen.anzahl - stand.offeneAuslagen.zuGenehmigen }} genehmigte Auslage(n)/Rechnung(en) auszahlen</button></li>
         <li v-if="stand.umsaetzeOffen"><button type="button" @click="emit('reiter', 'umsaetze')">{{ stand.umsaetzeOffen }} Kontoumsatz/-umsätze buchen</button></li>
         <li v-if="!stand.offeneAuslagen.anzahl && !stand.umsaetzeOffen">Alles erledigt. 🎉</li>
       </ul>

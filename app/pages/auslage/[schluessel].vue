@@ -3,6 +3,7 @@
 // Den Link erstellt ein Mitglied im Vereinsheim (Termin → ⋯ → Auslagen-Link) und gibt ihn weiter.
 // Ohne Konto: Name + Mail, der Stand ist nur in diesem Browser sichtbar (Geräte-Codes im localStorage).
 // Angemeldet: Bankverbindung aus dem Profil, die Auslage landet in der eigenen Kasse im Vereinsheim.
+// Auch Rechnungen, die der Verein direkt bezahlen soll (Formular fragt: Auslage oder Rechnung).
 import type { AuslageStand, AuslagenLinkOeffentlich } from '#shared/types/kasse'
 import { erstattung, spendeTeil } from '#shared/utils/kasse'
 
@@ -61,7 +62,7 @@ async function ladeStand() {
   try {
     if (ich.value) {
       // angemeldet: die eigenen Auslagen über diesen Link (Directus zeigt nur eigene)
-      meine.value = await vh.liste<AuslageStand>('auslagen', { fields: 'id,status,titel,betrag,datum,als_spende,spende_betrag,grund', filter: { link: { _eq: link.value.id } }, sort: '-date_created' })
+      meine.value = await vh.liste<AuslageStand>('auslagen', { fields: 'id,status,art,titel,betrag,datum,als_spende,spende_betrag,grund', filter: { link: { _eq: link.value.id } }, sort: '-date_created' })
     }
     const c = codes()
     if (c.length) {
@@ -89,6 +90,7 @@ const STATUS: Record<AuslageStand['status'], string> = {
   gespendet: 'gespendet – danke!',
   abgelehnt: 'abgelehnt',
 }
+const statusText = (a: AuslageStand) => (a.art === 'rechnung' ? { ...STATUS, genehmigt: 'genehmigt, wird bald bezahlt', ausgezahlt: 'bezahlt' } : STATUS)[a.status] ?? a.status
 const { meldung } = useVereinsheimMeldung()
 </script>
 
@@ -108,7 +110,8 @@ const { meldung } = useVereinsheimMeldung()
         <p class="al__text">
           Danke, dass du für uns eingekauft hast! Hier bekommst du das Geld zurück: Beleg knipsen, Betrag und
           IBAN rein, fertig. Jemand aus der Kasse schaut drüber und überweist es dir. Gern kannst du den Betrag
-          auch ganz oder teilweise spenden – dafür gibt es eine Spendenquittung.
+          auch ganz oder teilweise spenden – dafür gibt es eine Spendenquittung. Hast du eine Rechnung, die der
+          Verein bezahlen soll? Die kannst du hier genauso einreichen.
         </p>
         <p v-if="link.gueltig_bis" class="al__klein">Der Link gilt bis {{ datumAusgeschrieben(link.gueltig_bis) }}.</p>
 
@@ -124,24 +127,24 @@ const { meldung } = useVereinsheimMeldung()
         </p>
 
         <section v-if="meine.length || eingereicht" id="meine" class="al__meine" aria-labelledby="al-meine">
-          <h2 id="al-meine" class="al__h2">Deine Auslagen</h2>
+          <h2 id="al-meine" class="al__h2">Deine Auslagen und Rechnungen</h2>
           <p v-if="eingereicht" class="al__ok" role="status">
             Angekommen, danke! <template v-if="!ich">Du bekommst eine Bestätigung per Mail und wieder Bescheid, sobald sich etwas tut.</template>
           </p>
           <ul class="al__liste">
             <li v-for="a in meine" :key="a.id" class="al__zeile">
               <div>
-                <strong>{{ a.titel }}</strong>
+                <strong><template v-if="a.art === 'rechnung'">Rechnung: </template>{{ a.titel }}</strong>
                 <span class="al__klein">
                   {{ euro(a.betrag) }}<template v-if="a.als_spende"> (gespendet)</template><template v-else-if="spendeTeil(a) > 0"> (davon {{ euro(spendeTeil(a)) }} gespendet, {{ euro(erstattung(a)) }} zurück)</template>
-                  · gekauft {{ datumLang(a.datum) }}
+                  · {{ a.art === 'rechnung' ? 'vom' : 'gekauft' }} {{ datumLang(a.datum) }}
                 </span>
                 <span v-if="a.status === 'abgelehnt' && a.grund" class="al__klein">Grund: {{ a.grund }}</span>
               </div>
-              <span class="al__status" :class="`al__status--${a.status}`">{{ STATUS[a.status] ?? a.status }}</span>
+              <span class="al__status" :class="`al__status--${a.status}`">{{ statusText(a) }}</span>
             </li>
           </ul>
-          <p v-if="!ich" class="al__klein">Hier stehen nur Auslagen, die du von diesem Gerät eingereicht hast.</p>
+          <p v-if="!ich" class="al__klein">Hier steht nur, was du von diesem Gerät eingereicht hast.</p>
         </section>
 
         <ClientOnly>
