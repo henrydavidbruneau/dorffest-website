@@ -19,8 +19,10 @@ const LINIE = '#E4E0D8'
 const KNOPF_GRAU = '#F2F0EC'
 const SCHRIFT = '\'Helvetica Neue\', Helvetica, Arial, sans-serif'
 
-const LINK = /\[([^\]\n]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g
-const KNOPF = /^\[([^\]\n]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)$/
+// Adresse in (…); geschweifte Klammern drumherum werden geschluckt – der Hinweis „[Anmeldung anpassen]({link})“
+// verleitet zu „[Jetzt spenden]({https://…})“
+const LINK = /\[([^\]\n]+)\]\(\{?((?:https?:\/\/|\/)[^\s)}]+)\}?\)/g
+const KNOPF = /^\[([^\]\n]+)\]\(\{?((?:https?:\/\/|\/)[^\s)}]+)\}?\)$/
 const BILD = /^!\[([^\]\n]*)\]\(((?:https?:\/\/|\/)[^\s)]+)(?:\s+"([^"\n]*)")?\)$/
 
 function esc(text: string) {
