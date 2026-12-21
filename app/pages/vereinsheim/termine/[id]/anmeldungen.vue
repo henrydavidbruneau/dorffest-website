@@ -245,7 +245,15 @@ watch(() => data.value?.termin, (t) => {
         <p>Jede*r bekommt die Mail einzeln mit persönlicher Anrede („Hallo …“) und unserem Gruß darunter.<template v-if="nurErinnerung.length"> Auch an die {{ nurErinnerung.length }}, die ans Plenum erinnert werden wollen (mit Abmelde-Link).</template></p>
         <form class="anm__form" @submit.prevent="rundmail">
           <BasisFeld v-model="mail.betreff" label="Betreff" name="betreff" required :maxlength="200" />
-          <BasisFeld v-model="mail.text" label="Text" name="text" required mehrzeilig :zeilen="7" hinweis="Leerzeile = neuer Absatz. **fett** · [Knopftext](https://…) allein in einer Zeile wird ein Knopf. {link} = persönlicher Link zum Anpassen der Personenzahl, z.B. [Anmeldung anpassen]({link})" />
+          <VereinsheimMarkdownFeld
+            v-model="mail.text"
+            label="Text"
+            art="mail"
+            bild-ordner="rundbrief"
+            persoenlicher-link
+            pflicht
+            hinweis="▭ fügt einen Knopf ein, 🖼 ein Foto · {link} = persönlicher Link zum Anpassen der Personenzahl · Anrede und Gruß kommen automatisch dazu."
+          />
           <div v-if="vorschauAn" class="anm__vorschau" aria-live="polite">
             <p class="anm__vorschau-titel">Vorschau</p>
             <dl class="anm__vorschau-kopf">

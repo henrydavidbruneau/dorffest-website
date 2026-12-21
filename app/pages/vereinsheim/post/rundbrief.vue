@@ -139,7 +139,7 @@ function zahlen(k: Kampagne | null) {
           art="mail"
           bild-ordner="rundbrief"
           pflicht
-          hinweis="erste Zeile „Hallo …“ wird handschriftlich · # Überschrift · ==Hervorhebung== · Gruß und Abmelde-Link kommen automatisch dazu."
+          hinweis="erste Zeile „Hallo …“ als Anrede · # Überschrift · ==Hervorhebung== · Gruß und Abmelde-Link kommen automatisch dazu."
         />
         <div class="rb__aktionen">
           <BasisKnopf variante="outline" groesse="klein" :disabled="!geaendert || !!sendet" @click="speichern()">{{ sendet === 'speichern' ? 'Speichert …' : geaendert ? 'Entwurf speichern' : 'Gespeichert' }}</BasisKnopf>

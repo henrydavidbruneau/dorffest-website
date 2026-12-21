@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Markdown schreiben, mit Werkzeugleiste (fett, Überschrift, Link …) und Vorschau wie auf der Website (Server rendert).
 // art="mail": Werkzeuge für Mails (`shared/utils/mailHtml.ts`: Überschrift, Hervorhebung, Knopf, Trennstrich, Bild),
-// Vorschau macht dann die Seite selbst (z.B. Rundbrief), Bilder landen im Ordner `bildOrdner`.
+// Vorschau macht dann die Seite selbst (z.B. Rundbrief, Rundmail), Bilder landen im Ordner `bildOrdner`.
+// Knopf: kleines Formular (Text + Adresse) statt Markdown tippen; `persoenlicherLink` bietet dort {link} an (Rundmail).
 const wert = defineModel<string | null>()
-const props = defineProps<{ label: string, hinweis?: string, pflicht?: boolean, art?: 'artikel' | 'mail', bildOrdner?: string }>()
+const props = defineProps<{ label: string, hinweis?: string, pflicht?: boolean, art?: 'artikel' | 'mail', bildOrdner?: string, persoenlicherLink?: boolean }>()
 const { fehler } = useVereinsheimMeldung()
 const id = useId()
 const ansicht = ref<'schreiben' | 'vorschau'>('schreiben')
@@ -17,14 +18,14 @@ async function vorschau() {
 
 // Auswahl umschließen (fett, kursiv, Link) oder Zeilenanfang setzen (Überschrift, Zitat, Liste)
 // block: eigener Absatz an der Cursor-Stelle (Leerzeilen davor/danach)
-type Werkzeug = { text: string, titel: string, vor: string, nach?: string, zeile?: boolean, block?: boolean, platzhalter: string }
+type Werkzeug = { text: string, titel: string, vor: string, nach?: string, zeile?: boolean, block?: boolean, knopf?: boolean, platzhalter: string }
 const WERKZEUGE_MAIL: Werkzeug[] = [
   { text: 'H1', titel: 'Überschrift', vor: '# ', zeile: true, platzhalter: 'Überschrift mit ==Hervorhebung==' },
   { text: 'H2', titel: 'Zwischenüberschrift', vor: '## ', zeile: true, platzhalter: 'Zwischenüberschrift' },
   { text: 'B', titel: 'Fett', vor: '**', nach: '**', platzhalter: 'fetter Text' },
   { text: 'H̲', titel: 'Hervorhebung', vor: '==', nach: '==', platzhalter: 'Wort' },
   { text: '🔗', titel: 'Link', vor: '[', nach: '](https://)', platzhalter: 'Linktext' },
-  { text: '▭', titel: 'Knopf', vor: '[', nach: '](https://)', block: true, platzhalter: 'Knopftext' },
+  { text: '▭', titel: 'Knopf', vor: '', knopf: true, platzhalter: '' },
   { text: '•', titel: 'Aufzählung', vor: '- ', zeile: true, platzhalter: 'Punkt' },
   { text: '—', titel: 'Trennstrich', vor: '---', block: true, platzhalter: '' },
 ]
@@ -56,9 +57,30 @@ async function blockEinfuegen(vor: string, platzhalter = '', nach = '') {
   el.setSelectionRange(start, start + platzhalter.length)
 }
 
+// Knopf einfügen: Text + Adresse abfragen, als eigener Absatz `[Text](Adresse)`
+const knopf = ref<{ text: string, url: string } | null>(null)
+const knopfText = ref<HTMLInputElement | null>(null)
+async function knopfOeffnen() {
+  const el = feld.value
+  knopf.value = { text: el ? el.value.slice(el.selectionStart, el.selectionEnd).trim() : '', url: '' }
+  await nextTick()
+  knopfText.value?.focus()
+}
+function knopfEinfuegen() {
+  if (!knopf.value) return
+  const text = knopf.value.text.trim().replace(/[[\]]/g, '') || 'Mehr erfahren'
+  let url = knopf.value.url.trim().replace(/^\{(?!link\})|(?<!\{link)\}$/g, '')
+  if (!url) return
+  // „under-one-tent.eu“ → https://…; eigene Seiten (/…) und {link} bleiben
+  if (url !== '{link}' && !/^(https?:\/\/|\/)/.test(url)) url = `https://${url}`
+  knopf.value = null
+  blockEinfuegen(`[${text}](${url})`)
+}
+
 async function anwenden(w: Werkzeug) {
   const el = feld.value
   if (!el) return
+  if (w.knopf) return knopfOeffnen()
   if (w.block) return blockEinfuegen(w.vor, el.value.slice(el.selectionStart, el.selectionEnd) || w.platzhalter, w.nach)
   const text = wert.value ?? ''
   const [a, b] = [el.selectionStart, el.selectionEnd]
@@ -126,6 +148,23 @@ async function bildHochladen(e: Event) {
         <div v-if="art !== 'mail'" class="md__umschalter" role="group" aria-label="Ansicht">
           <button type="button" :aria-pressed="ansicht === 'schreiben'" @click="ansicht = 'schreiben'">Schreiben</button>
           <button type="button" :aria-pressed="ansicht === 'vorschau'" @click="vorschau">Vorschau</button>
+        </div>
+      </div>
+      <div v-if="knopf" class="md__knopf" role="group" aria-label="Knopf einfügen" @keydown.enter.prevent="knopfEinfuegen" @keydown.esc.prevent="knopf = null">
+        <label>
+          <span class="vh-label">Text auf dem Knopf</span>
+          <input ref="knopfText" v-model="knopf.text" type="text" placeholder="z.B. Jetzt spenden">
+        </label>
+        <label>
+          <span class="vh-label">Adresse</span>
+          <input v-model="knopf.url" type="text" inputmode="url" placeholder="z.B. under-one-tent.eu">
+        </label>
+        <button v-if="persoenlicherLink" type="button" class="md__knopf-link" @click="knopf.url = '{link}'">
+          Persönlicher Link zum Anpassen der Anmeldung
+        </button>
+        <div class="md__knopf-aktionen">
+          <BasisKnopf groesse="klein" :disabled="!knopf.url.trim()" @click="knopfEinfuegen">Einfügen</BasisKnopf>
+          <BasisKnopf groesse="klein" variante="outline" @click="knopf = null">Abbrechen</BasisKnopf>
         </div>
       </div>
       <textarea v-show="ansicht === 'schreiben'" :id="id" ref="feld" v-model="wert" rows="16" class="md__eingabe" />
@@ -256,6 +295,53 @@ async function bildHochladen(e: Event) {
   min-height: 12rem;
   padding: var(--abstand-m);
   background: var(--farbe-zeitungspapier);
+}
+
+.md__knopf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--abstand-xs);
+  padding: var(--abstand-s);
+  border-bottom: 1px solid var(--vh-rand);
+  background: #fffdf7;
+}
+
+.md__knopf label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.md__knopf input {
+  padding: 0.5rem 0.65rem;
+  border: 1.5px solid var(--vh-rand-stark);
+  border-radius: 0.45rem;
+  font: inherit;
+}
+
+.md__knopf-link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--farbe-lila);
+  font: inherit;
+  font-size: var(--groesse-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.md__knopf-aktionen {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--abstand-xs);
+}
+
+@media (max-width: 600px) {
+  .md__knopf {
+    grid-template-columns: 1fr;
+  }
 }
 
 .md__hinweis {
