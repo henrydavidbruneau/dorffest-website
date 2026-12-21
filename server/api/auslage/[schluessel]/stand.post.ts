@@ -11,7 +11,7 @@ export default defineEventHandler(async (event): Promise<AuslageStand[]> => {
   const codes = (Array.isArray(body.codes) ? body.codes : []).filter((c): c is string => typeof c === 'string' && GERAET_CODE_RE.test(c)).slice(0, 50)
   if (!codes.length) return []
   return directusListe<AuslageStand>('auslagen', {
-    fields: 'id,status,titel,betrag,datum,als_spende,spende_betrag,grund',
+    fields: 'id,status,art,titel,betrag,datum,als_spende,spende_betrag,grund',
     filter: { link: { _eq: link.id }, geraet_hash: { _in: codes.map(geraetHash) } },
     sort: '-date_created',
     limit: 50,

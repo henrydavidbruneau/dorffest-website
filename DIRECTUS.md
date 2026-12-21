@@ -71,7 +71,7 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `push_abos` | Geräte mit Push-Benachrichtigungen | read, delete | create, read/delete **eigene** | alles (`post` setzen) |
 | `mitgliedsantraege` | Anträge von `/mitglied-werden` | create | – | alles |
 | `mitglieder` | Mitgliederliste | – | – | alles |
-| `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen einreichen | create/read nur mit Projekt oder Auslagen-Link | create, read/update **eigene** | alles |
+| `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen und Rechnungen (`art`) einreichen | create/read nur mit Projekt oder Auslagen-Link | create, read/update **eigene** | alles |
 | `auslagen_links` | Links `/auslage/:schluessel` (Auslagen für einen Termin, auch ohne Konto) | read | create, read, update | alles |
 | `kasse` (Singleton) | Kassen-Einstellungen, Kontostand, Bank-Status | – | – | alles (Bank: Kontostand/Status schreiben) |
 | `projekte` | Projekte in Trägerschaft des Vereins (eigener Topf, z.B. DPAT) | read (Schlüssel-Hash, Webhook) | read (`id`, `name`, `slug`, `status`) | alles |
@@ -469,6 +469,19 @@ gespendeter Teil als Ausgabe ohne Geldfluss und die Spende ohne Geldfluss),
 Auslage genehmigen (Vier-Augen-Prinzip, geprüft in `/api/vereinsheim/kasse/auslagen/:id/genehmigen`).
 `directus_users` bekommt `kontoinhaber_in` + `iban` (eigene ändern, Vorstand liest).
 
+**Rechnungen** (seit 21.12.2026) sind Auslagen mit `art = rechnung` (Standard `auslage`): Der Verein bezahlt
+direkt an die Rechnungssteller*in – `kontoinhaber_in` + `iban` gehören dann ihr, dazu `rechnungsnummer`,
+`faellig_am` (Zahlungsziel) und `verwendungszweck` (wie auf der Rechnung vorgegeben, max. 140 Zeichen; leer →
+„Rechnung <Nr.> <Titel>“, `ueberweisungsZweck()` in `shared/utils/kasse.ts`). Keine Spende, kein Eigenbeleg, die
+Rechnung als Beleg ist Pflicht. Einreichen dürfen alle Mitglieder (Vereinsheim, Kasse → „+ Auslage oder Rechnung“)
+und Leute ohne Konto über Auslagen-Links (das Formular fragt „Auslage oder Rechnung?“). Ablauf wie bei Auslagen:
+Genehmigen (Vier-Augen-Grenze gilt) → Bezahlen per GiroCode, bar oder Bank-Überweisung mit pushTAN – jede Rechnung
+als **eigener** Bank-Auftrag (eigener Verwendungszweck), nie mit anderen an dieselbe IBAN zusammengefasst → Buchung
+„Rechnung <Nr.> <Rechnungssteller*in>: <Titel>“ mit `auslage` → Abgleich mit dem Kontoumsatz wie bei Auslagen
+(`ordneAuslagenZu()`). Fälligkeit wird nur angezeigt: in der Kasse (Reiter „Auslagen & Rechnungen“) stehen in
+„Offen“ Rechnungen, die in höchstens 3 Tagen fällig oder überfällig sind, oben und markiert; Übersicht → „Zu tun“
+und die Dashboard-Kachel „Kasse“ zählen sie (`faelligkeit()`).
+
 Projekt-Felder an `auslagen`: `projekt` (M2O → `projekte`), `einreicher_name`, `einreicher_email`,
 `extern_id`, `projekt_freigabe` – die letzten vier setzt die Projekt-Schnittstelle
 (`/api/projekte/auslagen`, Anleitung `docs/projekt-schnittstelle.md`). Der **Server** darf Auslagen
@@ -641,6 +654,10 @@ je Browser.
 Rundmail an Vereine.
 Bis das Skript gelaufen ist, liest die Website Termine ohne diese Felder (keine Wunschliste) und das Vereinsheim
 blendet sie im Formular aus.
+**Neu am 21.12.2026 (noch ausführen!):** Rechnungen – Felder `auslagen.art` (`auslage` · `rechnung`),
+`rechnungsnummer`, `faellig_am`, `verwendungszweck`; Mitglied darf sie anlegen/ändern (eigene, eingereicht), Server darf
+sie beim Anlegen über Auslagen-Links setzen und `art`/`faellig_am` lesen. **Vor dem Deploy ausführen** – die Kasse
+fragt die Felder ab.
 **Neu am 21.12.2026 (ausgeführt am 21.12.2026):** Auslagen-Links – Collection `auslagen_links` (Server: lesen; Mitglied:
 anlegen, lesen, ändern; Vorstand: alles), Felder `auslagen.link` + `geraet_hash`; Server darf Auslagen jetzt mit
 Projekt **oder** Link anlegen/lesen (Filter angeglichen), zusätzlich `termin`, `link`, `geraet_hash` beim Anlegen.

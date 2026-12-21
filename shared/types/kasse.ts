@@ -29,6 +29,13 @@ export interface KasseAuslage {
   projekt_freigabe: string | null
   /** über einen Auslagen-Link eingereicht (/auslage/:schluessel) */
   link?: { name: string } | null
+  /** `rechnung`: der Verein bezahlt direkt an kontoinhaber_in/iban (Rechnungsstellerin), keine Spende */
+  art?: 'auslage' | 'rechnung' | null
+  rechnungsnummer?: string | null
+  /** Zahlungsziel (ISO-Datum) */
+  faellig_am?: string | null
+  /** wie auf der Rechnung vorgegeben – geht so in die Überweisung */
+  verwendungszweck?: string | null
 }
 
 /** Projekt in Trägerschaft des Vereins mit eigenem Topf (z.B. DPAT) */
@@ -110,7 +117,8 @@ export interface KasseUeberblick {
   toepfe: KasseTopf[]
   /** gerade automatisch gebuchte Einzahlungen (Projekte mit „automatisch buchen“) */
   einsortiert: number
-  offeneAuslagen: { anzahl: number, summe: number, zuGenehmigen: number }
+  /** Auslagen und Rechnungen; faellig = Rechnungen in höchstens 3 Tagen fällig, ueberfaellig = schon drüber */
+  offeneAuslagen: { anzahl: number, summe: number, zuGenehmigen: number, faellig?: number, ueberfaellig?: number }
   umsaetzeOffen: number
   auftraege: KasseAuftrag[]
   uebernommen: number
@@ -166,4 +174,6 @@ export interface AuslageStand {
   als_spende: boolean | null
   spende_betrag: string | number | null
   grund: string | null
+  art?: 'auslage' | 'rechnung' | null
+  faellig_am?: string | null
 }

@@ -154,12 +154,13 @@ export const projektKategorie = (p: { kategorie_einnahme?: string | null }) => (
 
 // ---------- Aufwandsspende (ganz oder teilweise) ----------
 
-type AuslageBetraege = { betrag: string | number | null, als_spende?: boolean | null, spende_betrag?: string | number | null }
+type AuslageBetraege = { betrag: string | number | null, als_spende?: boolean | null, spende_betrag?: string | number | null, art?: string | null }
 const cent = (n: number) => Math.round(n * 100) / 100
 
 /** Gespendeter Teil einer Auslage: alles bei als_spende, sonst spende_betrag (Teilspende), sonst 0 */
 export function spendeTeil(a: AuslageBetraege): number {
   const betrag = Math.abs(Number(a.betrag) || 0)
+  if (a.art === 'rechnung') return 0
   if (a.als_spende) return cent(betrag)
   const s = Number(a.spende_betrag) || 0
   return s > 0 && s < betrag ? cent(s) : 0
@@ -167,3 +168,34 @@ export function spendeTeil(a: AuslageBetraege): number {
 
 /** Was tatsächlich erstattet wird (Betrag minus gespendeter Teil) */
 export const erstattung = (a: AuslageBetraege) => cent(Math.abs(Number(a.betrag) || 0) - spendeTeil(a))
+
+// ---------- Rechnungen (Verein bezahlt direkt an die Rechnungsstellerin) ----------
+// Rechnungen sind `auslagen` mit `art = 'rechnung'`: kontoinhaber_in + iban gehören der
+// Rechnungsstellerin, dazu Rechnungsnummer, Fälligkeit und Verwendungszweck. Keine Spende.
+
+type RechnungTeile = { art?: string | null, titel: string, rechnungsnummer?: string | null, verwendungszweck?: string | null }
+
+export const istRechnung = (a: { art?: string | null }) => a.art === 'rechnung'
+
+/** Verwendungszweck der Überweisung: bei Rechnungen wie vorgegeben (sonst Rechnungsnummer + Titel) */
+export function ueberweisungsZweck(a: RechnungTeile): string {
+  if (!istRechnung(a)) return `Erstattung Auslage ${a.titel}`.slice(0, 140)
+  const vorgegeben = (a.verwendungszweck ?? '').replace(/\s+/g, ' ').trim()
+  if (vorgegeben) return vorgegeben.slice(0, 140)
+  return (a.rechnungsnummer ? `Rechnung ${a.rechnungsnummer.trim()} ${a.titel}` : `Rechnung ${a.titel}`).slice(0, 140)
+}
+
+/** Wie dringend eine offene Rechnung ist: überfällig, in höchstens 3 Tagen fällig – sonst null */
+export function faelligkeit(a: { art?: string | null, status?: string | null, faellig_am?: string | null }, heute: string): { stufe: 'ueberfaellig' | 'bald', tage: number } | null {
+  if (!istRechnung(a) || !a.faellig_am || !['eingereicht', 'genehmigt'].includes(a.status ?? '')) return null
+  const tage = Math.round((Date.parse(a.faellig_am.slice(0, 10)) - Date.parse(heute)) / 86_400_000)
+  if (tage < 0) return { stufe: 'ueberfaellig', tage }
+  if (tage <= 3) return { stufe: 'bald', tage }
+  return null
+}
+
+/** „überfällig seit 2 Tagen“, „heute fällig“, „fällig in 3 Tagen“ */
+export function rechnungFaelligText(f: { stufe: 'ueberfaellig' | 'bald', tage: number }): string {
+  if (f.stufe === 'ueberfaellig') return f.tage === -1 ? 'seit gestern überfällig' : `seit ${-f.tage} Tagen überfällig`
+  return f.tage === 0 ? 'heute fällig' : f.tage === 1 ? 'morgen fällig' : `fällig in ${f.tage} Tagen`
+}
