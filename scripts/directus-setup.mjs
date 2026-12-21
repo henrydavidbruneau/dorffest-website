@@ -960,6 +960,9 @@ const COLLECTIONS = [
       email('einreicher_email', { note: 'bei Einreichung über eine Projekt-Schnittstelle' }),
       str('extern_id', { width: 'half', max: 64, note: 'Kennung im System des Projekts (z.B. DPAT-Hinterzimmer)' }),
       str('projekt_freigabe', { width: 'half', max: 160, note: 'vom Projekt inhaltlich freigegeben von …' }),
+      // Auslagen-Links (/auslage/:schluessel): auch ohne Konto für einen Termin einreichen
+      m2o('link', 'auslagen_links', { note: 'über diesen Auslagen-Link eingereicht', template: '{{name}}' }),
+      str('geraet_hash', { max: 64, note: 'Hash des Geräte-Codes: nur dieser Browser sieht den Stand auf der Link-Seite' }),
       ...systemFields(),
     ],
     relations: [
@@ -969,6 +972,7 @@ const COLLECTIONS = [
       { field: 'ausgezahlt_von', related_collection: 'directus_users', schema: { on_delete: 'SET NULL' } },
       { field: 'buchung', related_collection: 'buchungen', schema: { on_delete: 'SET NULL' } },
       { field: 'bank_auftrag', related_collection: 'bank_auftraege', schema: { on_delete: 'SET NULL' } },
+      { field: 'link', related_collection: 'auslagen_links', schema: { on_delete: 'SET NULL' } },
     ],
   },
   {
@@ -983,6 +987,25 @@ const COLLECTIONS = [
     relations: [
       { field: 'auslagen_id', related_collection: 'auslagen', meta: { one_field: 'belege', junction_field: 'directus_files_id', sort_field: null }, schema: { on_delete: 'CASCADE' } },
       { field: 'directus_files_id', related_collection: 'directus_files', meta: { junction_field: 'auslagen_id' }, schema: { on_delete: 'SET NULL' } },
+    ],
+  },
+  {
+    collection: 'auslagen_links',
+    meta: { icon: 'link', note: 'Links /auslage/:schluessel: Auslagen für einen Termin einreichen, auch ohne Konto. Erstellt im Vereinsheim (Termin → ⋯ → Auslagen-Link).', display_template: '{{name}}' },
+    fields: [
+      idField(),
+      statusField([['aktiv', 'Aktiv'], ['widerrufen', 'Widerrufen']], 'aktiv'),
+      str('schluessel', { required: true, unique: true, max: 64, note: 'Zufällig, ≥ 24 Zeichen' }),
+      str('name', { required: true, width: 'half', max: 120, note: 'Wofür (z.B. „Dorffest 2027“)' }),
+      m2o('termin', 'termine', { note: 'Auslagen werden diesem Termin zugeordnet', template: '{{titel}}' }),
+      m2o('projekt', 'projekte', { note: 'Projekt/Topf (leer = Verein allgemein)', template: '{{name}}' }),
+      date('gueltig_bis', { note: 'Leer = unbegrenzt' }),
+      text('notiz', { note: 'Intern' }),
+      ...systemFields(),
+    ],
+    relations: [
+      { field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } },
+      { field: 'projekt', related_collection: 'projekte', schema: { on_delete: 'SET NULL' } },
     ],
   },
   {
@@ -1310,8 +1333,10 @@ const PERMISSIONS = {
     // Projekt-Schnittstelle (/api/projekte/auslagen): Projekt am Schlüssel erkennen, Auslagen anlegen
     // und ihren Status zurückmelden – nur Auslagen mit Projekt, nur die nötigen Felder
     { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status', 'api_schluessel_hash', 'webhook_url'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'spende_betrag', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe'], validation: { projekt: { _nnull: true } } },
-    { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created'], permissions: { projekt: { _nnull: true } } },
+    // … und über Auslagen-Links (/auslage/:schluessel) ohne Konto: dann mit `link` statt Projekt
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'notiz', 'kontoinhaber_in', 'iban', 'als_spende', 'spende_betrag', 'belege', 'projekt', 'einreicher_name', 'einreicher_email', 'extern_id', 'projekt_freigabe', 'termin', 'link', 'geraet_hash'], validation: { _or: [{ projekt: { _nnull: true } }, { link: { _nnull: true } }] }, aktualisieren: true },
+    { collection: 'auslagen', action: 'read', fields: ['id', 'status', 'titel', 'betrag', 'grund', 'ausgezahlt_am', 'projekt', 'extern_id', 'date_created', 'datum', 'als_spende', 'spende_betrag', 'link', 'geraet_hash'], permissions: { _or: [{ projekt: { _nnull: true } }, { link: { _nnull: true } }] }, aktualisieren: true },
+    { collection: 'auslagen_links', action: 'read', fields: ['id', 'status', 'schluessel', 'name', 'termin', 'projekt', 'gueltig_bis'] },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },
     // Beim Verknüpfen der Belege liest Directus die Junction mit (auch beim Anlegen) – nur IDs, nichts Persönliches
     { collection: 'auslagen_belege', action: 'read', fields: ['id', 'auslagen_id', 'directus_files_id'] },
@@ -1357,7 +1382,9 @@ const PERMISSIONS = {
     ...all('plenum_erinnerungen', ['read', 'delete']),
     // Erinnerungen verschicken: „nur das nächste“ danach abmelden, Versand vermerken
     { collection: 'plenum_erinnerungen', action: 'update', fields: ['abgemeldet_am', 'zuletzt_erinnert_am'] },
-    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'spende_betrag', 'projekt'] },
+    { collection: 'auslagen', action: 'create', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'spende_betrag', 'projekt', 'link'] },
+    // Auslagen-Links: alle Mitglieder erstellen und widerrufen (Termin → ⋯ → Auslagen-Link)
+    ...all('auslagen_links', ['create', 'read', 'update']),
     { collection: 'auslagen', action: 'read', fields: ['*'], permissions: OWN },
     { collection: 'auslagen', action: 'update', fields: ['titel', 'betrag', 'datum', 'termin', 'belege', 'kontoinhaber_in', 'iban', 'notiz', 'als_spende', 'spende_betrag', 'projekt'], permissions: { _and: [OWN, { status: { _eq: 'eingereicht' } }] } },
     { collection: 'auslagen_belege', action: 'create', fields: ['*'] },

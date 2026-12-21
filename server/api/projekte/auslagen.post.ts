@@ -4,14 +4,6 @@
 // spende_betrag = Teilspende in € (größer 0, kleiner betrag): Rest wird erstattet, der Teil als Aufwandsspende verbucht.
 // Gleiche extern_id nochmal = keine zweite Auslage, Antwort mit der vorhandenen (sicher bei Wiederholungen).
 // Belege: JPG/PNG/WebP/PDF, zusammen bis ca. 4 MB (Netlify). Anleitung: docs/projekt-schnittstelle.md
-const TYPEN: Record<string, (d: Uint8Array) => boolean> = {
-  'application/pdf': d => d[0] === 0x25 && d[1] === 0x50 && d[2] === 0x44 && d[3] === 0x46,
-  'image/jpeg': d => d[0] === 0xFF && d[1] === 0xD8 && d[2] === 0xFF,
-  'image/png': d => d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4E && d[3] === 0x47,
-  'image/webp': d => d[8] === 0x57 && d[9] === 0x45 && d[10] === 0x42 && d[11] === 0x50,
-}
-const BELEGE_MAX = 4_200_000
-
 export default defineEventHandler(async (event) => {
   const projekt = await projektAusSchluessel(event)
   if (!(getRequestHeader(event, 'content-type') ?? '').startsWith('multipart/form-data')) throw fail(415, 'format', 'Bitte als multipart/form-data schicken (Feld „daten“ + Dateien „beleg“).')
@@ -47,18 +39,9 @@ export default defineEventHandler(async (event) => {
   if (!alsSpende && !(spendeRoh >= 0 && spendeRoh < betrag)) throw fail(400, 'spende_betrag', 'spende_betrag muss zwischen 0 und dem Betrag liegen (alles spenden: als_spende: true).')
   const spendeBetrag = alsSpende ? null : spendeRoh || null
   if (!alsSpende && !ibanGueltig(iban)) throw fail(400, 'iban', 'Für die Erstattung braucht es eine gültige IBAN (oder als_spende: true).')
-  if (dateien.length > 6) throw fail(400, 'beleg', 'Höchstens 6 Belege.')
-  if (dateien.reduce((s, f) => s + f.data.length, 0) > BELEGE_MAX) throw fail(413, 'beleg', 'Belege zusammen höchstens ca. 4 MB – Fotos bitte vorher verkleinern.')
-  for (const f of dateien) {
-    if (!TYPEN[f.type ?? '']?.(f.data)) throw fail(400, 'beleg', `„${f.filename}“: nur JPG, PNG, WebP oder PDF.`)
-  }
+  pruefeBelegDateien(dateien)
 
-  const ordner = await belegOrdnerId()
-  const ids: string[] = []
-  for (const f of dateien) {
-    const dateiname = f.filename!.replace(/[^\wäöüÄÖÜß.-]+/g, '_').slice(0, 100)
-    ids.push((await directusDateiHochladen({ daten: f.data, typ: f.type!, name: dateiname }, { ...(ordner ? { folder: ordner } : {}), title: `${projekt.name}: ${titel}` })).id)
-  }
+  const ids = await belegeHochladenServer(dateien, `${projekt.name}: ${titel}`)
   await directusServer('/items/auslagen', {
     method: 'POST',
     body: {

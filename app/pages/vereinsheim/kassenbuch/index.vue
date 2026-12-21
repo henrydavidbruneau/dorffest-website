@@ -26,7 +26,7 @@ const { data, refresh } = useAsyncData('vh-kassenbuch', async () => {
   const [auslagen, termine, mitglieder, projekte] = await Promise.all([
     vh.liste<KasseAuslage>('auslagen', {
       // Buchung und Bankauftrag darf nur die Kasse lesen
-      fields: `id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
+      fields: `id,status,titel,betrag,datum,notiz,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,grund,ausgezahlt_am,${kasse ? 'bank_auftrag.id,bank_auftrag.status,buchung.belegnummer,' : ''}termin.titel,genehmigt_von.first_name,projekt,einreicher_name,einreicher_email,projekt_freigabe,link.name,user_created.id,user_created.first_name,user_created.last_name,belege.directus_files_id.id,belege.directus_files_id.filename_download`,
       sort: '-datum,-id',
     }).then(l => kasse ? l : l.map(a => ({ ...a, bank_auftrag: null, buchung: null }))).catch(() => vh.liste<KasseAuslage>('auslagen', {
       // ältere Directus-Stände ohne die neuen Felder (directus-setup.mjs noch nicht gelaufen)

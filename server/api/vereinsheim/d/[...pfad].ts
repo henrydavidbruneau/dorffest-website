@@ -4,7 +4,7 @@
 const COLLECTIONS = new Set([
   'termine', 'anmeldungen', 'beitraege', 'wuensche', 'wunsch_stimmen', 'lieder', 'termin_rundmails', 'nacheinlass', 'verteiler', 'verteiler_mails', 'ressorts', 'ausgaben', 'artikel',
   'kleinanzeigen', 'leserbriefe', 'gastbeitrag_einladungen', 'gastbeitraege', 'stimmen', 'faq', 'ideen',
-  'vorschlaege', 'plenum_erinnerungen', 'mitgliedsantraege', 'mitglieder', 'auslagen', 'auslagen_belege', 'verein',
+  'vorschlaege', 'plenum_erinnerungen', 'mitgliedsantraege', 'mitglieder', 'auslagen', 'auslagen_belege', 'auslagen_links', 'verein',
   'kasse', 'projekte', 'buchungen', 'buchungen_belege', 'bank_umsaetze', 'bank_auftraege', 'rundbriefe', 'post_markierungen',
   'kontakte', 'inventar', 'planungen', 'planung_punkte', 'planung_punkte_personen', 'planung_kommentare', 'planung_material',
   'planung_treffen', 'planung_treffen_optionen', 'planung_treffen_stimmen', 'planung_to', 'planung_schichten', 'planung_helfende',

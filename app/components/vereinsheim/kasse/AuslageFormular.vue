@@ -2,12 +2,26 @@
 // Auslage einreichen (alle Mitglieder): Wofür, Betrag, Datum, Beleg (Kamera oder Datei),
 // Bankverbindung aus dem Profil vorausgefüllt (und dort gemerkt), optional ganz oder teilweise spenden (Stufen oder eigener Prozentwert).
 // Kassenzettel verloren? Dann entsteht aus ein paar Angaben ein Eigenbeleg (PDF, app/utils/eigenbeleg.ts).
-const props = defineProps<{ termine: Record<string, string>, projekte?: Record<string, string> }>()
-const emit = defineEmits<{ fertig: [], abbrechen: [] }>()
+// Mit `link` auf der Seite /auslage/:schluessel: Termin und Projekt kommen vom Link. Angemeldet geht die
+// Auslage wie gewohnt über das Vereinsheim (eigene Kasse, Push), sonst ohne Konto an /api/auslage/:schluessel
+// (mit Name, Mail, Honeypot, Turnstile) – dann kommt ein Geräte-Code zurück, damit die Seite den Stand zeigt.
+import type { AuslagenLinkOeffentlich } from '#shared/types/kasse'
+
+const props = defineProps<{ termine: Record<string, string>, projekte?: Record<string, string>, link?: AuslagenLinkOeffentlich & { schluessel: string } }>()
+const emit = defineEmits<{ fertig: [code?: string], abbrechen: [] }>()
 
 const { ich, laden } = useVereinsheimIch()
-const { zeige, fehler } = useVereinsheimMeldung()
+const { zeige, fehler: meldeFehler } = useVereinsheimMeldung()
 const route = useRoute()
+// ohne Konto über einen Auslagen-Link
+const ohneKonto = computed(() => !!props.link && !ich.value)
+// Auf der Link-Seite gibt es keine Vereinsheim-Meldungen – Fehler stehen dort direkt am Knopf
+const fehlerText = ref('')
+function fehler(e: unknown) {
+  fehlerText.value = props.link ? vhFehlertext(e) : ''
+  meldeFehler(e)
+}
+const extern = reactive({ name: '', email: '', website: '', turnstile: '' })
 
 // Vorausfüllen aus der Adresse (z.B. „Auslage einreichen“ an gekauftem Material in der Planung)
 const ausAdresse = (k: string) => (typeof route.query[k] === 'string' ? route.query[k] as string : '')
@@ -15,9 +29,9 @@ const leer = (start = false) => ({
   titel: start ? ausAdresse('titel').slice(0, 160) : '',
   betrag: (start ? ausAdresse('betrag') : '') as string | number,
   datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }),
-  termin: start && ausAdresse('termin') in props.termine ? ausAdresse('termin') : '',
-  projekt: '',
-  kontoinhaber_in: ich.value?.kontoinhaber_in || [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' '),
+  termin: props.link?.termin ? String(props.link.termin) : start && ausAdresse('termin') in props.termine ? ausAdresse('termin') : '',
+  projekt: props.link?.projekt ? String(props.link.projekt) : '',
+  kontoinhaber_in: ich.value?.kontoinhaber_in || [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' ') || extern.name,
   iban: ibanLesbar(ich.value?.iban),
   notiz: '',
   spende: 0,
@@ -43,9 +57,44 @@ const spendeEuro = computed(() => Math.round(betragZahl.value * anteil.value) / 
 const zurueckEuro = computed(() => Math.round((betragZahl.value - spendeEuro.value) * 100) / 100)
 const alles = computed(() => anteil.value >= 100)
 
+// Name aus dem Konto übernehmen, sobald es geladen ist (Link-Seite: Anmeldung kommt evtl. erst später)
+watch(ich, (i) => {
+  if (i && !neu.kontoinhaber_in) neu.kontoinhaber_in = i.kontoinhaber_in || [i.first_name, i.last_name].filter(Boolean).join(' ')
+  if (i && !neu.iban) neu.iban = ibanLesbar(i.iban)
+})
+watch(() => extern.name, (n, alt) => {
+  if (ohneKonto.value && (!neu.kontoinhaber_in || neu.kontoinhaber_in === alt)) neu.kontoinhaber_in = n
+})
+
+/** Ohne Konto: alles in einer Anfrage an den Server (Fotos vorher verkleinern) */
+async function einreichenOhneKonto(betrag: number, dateien: File[]) {
+  const form = new FormData()
+  const felder: Record<string, string> = {
+    titel: neu.titel.trim(), betrag: String(betrag), datum: neu.datum, name: extern.name.trim(), email: extern.email.trim(),
+    kontoinhaber_in: neu.kontoinhaber_in.trim(), iban: ibanNormal(neu.iban), notiz: neu.notiz.trim(),
+    als_spende: String(alles.value), spende_betrag: !alles.value && spendeEuro.value > 0 ? String(spendeEuro.value) : '',
+    website: extern.website, turnstile: extern.turnstile,
+  }
+  for (const [k, v] of Object.entries(felder)) form.append(k, v)
+  for (const d of dateien) {
+    const foto = d.type.startsWith('image/')
+    const datei = foto ? await fotoVerkleinern(d, 2000) : d
+    form.append('beleg', datei, foto ? d.name.replace(/\.\w+$/, '') + '.jpg' : d.name)
+  }
+  try {
+    const antwort = await $fetch<{ code: string }>(`/api/auslage/${encodeURIComponent(props.link!.schluessel)}`, { method: 'POST', body: form })
+    return antwort.code
+  }
+  finally {
+    turnstileZuruecksetzen()
+  }
+}
+
 async function einreichen() {
+  fehlerText.value = ''
   const betrag = Number(String(neu.betrag).replace(',', '.'))
   if (!neu.titel.trim() || !(betrag > 0) || !neu.datum) return fehler({ statusMessage: 'Bitte ausfüllen: Wofür, Betrag und Datum.' })
+  if (ohneKonto.value && (!extern.name.trim() || !extern.email.trim())) return fehler({ statusMessage: 'Bitte gib deinen Namen und deine E-Mail-Adresse an.' })
   if (!alles.value && (!neu.kontoinhaber_in.trim() || !ibanGueltig(neu.iban))) return fehler({ statusMessage: 'Für die Erstattung brauchen wir Kontoinhaber*in und eine gültige IBAN.' })
   if (verloren.value) {
     if (!eigen.empfaenger.trim() || !eigen.gegenstand.trim() || !eigen.grund.trim()) return fehler({ statusMessage: 'Für den Eigenbeleg bitte ausfüllen: wo gekauft, was genau und warum es keinen Beleg gibt.' })
@@ -60,40 +109,49 @@ async function einreichen() {
       dateien.unshift(await eigenbelegPdf({
         datum: neu.datum, betrag, empfaenger: eigen.empfaenger.trim(), gegenstand: eigen.gegenstand.trim(),
         zweck: termin ? `${neu.titel.trim()} (${termin})` : neu.titel.trim(), grund: eigen.grund.trim(),
-        name: [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' ') || neu.kontoinhaber_in || 'unbekannt',
-        kennung: ich.value?.benutzername || echteMail(ich.value?.email) || ich.value?.id || '?',
+        name: ohneKonto.value ? extern.name.trim() : [ich.value?.first_name, ich.value?.last_name].filter(Boolean).join(' ') || neu.kontoinhaber_in || 'unbekannt',
+        kennung: ohneKonto.value ? extern.email.trim() : ich.value?.benutzername || echteMail(ich.value?.email) || ich.value?.id || '?',
       }))
     }
-    const ids = await belegeHochladen(dateien)
-    await vh.anlegen('auslagen', {
-      titel: neu.titel.trim(),
-      betrag,
-      datum: neu.datum,
-      termin: neu.termin ? Number(neu.termin) : null,
-      ...(neu.projekt ? { projekt: Number(neu.projekt) } : {}),
-      kontoinhaber_in: neu.kontoinhaber_in.trim() || null,
-      iban: ibanNormal(neu.iban) || null,
-      notiz: neu.notiz.trim() || null,
-      als_spende: alles.value,
-      spende_betrag: !alles.value && spendeEuro.value > 0 ? spendeEuro.value : null,
-      belege: ids.map(id => ({ directus_files_id: id })),
-    })
-    // Bankverbindung fürs nächste Mal merken
-    const iban = ibanNormal(neu.iban)
-    if (merken.value && iban && (iban !== ich.value?.iban || neu.kontoinhaber_in.trim() !== (ich.value?.kontoinhaber_in ?? ''))) {
-      await $fetch('/api/vereinsheim/konto', { method: 'PATCH', body: { kontoinhaber_in: neu.kontoinhaber_in, iban } }).then(laden).catch(() => {})
-    }
+    let code: string | undefined
+    if (ohneKonto.value) code = await einreichenOhneKonto(betrag, dateien)
+    else await einreichenMitKonto(betrag, dateien)
     zeige(anteil.value > 0 ? 'Eingereicht – danke für die Spende!' : 'Eingereicht! Die Kasse kümmert sich.')
-    Object.assign(neu, leer())
+    // ohne Konto: Bankverbindung für die nächste Auslage stehen lassen
+    const bank = { kontoinhaber_in: neu.kontoinhaber_in, iban: neu.iban }
+    Object.assign(neu, leer(), ohneKonto.value ? bank : {})
     Object.assign(eigen, { empfaenger: '', gegenstand: '', grund: 'Kassenzettel verloren', versichert: false })
     verloren.value = false
     belege.value = []
-    emit('fertig')
+    emit('fertig', code)
   }
   catch (e) {
     fehler(e)
   }
   sendet.value = false
+}
+
+async function einreichenMitKonto(betrag: number, dateien: File[]) {
+  const ids = await belegeHochladen(dateien)
+  await vh.anlegen('auslagen', {
+    titel: neu.titel.trim(),
+    betrag,
+    datum: neu.datum,
+    termin: neu.termin ? Number(neu.termin) : null,
+    ...(neu.projekt ? { projekt: Number(neu.projekt) } : {}),
+    ...(props.link ? { link: props.link.id } : {}),
+    kontoinhaber_in: neu.kontoinhaber_in.trim() || null,
+    iban: ibanNormal(neu.iban) || null,
+    notiz: neu.notiz.trim() || null,
+    als_spende: alles.value,
+    spende_betrag: !alles.value && spendeEuro.value > 0 ? spendeEuro.value : null,
+    belege: ids.map(id => ({ directus_files_id: id })),
+  })
+  // Bankverbindung fürs nächste Mal merken
+  const iban = ibanNormal(neu.iban)
+  if (merken.value && iban && (iban !== ich.value?.iban || neu.kontoinhaber_in.trim() !== (ich.value?.kontoinhaber_in ?? ''))) {
+    await $fetch('/api/vereinsheim/konto', { method: 'PATCH', body: { kontoinhaber_in: neu.kontoinhaber_in, iban } }).then(laden).catch(() => {})
+  }
 }
 </script>
 
@@ -102,13 +160,17 @@ async function einreichen() {
     <h2>Auslage einreichen</h2>
     <p>Du hast etwas für den Verein bezahlt? Trag es ein und mach ein Foto vom Kassenbon – wir überweisen es dir zurück.</p>
     <form @submit.prevent="einreichen">
+      <div v-if="ohneKonto" class="auslage-neu__reihe">
+        <BasisFeld v-model="extern.name" label="Dein Name" name="name" autocomplete="name" required :maxlength="120" />
+        <BasisFeld v-model="extern.email" label="Deine E-Mail" name="email" type="email" autocomplete="email" required hinweis="Für Rückfragen und damit du erfährst, wann das Geld kommt." />
+      </div>
       <BasisFeld v-model="neu.titel" label="Wofür?" name="titel" required :maxlength="160" placeholder="z.B. Getränke fürs Plenum" />
       <div class="auslage-neu__reihe">
         <BasisFeld v-model="neu.betrag" label="Betrag (€)" name="betrag" type="number" step="0.01" :min="0.01" required />
         <BasisFeld v-model="neu.datum" label="Datum der Ausgabe" name="datum" type="date" required />
       </div>
-      <BasisFeld v-model="neu.termin" label="Für welchen Termin? (optional)" name="termin" :optionen="terminOptionen" />
-      <BasisFeld v-if="projekte && Object.keys(projekte).length" v-model="neu.projekt" label="Für welches Projekt?" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" />
+      <BasisFeld v-if="!link" v-model="neu.termin" label="Für welchen Termin? (optional)" name="termin" :optionen="terminOptionen" />
+      <BasisFeld v-if="!link && projekte && Object.keys(projekte).length" v-model="neu.projekt" label="Für welches Projekt?" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" />
       <VereinsheimBelegFeld v-model="belege" :label="verloren ? 'Zahlungsnachweis (optional)' : 'Beleg'" :hinweis="verloren ? 'z.B. Screenshot der Kartenzahlung' : 'Foto vom Kassenbon oder PDF'" />
 
       <label class="auslage-neu__haken">
@@ -151,14 +213,21 @@ async function einreichen() {
           <BasisFeld v-model="neu.kontoinhaber_in" label="Kontoinhaber*in" name="kontoinhaber_in" autocomplete="name" required />
           <BasisFeld v-model="neu.iban" label="IBAN" name="iban" autocomplete="off" required :hinweis="ibanFalsch ? 'Diese IBAN stimmt nicht – bitte prüfen.' : undefined" />
         </div>
-        <label class="auslage-neu__merken">
+        <label v-if="!ohneKonto" class="auslage-neu__merken">
           <input v-model="merken" type="checkbox"> Bankverbindung in meinem Profil merken
         </label>
       </template>
-      <BasisFeld v-model="neu.notiz" label="Notiz (optional)" name="notiz" mehrzeilig :zeilen="2" />
+      <BasisFeld v-model="neu.notiz" label="Notiz" name="notiz" mehrzeilig :zeilen="2" />
+      <template v-if="ohneKonto">
+        <div class="nur-screenreader" aria-hidden="true">
+          <label>Website <input v-model="extern.website" type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <BasisTurnstile v-model="extern.turnstile" />
+      </template>
+      <p v-if="fehlerText" class="auslage-neu__fehler" role="alert">{{ fehlerText }}</p>
       <div class="auslage-neu__knoepfe">
         <BasisKnopf type="submit" :disabled="sendet">{{ sendet ? 'Wird eingereicht …' : 'Einreichen' }}</BasisKnopf>
-        <button type="button" class="auslage-neu__weg" @click="emit('abbrechen')">Doch nicht</button>
+        <button v-if="!link" type="button" class="auslage-neu__weg" @click="emit('abbrechen')">Doch nicht</button>
       </div>
     </form>
   </div>
@@ -179,6 +248,7 @@ async function einreichen() {
 .auslage-neu__reihe {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  align-items: start;
   gap: var(--abstand-m);
 }
 
@@ -276,6 +346,12 @@ async function einreichen() {
   margin: 0;
   color: var(--vh-gedaempft);
   font-size: var(--groesse-xs);
+}
+
+.auslage-neu__fehler {
+  margin: 0;
+  color: #b3261e;
+  font-weight: 500;
 }
 
 .auslage-neu__knoepfe {

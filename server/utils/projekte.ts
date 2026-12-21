@@ -65,3 +65,34 @@ export async function belegOrdnerId(): Promise<string | null> {
   }
   return belegOrdner
 }
+
+// Belege, die mit dem Server-Token hochgeladen werden (Projekt-Schnittstelle, Auslagen-Links ohne Konto).
+// Dateityp an den ersten Bytes prüfen, nicht nur an der Angabe des Absenders.
+const BELEG_TYPEN: Record<string, (d: Uint8Array) => boolean> = {
+  'application/pdf': d => d[0] === 0x25 && d[1] === 0x50 && d[2] === 0x44 && d[3] === 0x46,
+  'image/jpeg': d => d[0] === 0xFF && d[1] === 0xD8 && d[2] === 0xFF,
+  'image/png': d => d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4E && d[3] === 0x47,
+  'image/webp': d => d[8] === 0x57 && d[9] === 0x45 && d[10] === 0x42 && d[11] === 0x50,
+}
+const BELEGE_MAX = 4_200_000 // Netlify nimmt je Anfrage höchstens ca. 6 MB
+
+type BelegTeil = { filename?: string, type?: string, data: Uint8Array }
+
+export function pruefeBelegDateien(dateien: BelegTeil[]) {
+  if (dateien.length > 6) throw fail(400, 'beleg', 'Höchstens 6 Belege.')
+  if (dateien.reduce((s, f) => s + f.data.length, 0) > BELEGE_MAX) throw fail(413, 'beleg', 'Belege zusammen höchstens ca. 4 MB – Fotos bitte vorher verkleinern.')
+  for (const f of dateien) {
+    if (!BELEG_TYPEN[f.type ?? '']?.(f.data)) throw fail(400, 'beleg', `„${f.filename}“: nur JPG, PNG, WebP oder PDF.`)
+  }
+}
+
+/** In den Ordner `belege` hochladen (vorher pruefeBelegDateien); liefert die Datei-IDs */
+export async function belegeHochladenServer(dateien: BelegTeil[], titel: string): Promise<string[]> {
+  const ordner = await belegOrdnerId()
+  const ids: string[] = []
+  for (const f of dateien) {
+    const dateiname = (f.filename ?? 'beleg').replace(/[^\wäöüÄÖÜß.-]+/g, '_').slice(0, 100)
+    ids.push((await directusDateiHochladen({ daten: f.data, typ: f.type!, name: dateiname }, { ...(ordner ? { folder: ordner } : {}), title: titel.slice(0, 200) })).id)
+  }
+  return ids
+}

@@ -71,7 +71,8 @@ in Konfigurationen immer Punycode), Directus 12.5.0, Lizenz: Open Innovation Gra
 | `push_abos` | Geräte mit Push-Benachrichtigungen | read, delete | create, read/delete **eigene** | alles (`post` setzen) |
 | `mitgliedsantraege` | Anträge von `/mitglied-werden` | create | – | alles |
 | `mitglieder` | Mitgliederliste | – | – | alles |
-| `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen einreichen | – | create, read/update **eigene** | alles |
+| `auslagen` (+ `auslagen_belege`) | Finanzen: Auslagen einreichen | create/read nur mit Projekt oder Auslagen-Link | create, read/update **eigene** | alles |
+| `auslagen_links` | Links `/auslage/:schluessel` (Auslagen für einen Termin, auch ohne Konto) | read | create, read, update | alles |
 | `kasse` (Singleton) | Kassen-Einstellungen, Kontostand, Bank-Status | – | – | alles (Bank: Kontostand/Status schreiben) |
 | `projekte` | Projekte in Trägerschaft des Vereins (eigener Topf, z.B. DPAT) | read (Schlüssel-Hash, Webhook) | read (`id`, `name`, `slug`, `status`) | alles |
 | `buchungen` (+ `buchungen_belege`) | Kassenbuch | – | – | create, read; update nur Belege/Notiz/Kontoumsatz/storniert; **kein delete** |
@@ -474,6 +475,35 @@ Projekt-Felder an `auslagen`: `projekt` (M2O → `projekte`), `einreicher_name`,
 nur **mit** Projekt anlegen und nur solche lesen (Status zurückmelden), Belege in den Ordner `belege`
 hochladen und Ordner lesen. Auch `buchungen` haben `projekt`.
 
+### Auslagen-Links (`auslagen_links`)
+
+Für eine Veranstaltung Belege sammeln, auch von Leuten ohne Konto: Ein Mitglied erstellt im Vereinsheim
+(Termine → ⋯ → **Auslagen-Link**, `/vereinsheim/termine/:id/auslagen`) einen Link `/auslage/:schluessel` und
+gibt ihn weiter (darf in eine Gruppe).
+
+| Feld | Typ | Hinweis |
+|---|---|---|
+| `status` | `aktiv` · `widerrufen` | |
+| `schluessel` | Text, eindeutig | zufällig (24 Zeichen), vom Vereinsheim erzeugt |
+| `name` | Text | wofür („Dorffest 2027“), steht groß auf der Seite; Vorschlag: Titel des Termins |
+| `termin` | M2O → `termine` | jede Auslage über den Link hängt an diesem Termin |
+| `projekt` | M2O → `projekte`, optional | leer = Verein allgemein |
+| `gueltig_bis` | Datum, optional | Vorschlag: 4 Wochen nach dem Termin; leer = unbegrenzt |
+| `notiz` | Text | intern |
+
+An `auslagen`: `link` (M2O → `auslagen_links`) und `geraet_hash`.
+
+- **Ohne Konto:** POST multipart `/api/auslage/:schluessel` (Rate-Limit → Link → Honeypot → Validierung →
+  Turnstile → Belege in `belege` → Auslage mit Server-Token, `einreicher_name`/`einreicher_email` Pflicht) →
+  Hinweis-Mail an den Verein + Bestätigung an die Person. Die Antwort enthält einen **Geräte-Code** (localStorage);
+  in Directus steht nur dessen Hash (`geraet_hash`). Nur damit zeigt die Seite den Stand
+  (`/api/auslage/:schluessel/stand`) – wer bloß den Link hat, sieht nichts. Bei Genehmigen, Ablehnen,
+  Auszahlen bekommt die Person eine **Mail** (`meldeAuslage()` in `server/utils/kasse.ts`).
+- **Mit Konto:** Hinweis „Melde dich an“ (`/vereinsheim/tuer?weiter=/auslage/…`), dann reicht die Seite über das
+  Vereinsheim ein (eigene Auslage mit `link`, Bankverbindung aus dem Profil, Push wie immer).
+- In der Kasse steht an der Auslage „über den Auslagen-Link „…““; die Verwaltungsseite zeigt der Kasse Anzahl und
+  Summe je Link.
+
 ### `projekte`
 `status` (`aktiv` · `beendet`), `name`, `slug`, `beschreibung` (Zweck/Satzungsbezug aus dem
 Vorstandsbeschluss, Satzung § 8 Nr. 8), `budget`, `verantwortliche`, `beschluss_am`, `laeuft_bis`,
@@ -611,6 +641,9 @@ je Browser.
 Rundmail an Vereine.
 Bis das Skript gelaufen ist, liest die Website Termine ohne diese Felder (keine Wunschliste) und das Vereinsheim
 blendet sie im Formular aus.
+**Neu am 21.12.2026 (ausgeführt am 21.12.2026):** Auslagen-Links – Collection `auslagen_links` (Server: lesen; Mitglied:
+anlegen, lesen, ändern; Vorstand: alles), Felder `auslagen.link` + `geraet_hash`; Server darf Auslagen jetzt mit
+Projekt **oder** Link anlegen/lesen (Filter angeglichen), zusätzlich `termin`, `link`, `geraet_hash` beim Anlegen.
 **Neu am 18.12.2026 (ausgeführt am 18.12.2026):** Mitsingen – Collection `lieder` (Server: lesen; Mitglied/Vorstand: alles),
 Felder `termine.mitsingen_live` + `mitsingen_lied`. Startinhalt: die 20 Lieder aus „Liedtexte Königsdorf singt zusammen.docx“ am Termin 5.
 **Neu am 23.10.2026 (ausgeführt):** Feld `directus_users.app_hinweis_am` (Popup „Vereinsheim aufs Handy“ gesehen; Mitglied: lesen + eigenes Konto ändern).

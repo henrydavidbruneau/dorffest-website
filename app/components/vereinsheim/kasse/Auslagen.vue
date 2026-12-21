@@ -112,7 +112,8 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <span v-if="a.als_spende" class="auslage__spende">Spende</span>
             <span v-else-if="spendeTeil(a) > 0" class="auslage__spende" :title="`${euro(spendeTeil(a))} gespendet, ${euro(erstattung(a))} werden erstattet`">Teilspende {{ euro(spendeTeil(a)) }}</span>
             <span v-if="a.belege.some(x => istEigenbeleg(x.directus_files_id?.filename_download))" class="auslage__spende auslage__eigen" title="Kassenzettel verloren – Eigenbeleg statt Originalbeleg">Eigenbeleg</span>
-            <p v-if="kasse && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
+            <p v-if="a.link" class="auslage__klein">über den Auslagen-Link „{{ a.link.name }}“<template v-if="a.einreicher_name"> · ohne Konto<template v-if="kasse && a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template></template></p>
+            <p v-else-if="kasse && a.einreicher_name" class="auslage__klein">eingereicht über {{ projekte?.[String(a.projekt)] ?? 'das Projekt' }}<template v-if="a.einreicher_email"> · <a :href="`mailto:${a.einreicher_email}`">{{ a.einreicher_email }}</a></template><template v-if="a.projekt_freigabe"> · im Projekt freigegeben von {{ a.projekt_freigabe }}</template></p>
             <p v-if="a.notiz" class="auslage__klein auslage__notiz">{{ a.notiz }}</p>
             <p v-if="a.status === 'abgelehnt' && a.grund" class="auslage__klein auslage__notiz">Grund: {{ a.grund }}</p>
             <p v-if="kasse && a.kategorie" class="auslage__klein">{{ KATEGORIEN[a.kategorie]?.text ?? a.kategorie }}<template v-if="a.genehmigt_von"> · genehmigt von {{ a.genehmigt_von.first_name }}</template><template v-if="a.buchung"> · Beleg {{ a.buchung.belegnummer }}</template></p>
@@ -139,7 +140,7 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
         <form v-if="aktiv?.id === a.id && aktiv.schritt === 'genehmigen'" class="auslage__schritt" @submit.prevent="aktion(a, 'genehmigen', { kategorie: wahl.kategorie, bereich: wahl.bereich || undefined, ...(hatProjekte ? { projekt: wahl.projekt ? Number(wahl.projekt) : null } : {}) })">
           <BasisFeld v-model="wahl.kategorie" label="Kategorie" name="kategorie" :optionen="ausgaben" />
           <BasisFeld v-model="wahl.bereich" label="Bereich" name="bereich" :optionen="{ '': `wie Kategorie (${BEREICHE[KATEGORIEN[wahl.kategorie]?.bereich ?? 'ideell']})`, ...BEREICHE }" />
-          <BasisFeld v-if="hatProjekte" v-model="wahl.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" :hinweis="a.einreicher_name ? 'über die Projekt-Schnittstelle eingereicht' : 'beim Einreichen vergessen? Hier korrigieren'" />
+          <BasisFeld v-if="hatProjekte" v-model="wahl.projekt" label="Projekt" name="projekt" :optionen="{ '': 'Verein allgemein', ...projekte }" :hinweis="a.einreicher_name && !a.link ? 'über die Projekt-Schnittstelle eingereicht' : 'beim Einreichen vergessen? Hier korrigieren'" />
           <p v-if="eigene(a)" class="auslage__klein">Das ist deine eigene Auslage – ab dem Freigabebetrag muss jemand anderes aus der Kasse genehmigen.</p>
           <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
         </form>

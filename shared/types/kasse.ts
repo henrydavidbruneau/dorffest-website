@@ -27,6 +27,8 @@ export interface KasseAuslage {
   einreicher_name: string | null
   einreicher_email: string | null
   projekt_freigabe: string | null
+  /** über einen Auslagen-Link eingereicht (/auslage/:schluessel) */
+  link?: { name: string } | null
 }
 
 /** Projekt in Trägerschaft des Vereins mit eigenem Topf (z.B. DPAT) */
@@ -125,4 +127,43 @@ export interface BuchungVorlage {
   kategorie?: string
   mitglied?: number
   projekt?: number
+}
+
+/** Directus-Collection `auslagen_links`: Link `/auslage/:schluessel` – Auslagen für einen Termin einreichen, auch ohne Konto */
+export interface AuslagenLink {
+  id: number
+  status: 'aktiv' | 'widerrufen'
+  /** zufälliger, nicht erratbarer Schlüssel im Link */
+  schluessel: string
+  /** wofür (z.B. „Dorffest 2027“), steht oben auf der Seite */
+  name: string
+  /** Auslagen werden diesem Termin zugeordnet */
+  termin: number | null
+  /** Projekt/Topf (leer = Verein allgemein) */
+  projekt: number | null
+  /** ISO-Datum; danach ist der Link ungültig. null = unbegrenzt */
+  gueltig_bis: string | null
+}
+
+/** Was die Seite /auslage/:schluessel über den Link erfährt */
+export interface AuslagenLinkOeffentlich {
+  id: number
+  name: string
+  termin: number | null
+  /** Beginn des Termins (nur bei veröffentlichten Terminen) */
+  beginn: string | null
+  projekt: number | null
+  gueltig_bis: string | null
+}
+
+/** Stand einer über den Link eingereichten Auslage (nur für den Browser, der sie eingereicht hat) */
+export interface AuslageStand {
+  id: number
+  status: KasseAuslage['status']
+  titel: string
+  betrag: string | number
+  datum: string
+  als_spende: boolean | null
+  spende_betrag: string | number | null
+  grund: string | null
 }

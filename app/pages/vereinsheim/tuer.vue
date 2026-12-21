@@ -13,7 +13,8 @@ const fehler = ref('')
 
 const weiter = computed(() => {
   const ziel = String(route.query.weiter ?? '')
-  return ziel.startsWith('/vereinsheim') ? ziel : '/vereinsheim'
+  // nur eigene Seiten: das Vereinsheim und Auslagen-Links (/auslage/:schluessel, „Melde dich an“)
+  return ziel.startsWith('/vereinsheim') || /^\/auslage\/[\w-]+$/.test(ziel) ? ziel : '/vereinsheim'
 })
 
 // Schon drin? Dann direkt rein.

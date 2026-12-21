@@ -37,6 +37,9 @@ export interface AuslageRoh {
   bank_auftrag: number | null
   projekt: number | null
   einreicher_name: string | null
+  einreicher_email: string | null
+  /** über einen Auslagen-Link eingereicht */
+  link: number | null
   belege: { directus_files_id: string | null }[]
   user_created: string | null
 }
@@ -252,7 +255,24 @@ export async function verbucheAuslage(event: H3Event, kasse: KasseStand, a: Ausl
   return ausgabe
 }
 
-export const AUSLAGE_FELDER = 'id,status,titel,betrag,datum,termin,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,bank_auftrag,projekt,einreicher_name,belege.directus_files_id,user_created'
+export const AUSLAGE_FELDER = 'id,status,titel,betrag,datum,termin,kontoinhaber_in,iban,als_spende,spende_betrag,kategorie,bereich,bank_auftrag,projekt,einreicher_name,einreicher_email,link,belege.directus_files_id,user_created'
+
+/**
+ * Der einreichenden Person Bescheid geben: über einen Auslagen-Link ohne Konto → Mail,
+ * über die Projekt-Schnittstelle → Ping an das System des Projekts, sonst Push aufs Handy.
+ */
+export async function meldeAuslage(a: Pick<AuslageRoh, 'id' | 'titel' | 'user_created' | 'einreicher_name' | 'einreicher_email' | 'link'>, titel: string, text: string) {
+  if (a.link && a.einreicher_email) {
+    return sendeMailStill({
+      an: a.einreicher_email,
+      betreff: `${titel}: ${a.titel}`,
+      rubrik: 'Auslage',
+      text: `Hallo ${a.einreicher_name || 'du'},\n\n${text}\n\nFragen? Antworte einfach auf diese Mail.`,
+    })
+  }
+  if (a.einreicher_name) return projektPing(a.id)
+  return pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
+}
 
 /** Push an alle Geräte einer Person (z.B. „Deine Auslage ist ausgezahlt“) – Fehler sind egal */
 export async function pushAn(userId: string | null, nachricht: PushNachricht) {
@@ -284,8 +304,9 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
       const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${p.auslage}`, { query: { fields: AUSLAGE_FELDER } }).catch(() => null)
       if (!a || a.status !== 'genehmigt') continue
       await verbucheAuslage(event, kasse, a, { konto: 'bank', datum: datum > (kasse.gesperrt_bis ?? '') ? datum : heute(), von })
-      await pushAn(a.user_created, { titel: 'Geld ist unterwegs', text: `„${a.titel}“ (${euroText(erstattung(a))}) wurde dir überwiesen.`, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` })
-      if (a.projekt) await projektPing(a.id)
+      await meldeAuslage(a, 'Geld ist unterwegs', `„${a.titel}“ (${euroText(erstattung(a))}) wurde dir überwiesen.`)
+      // Projekt-Auslagen mit Konto (Vereinsheim) melden sich zusätzlich beim Projekt
+      if (a.projekt && !a.einreicher_name) await projektPing(a.id)
     }
     await directusPerson(event, `/items/bank_auftraege/${auftrag.id}`, { method: 'PATCH', body: { verbucht: true } })
   }

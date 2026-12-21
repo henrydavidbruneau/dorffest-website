@@ -4,7 +4,7 @@
 // ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (z.B. per GiroCode überwiesen oder bar)
 // gespendet { datum? } – Aufwandsspende: Ausgabe + Spende ohne Geldfluss
 // Teilspende (spende_betrag): „ausgezahlt“ – erstattet wird nur der Rest, der Teil wird als Spende gebucht
-// Die einreichende Person bekommt jeweils eine Push-Nachricht.
+// Die einreichende Person bekommt jeweils Bescheid (Push, Mail oder Ping ans Projekt, meldeAuslage()).
 import { KATEGORIEN, BEREICHE, type Bereich } from '#shared/utils/kasse'
 
 export default defineEventHandler(async (event) => {
@@ -19,8 +19,8 @@ export default defineEventHandler(async (event) => {
   const erstattet = erstattung(a)
   const spende = spendeTeil(a)
   const davonSpende = spende > 0 && !a.als_spende ? ` – ${euroText(spende)} spendest du, danke!` : ''
-  // Mitglied: Push aufs Handy · über die Projekt-Schnittstelle eingereicht: Ping an das System des Projekts
-  const push = (titel: string, text: string) => (a.einreicher_name ? projektPing(a.id) : pushAn(a.user_created, { titel, text, url: '/vereinsheim/kassenbuch', kennung: `auslage-${a.id}` }))
+  // Mitglied: Push aufs Handy · Projekt-Schnittstelle: Ping an das Projekt · Auslagen-Link ohne Konto: Mail
+  const push = (titel: string, text: string) => meldeAuslage(a, titel, text)
 
   if (aktion === 'genehmigen') {
     if (a.status !== 'eingereicht') throw fail(409, 'status', 'Diese Auslage ist schon bearbeitet.')
