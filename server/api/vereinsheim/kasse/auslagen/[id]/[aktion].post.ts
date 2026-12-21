@@ -1,7 +1,8 @@
 // POST /api/vereinsheim/kasse/auslagen/:id/genehmigen|ablehnen|ausgezahlt|gespendet (nur Kasse)
 // genehmigen { kategorie, bereich?, projekt? } – ab `kasse.freigabe_ab` nicht durch die einreichende Person;
 //   projekt = Projekt-ID oder null (Verein allgemein), fehlt es, bleibt die Zuordnung wie eingereicht
-// ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (z.B. per GiroCode überwiesen oder bar)
+// ablehnen { grund? } · ausgezahlt { konto: bank|bar, datum? } (von Hand eingetragen: schon überwiesen oder bar;
+//   ist die Bankanbindung in Betrieb, nur mit eigenem pushTAN-Zugang – Standard ist dann /kasse/ueberweisen)
 // gespendet { datum? } – Aufwandsspende: Ausgabe + Spende ohne Geldfluss
 // Teilspende (spende_betrag): „ausgezahlt“ – erstattet wird nur der Rest, der Teil wird als Spende gebucht
 // Rechnungen (art = rechnung) laufen genauso; „ausgezahlt“ heißt dort: an die Rechnungsstellerin bezahlt.
@@ -63,6 +64,8 @@ export default defineEventHandler(async (event) => {
   if (aktion === 'gespendet' && rechnung) throw fail(409, 'spende', 'Eine Rechnung kann nicht gespendet werden.')
   if (aktion === 'gespendet' && !a.als_spende) throw fail(409, 'spende', 'Diese Auslage soll erstattet werden, nicht gespendet.')
   if (aktion === 'ausgezahlt' && a.als_spende) throw fail(409, 'spende', 'Das ist eine Aufwandsspende – bitte „gespendet“ wählen.')
+  // Geld fließt nur über Leute mit eigenem pushTAN-Zugang (Aufwandsspenden ohne Geldfluss darf die ganze Kasse buchen)
+  if (aktion === 'ausgezahlt') pruefeAuszahlRecht(kasse, person)
   if (a.bank_auftrag) {
     const auftrag = await directusPerson<{ status: string }>(event, `/items/bank_auftraege/${a.bank_auftrag}`, { query: { fields: 'status' } }).catch(() => null)
     if (auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(auftrag.status)) throw fail(409, 'bank', `Für diese ${art} läuft schon eine Überweisung über die Bank.`)

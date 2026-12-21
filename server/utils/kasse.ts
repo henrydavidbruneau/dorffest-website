@@ -122,6 +122,20 @@ export function zugangFuer(kasse: KasseStand, p: { benutzername?: string | null,
   return null
 }
 
+/**
+ * Darf die Person auszahlen bzw. Rechnungen bezahlen? Ist die Bankanbindung in Betrieb (mindestens ein
+ * Zugang einem Vereinsheim-Login zugeordnet), nur mit eigenem, eingerichtetem pushTAN-Zugang (Brunos
+ * Wunsch, 21.12.2026). Ohne Bankanbindung geht es wie früher per GiroCode/bar.
+ */
+export function bankInBetrieb(kasse: KasseStand): boolean {
+  return !!kasse.bank_status && kasse.bank_status !== 'nicht_eingerichtet' && kasse.bank_zugaenge.some(z => (z.vereinsheim ?? []).length)
+}
+export function pruefeAuszahlRecht(kasse: KasseStand, p: { benutzername?: string | null, email?: string | null }) {
+  if (!bankInBetrieb(kasse)) return
+  const eigener = kasse.bank_zugaenge.find(z => gehoertZu(z, p))
+  if (!eigener?.eingerichtet) throw fail(403, 'zugang', 'Auszahlen und Bezahlen geht nur mit eigenem pushTAN-Zugang zur Vereinsbank. Bitte jemanden mit Bank-Zugang fragen.')
+}
+
 export async function ladeKasse(event: H3Event): Promise<KasseStand> {
   const k = await directusPerson<Partial<KasseStand> | null>(event, '/items/kasse').catch(() => null)
   return {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Auslagen-Liste. Mitglieder und Vorstand: die eigenen mit Status. Kasse (Policy): alle, mit den Schritten
-// Genehmigen (Kategorie wählen) → Auszahlen (GiroCode, bar oder über die Bankanbindung) bzw.
+// Genehmigen (Kategorie wählen) → Auszahlen (Standard pushTAN über die Bankanbindung, sonst GiroCode/bar) bzw.
 // „gespendet“ bei Aufwandsspenden (Teilspende: Auszahlen nur des Rests); Ablehnen mit Grund.
 // Rechnungen (art = rechnung) stehen mit drin: gleicher Ablauf, bezahlt wird direkt an die Rechnungsstellerin
 // (mit ihrem Verwendungszweck); fällige/überfällige stehen in „Offen“ oben und sind markiert.
@@ -8,9 +8,13 @@ import type { BankZugang, KasseAuslage } from '#shared/types/kasse'
 
 const props = defineProps<{ auslagen: KasseAuslage[], kasse: boolean, bankBereit?: boolean, projekte?: Record<string, string>, bankZugaenge?: BankZugang[] }>()
 // Überweisen über die Bank läuft über den eigenen Online-Banking-Zugang (eigene S-pushTAN-App).
-// Ist anderen ein Zugang zugeordnet, mir aber keiner: nur GiroCode/bar.
+// Ist die Bankanbindung in Betrieb (ein Zugang einem Login zugeordnet), ist pushTAN der Standard beim
+// Auszahlen/Bezahlen, und wer keinen eigenen eingerichteten Zugang hat, zahlt gar nicht aus (Brunos
+// Wunsch, 21.12.2026; Server: pruefeAuszahlRecht()). Ohne Bankanbindung wie früher GiroCode/bar.
 const eigenerZugang = computed(() => ich.value?.bank_zugang ?? null)
-const darfUeberweisen = computed(() => !!eigenerZugang.value?.eingerichtet || !(props.bankZugaenge ?? []).some(z => (z.vereinsheim ?? []).length))
+const bankInBetrieb = computed(() => !!props.bankBereit && (props.bankZugaenge ?? []).some(z => (z.vereinsheim ?? []).length))
+const darfUeberweisen = computed(() => !!eigenerZugang.value?.eingerichtet || !bankInBetrieb.value)
+const darfAuszahlen = (a: KasseAuslage) => a.als_spende || darfUeberweisen.value
 const emit = defineEmits<{ geaendert: [] }>()
 const { ich } = useVereinsheimIch()
 const { zeige, fehler } = useVereinsheimMeldung()
@@ -70,17 +74,21 @@ function umschalten(id: number) {
   else neu.add(id)
   markiert.value = neu
 }
-async function ueberweisen() {
-  const gewaehlt = props.auslagen.filter(x => markiert.value.has(x.id))
+async function ueberweisen(einzeln?: KasseAuslage) {
+  const ids = einzeln ? [einzeln.id] : [...markiert.value]
+  const gewaehlt = props.auslagen.filter(x => ids.includes(x.id))
+  const summe = gewaehlt.reduce((s, x) => s + erstattung(x), 0)
   // Auslagen an dieselbe Person (IBAN) gehen als EINE Überweisung raus, Rechnungen jede einzeln
   const empfaenger = new Set(gewaehlt.map(x => istRechnung(x) ? `rechnung-${x.id}` : ibanNormal(x.iban))).size
   const freigaben = empfaenger > 1 ? `Du bekommst nacheinander ${empfaenger} pushTANs (eine je Überweisung)` : 'Danach'
-  if (!window.confirm(`${gewaehlt.length} Posten über ${euro(auswahlSumme.value)} überweisen? ${freigaben} in deiner S-pushTAN-App freigeben.`)) return
+  if (!window.confirm(`${einzeln ? `${euro(summe)} an ${einzeln.kontoinhaber_in}` : `${gewaehlt.length} Posten über ${euro(summe)}`} überweisen? ${freigaben} in deiner S-pushTAN-App freigeben.`)) return
   arbeitet.value = true
   try {
-    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: [...markiert.value] } })
+    await $fetch('/api/vereinsheim/kasse/ueberweisen', { method: 'POST', body: { auslagen: ids } })
     zeige(empfaenger > 1 ? `${empfaenger} Überweisungen beauftragt – die pushTANs kommen nacheinander aufs Handy.` : 'Überweisung beauftragt – gleich kommt die pushTAN aufs Handy.')
-    markiert.value = new Set()
+    if (!einzeln) markiert.value = new Set()
+    else markiert.value = new Set([...markiert.value].filter(x => x !== einzeln.id))
+    aktiv.value = null
     emit('geaendert')
   }
   catch (e) {
@@ -151,8 +159,9 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
             <VereinsheimStempel :status="a.status" />
             <div v-if="kasse" class="auslage__knoepfe">
               <button v-if="a.status === 'eingereicht'" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'genehmigen')">Genehmigen</button>
-              <button v-if="a.status === 'genehmigt' && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ istRechnung(a) ? 'Bezahlen' : a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
+              <button v-if="a.status === 'genehmigt' && darfAuszahlen(a) && !(a.bank_auftrag && ['offen', 'laeuft', 'tan', 'erledigt'].includes(a.bank_auftrag.status))" type="button" class="auslage__knopf auslage__knopf--haupt" @click="oeffne(a, 'auszahlen')">{{ istRechnung(a) ? 'Bezahlen' : a.als_spende ? 'Spende buchen' : 'Auszahlen' }}</button>
               <button v-if="a.status === 'eingereicht' || (a.status === 'genehmigt' && !a.bank_auftrag)" type="button" class="auslage__knopf" @click="oeffne(a, 'ablehnen')">Ablehnen</button>
+              <p v-if="a.status === 'genehmigt' && !darfAuszahlen(a) && !a.bank_auftrag" class="auslage__klein auslage__nur-bank">{{ istRechnung(a) ? 'Bezahlen' : 'Auszahlen' }} nur mit eigenem pushTAN-Zugang</p>
             </div>
           </div>
         </div>
@@ -166,34 +175,48 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
           <BasisKnopf type="submit" groesse="klein" :disabled="arbeitet">Genehmigen</BasisKnopf>
         </form>
 
-        <!-- Auszahlen -->
+        <!-- Auszahlen / Bezahlen: mit Bankanbindung per pushTAN, von Hand nur noch zusammengeklappt -->
         <div v-if="aktiv?.id === a.id && aktiv.schritt === 'auszahlen'" class="auslage__schritt">
-          <template v-if="istRechnung(a)">
-            <p>Rechnung an <strong>{{ a.kontoinhaber_in || '?' }}</strong> über {{ euro(a.betrag) }} bezahlen<template v-if="a.faellig_am">, fällig am {{ datumLang(a.faellig_am) }}</template>.</p>
-            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="Number(a.betrag)" :zweck="ueberweisungsZweck(a)" />
-            <p v-else class="auslage__ohne">Keine gültige IBAN angegeben – bitte auf der Rechnung nachsehen.</p>
-            <BasisFeld v-model="wahl.datum" label="Bezahlt am" name="datum" type="date" />
-            <div class="auslage__knoepfe auslage__knoepfe--zeile">
-              <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>
-              <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">Bar bezahlt ✓</BasisKnopf>
-            </div>
-            <p v-if="bankBereit && ueberweisbar(a)" class="auslage__klein">Oder links ankreuzen und „Über die Bank überweisen“ – dann kommt eine pushTAN.</p>
-          </template>
-          <template v-else-if="a.als_spende">
+          <template v-if="a.als_spende && !istRechnung(a)">
             <p>Aufwandsspende: {{ wer(a) || 'Die Person' }} verzichtet auf die Erstattung. Gebucht werden Ausgabe und Spende ohne Geldfluss. <strong>Danach eine Zuwendungsbestätigung ausstellen.</strong></p>
             <BasisFeld v-model="wahl.datum" label="Datum" name="datum" type="date" />
             <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'gespendet', { datum: wahl.datum })">Als Spende buchen</BasisKnopf>
           </template>
           <template v-else>
-            <p v-if="spendeTeil(a) > 0">Teilspende: {{ wer(a) || 'Die Person' }} bekommt {{ euro(erstattung(a)) }} zurück und spendet {{ euro(spendeTeil(a)) }}. Gebucht werden Erstattung, gespendeter Teil und Spende. <strong>Danach eine Zuwendungsbestätigung über {{ euro(spendeTeil(a)) }} ausstellen.</strong></p>
-            <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="erstattung(a)" :zweck="ueberweisungsZweck(a)" />
-            <p v-if="!(a.iban && ibanGueltig(a.iban))" class="auslage__ohne">Keine gültige IBAN angegeben – bitte bei {{ wer(a) || 'der Person' }} nachfragen oder bar erstatten.</p>
-            <BasisFeld v-model="wahl.datum" label="Ausgezahlt am" name="datum" type="date" />
-            <div class="auslage__knoepfe auslage__knoepfe--zeile">
-              <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>
-              <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">Bar erstattet ✓</BasisKnopf>
-            </div>
-            <p v-if="bankBereit && ueberweisbar(a)" class="auslage__klein">Oder links ankreuzen und „Über die Bank überweisen“ – dann kommt eine pushTAN.</p>
+            <p v-if="istRechnung(a)">Rechnung an <strong>{{ a.kontoinhaber_in || '?' }}</strong> über {{ euro(a.betrag) }} bezahlen<template v-if="a.faellig_am">, fällig am {{ datumLang(a.faellig_am) }}</template>.</p>
+            <p v-else-if="spendeTeil(a) > 0">Teilspende: {{ wer(a) || 'Die Person' }} bekommt {{ euro(erstattung(a)) }} zurück und spendet {{ euro(spendeTeil(a)) }}. Gebucht werden Erstattung, gespendeter Teil und Spende. <strong>Danach eine Zuwendungsbestätigung über {{ euro(spendeTeil(a)) }} ausstellen.</strong></p>
+            <p v-else>{{ euro(erstattung(a)) }} an <strong>{{ a.kontoinhaber_in || wer(a) || '?' }}</strong> erstatten.</p>
+
+            <!-- Standard: Überweisung über die Bankanbindung mit pushTAN -->
+            <template v-if="bankInBetrieb">
+              <template v-if="ueberweisbar(a)">
+                <p class="auslage__klein">An {{ a.kontoinhaber_in }} · {{ a.iban }}<br>Verwendungszweck: {{ ueberweisungsZweck(a) }}</p>
+                <BasisKnopf groesse="klein" :disabled="arbeitet" @click="ueberweisen(a)">Mit pushTAN überweisen</BasisKnopf>
+                <p class="auslage__klein">Danach in deiner S-pushTAN-App freigeben. Ins Kassenbuch kommt es von selbst, sobald die Überweisung durch ist.</p>
+              </template>
+              <p v-else class="auslage__ohne">{{ istRechnung(a) ? 'Rechnungssteller*in oder eine gültige IBAN fehlt – bitte auf der Rechnung nachsehen und die Rechnung korrigieren lassen.' : `Keine gültige IBAN angegeben – bitte bei ${wer(a) || 'der Person'} nachfragen.` }}</p>
+              <details class="auslage__anders">
+                <summary>Schon anders bezahlt (bar oder selbst überwiesen)?</summary>
+                <p class="auslage__klein">Hier wird nur eingetragen und gebucht – es geht <strong>kein Geld</strong> raus.</p>
+                <BasisFeld v-model="wahl.datum" :label="istRechnung(a) ? 'Bezahlt am' : 'Ausgezahlt am'" name="datum" type="date" />
+                <div class="auslage__knoepfe auslage__knoepfe--zeile">
+                  <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">{{ istRechnung(a) ? 'Bar bezahlt ✓' : 'Bar erstattet ✓' }}</BasisKnopf>
+                  <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Schon überwiesen ✓</BasisKnopf>
+                </div>
+              </details>
+            </template>
+
+            <!-- ohne Bankanbindung: GiroCode zum Scannen, danach eintragen -->
+            <template v-else>
+              <VereinsheimKasseGiroCode v-if="a.iban && ibanGueltig(a.iban)" :name="a.kontoinhaber_in ?? ''" :iban="a.iban" :betrag="erstattung(a)" :zweck="ueberweisungsZweck(a)" />
+              <p v-else class="auslage__ohne">Keine gültige IBAN angegeben – {{ istRechnung(a) ? 'bitte auf der Rechnung nachsehen.' : `bitte bei ${wer(a) || 'der Person'} nachfragen oder bar erstatten.` }}</p>
+              <p class="auslage__klein">Mit der Banking-App scannen und überweisen, danach hier eintragen.</p>
+              <BasisFeld v-model="wahl.datum" :label="istRechnung(a) ? 'Bezahlt am' : 'Ausgezahlt am'" name="datum" type="date" />
+              <div class="auslage__knoepfe auslage__knoepfe--zeile">
+                <BasisKnopf groesse="klein" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bank', datum: wahl.datum })">Überwiesen ✓</BasisKnopf>
+                <BasisKnopf groesse="klein" variante="outline" :disabled="arbeitet" @click="aktion(a, 'ausgezahlt', { konto: 'bar', datum: wahl.datum })">{{ istRechnung(a) ? 'Bar bezahlt ✓' : 'Bar erstattet ✓' }}</BasisKnopf>
+              </div>
+            </template>
           </template>
         </div>
 
@@ -361,6 +384,32 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 
 .auslage__ohne {
   color: #a1260d;
+}
+
+.auslage__nur-bank {
+  max-width: 11rem;
+  margin: 0;
+  text-align: right;
+}
+
+.auslage__anders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-s);
+  margin-top: var(--abstand-s);
+}
+
+.auslage__anders summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+
+.auslage__anders[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--abstand-s);
 }
 
 .auslage__bon {
