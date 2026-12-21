@@ -654,10 +654,9 @@ je Browser.
 Rundmail an Vereine.
 Bis das Skript gelaufen ist, liest die Website Termine ohne diese Felder (keine Wunschliste) und das Vereinsheim
 blendet sie im Formular aus.
-**Neu am 21.12.2026 (noch ausführen!):** Rechnungen – Felder `auslagen.art` (`auslage` · `rechnung`),
+**Neu am 21.12.2026 (ausgeführt am 21.12.2026):** Rechnungen – Felder `auslagen.art` (`auslage` · `rechnung`),
 `rechnungsnummer`, `faellig_am`, `verwendungszweck`; Mitglied darf sie anlegen/ändern (eigene, eingereicht), Server darf
-sie beim Anlegen über Auslagen-Links setzen und `art`/`faellig_am` lesen. **Vor dem Deploy ausführen** – die Kasse
-fragt die Felder ab.
+sie beim Anlegen über Auslagen-Links setzen und `art`/`faellig_am` lesen. Die Kasse fragt die Felder ab.
 **Neu am 21.12.2026 (ausgeführt am 21.12.2026):** Auslagen-Links – Collection `auslagen_links` (Server: lesen; Mitglied:
 anlegen, lesen, ändern; Vorstand: alles), Felder `auslagen.link` + `geraet_hash`; Server darf Auslagen jetzt mit
 Projekt **oder** Link anlegen/lesen (Filter angeglichen), zusätzlich `termin`, `link`, `geraet_hash` beim Anlegen.
