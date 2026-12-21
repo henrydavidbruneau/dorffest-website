@@ -45,6 +45,24 @@ export function mailText(text: string) {
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
 }
 
+/**
+ * Vorschautext im Postfach: der Anfang der Mail als schlichter Text (Links nur mit Knopftext).
+ * Nicht der Betreff – den zeigt das Mailprogramm ohnehin daneben. Danach Füllzeichen, damit
+ * keine Kopfzeile oder Linkadresse nachrutscht.
+ */
+export function vorschauText(text: string) {
+  return text
+    .replace(/^!\[[^\]\n]*\]\([^)]*\)$/gm, '')
+    .replace(LINK, '$1')
+    .replace(/^(#{1,2}\s+|-\s+)/gm, '')
+    .replace(/^---$/gm, '')
+    .replace(/==([^=\n]+)==/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160)
+}
+
 /** Flieder-Kasten hinter Wörtern wie auf der Website (<BasisHervorhebung>); Drehung nur, wo das Mailprogramm sie kann */
 function hervorhebung(html: string) {
   return `<span style="display:inline-block;padding:0.1em 0.22em 0.04em;border-radius:4px 4px 14px 4px;background:${FLIEDER};color:#FFFFFF;transform:rotate(-1.5deg)">${html}</span>`
@@ -118,7 +136,7 @@ export interface MailHtmlOptionen {
   abmelden?: string
   /** großes „Bis bald im Dorf!“ als Abschluss (Rundbrief); sonst nur die Kontaktdaten unter der Linie */
   grosserGruss?: boolean
-  /** kurzer Vorschautext im Postfach (nicht sichtbar) */
+  /** Betreff als <title>; der Vorschautext im Postfach ist der Anfang der Mail (`vorschauText()`) */
   vorschau?: string
 }
 
@@ -163,7 +181,7 @@ export function mailHtml(text: string, { basis, rubrik, abmelden, grosserGruss, 
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(vorschau ?? '')}</title>
 <style>${schriften(basis)}</style></head>
 <body style="margin:0;padding:0;background:${LILA}">
-${vorschau ? `<div style="display:none;max-height:0;overflow:hidden">${esc(vorschau)}</div>` : ''}
+<div style="display:none;max-height:0;overflow:hidden">${esc(vorschauText(text))}${'&#847;&zwnj;&nbsp;'.repeat(90)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${LILA}">
 <tr><td align="center" style="padding:28px 12px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px">
