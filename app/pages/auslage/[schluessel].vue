@@ -147,7 +147,11 @@ const { meldung } = useVereinsheimMeldung()
         <ClientOnly>
           <div class="al__formular">
             <VereinsheimKasseAuslageFormular v-if="geprueft" :key="ich?.id ?? 'ohne'" :termine="termine" :link="formularLink" @fertig="fertig" />
+            <p v-else class="al__klein">Formular wird geladen …</p>
           </div>
+          <template #fallback>
+            <p class="al__klein al__formular">Formular wird geladen …</p>
+          </template>
         </ClientOnly>
         <p v-if="meldung && meldung.art === 'gut'" :key="meldung.nr" class="al__meldung" role="status">{{ meldung.text }}</p>
       </template>

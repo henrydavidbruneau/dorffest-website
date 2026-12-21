@@ -21,6 +21,7 @@ function fehler(e: unknown) {
   fehlerText.value = props.link ? vhFehlertext(e) : ''
   meldeFehler(e)
 }
+const spendeId = useId()
 const extern = reactive({ name: '', email: '', website: '', turnstile: '' })
 
 // Vorausfüllen aus der Adresse (z.B. „Auslage einreichen“ an gekauftem Material in der Planung)
@@ -191,8 +192,9 @@ async function einreichenMitKonto(betrag: number, dateien: File[]) {
         <p class="auslage-neu__klein">Daraus entsteht beim Einreichen ein Eigenbeleg (PDF) mit deinem Namen und deiner Anmeldung als Bestätigung – unterschreiben musst du nichts.</p>
       </div>
 
-      <fieldset class="auslage-neu__spende">
-        <legend><strong>Spenden?</strong> Du kannst ganz oder teilweise auf die Erstattung verzichten – dafür gibt es eine Spendenquittung (Aufwandsspende).</legend>
+      <!-- Gruppe statt fieldset/legend: Safari setzt die Legende in einem Flex-Fieldset über den Kasten -->
+      <div class="auslage-neu__spende" role="group" :aria-labelledby="`${spendeId}-titel`">
+        <p :id="`${spendeId}-titel`" class="auslage-neu__spende-titel"><strong>Spenden?</strong> Du kannst ganz oder teilweise auf die Erstattung verzichten – dafür gibt es eine Spendenquittung (Aufwandsspende).</p>
         <div class="auslage-neu__stufen">
           <button v-for="s in STUFEN" :key="s" type="button" class="auslage-neu__stufe" :aria-pressed="anteil === s" @click="neu.spende = s">
             {{ s === 0 ? 'Nichts' : s === 100 ? 'Alles' : `${s} %` }}
@@ -206,7 +208,7 @@ async function einreichenMitKonto(betrag: number, dateien: File[]) {
           <template v-if="alles">Du spendest alles: {{ euro(spendeEuro) }}.</template>
           <template v-else>Du bekommst {{ euro(zurueckEuro) }} zurück und spendest {{ euro(spendeEuro) }}.</template>
         </p>
-      </fieldset>
+      </div>
 
       <template v-if="!alles">
         <div class="auslage-neu__reihe">
@@ -271,10 +273,8 @@ async function einreichenMitKonto(betrag: number, dateien: File[]) {
   cursor: auto;
 }
 
-.auslage-neu__spende legend {
-  float: left;
-  width: 100%;
-  padding: 0;
+.auslage-neu__spende-titel {
+  margin: 0;
 }
 
 .auslage-neu__stufen {
