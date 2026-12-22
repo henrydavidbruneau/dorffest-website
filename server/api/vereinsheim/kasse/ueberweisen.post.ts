@@ -12,8 +12,7 @@ export default defineEventHandler(async (event) => {
   const body = await leseBody(event)
   const ids = Array.isArray(body.auslagen) ? [...new Set(body.auslagen.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 30) : []
   if (!ids.length) throw fail(400, 'auslagen', 'Bitte mindestens eine Auslage auswählen.')
-  const laufend = await directusPerson<{ id: number }[]>(event, '/items/bank_auftraege', { query: { fields: 'id', filter: { art: { _eq: 'ueberweisung' }, status: { _in: ['offen', 'laeuft', 'tan'] } }, limit: 1 } })
-  if (laufend.length) throw fail(409, 'laeuft', 'Es läuft schon eine Überweisung – bitte erst in der S-pushTAN-App freigeben.')
+  await pruefeKeineLaufende(event)
 
   const auslagen = await directusPerson<AuslageRoh[]>(event, '/items/auslagen', { query: { fields: AUSLAGE_FELDER, filter: { id: { _in: ids } }, limit: -1 } })
   // fehlgeschlagene frühere Aufträge dürfen neu versucht werden

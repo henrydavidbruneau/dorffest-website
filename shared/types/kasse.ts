@@ -95,7 +95,12 @@ export interface KasseUmsatz {
   buchung: number | null
 }
 
-export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, zugang: string | null, date_created: string }
+/** Ein Posten in `bank_auftraege.posten`: gehört zu einer Auslage/Rechnung … */
+export interface AuftragPosten { auslage?: number, name: string, iban: string, betrag: number, zweck: string, frei?: FreieUeberweisung }
+/** … oder ist eine freie Überweisung (Kasse → „Neue Überweisung“) – damit wird sie gebucht, sobald sie durch ist */
+export interface FreieUeberweisung { kategorie: string, bereich: string, text: string, projekt: number | null, termin: number | null, belege: string[] }
+
+export interface KasseAuftrag { id: number, art: 'abruf' | 'ueberweisung', status: 'offen' | 'laeuft' | 'tan' | 'erledigt' | 'fehler', meldung: string | null, summe: string | null, zugang: string | null, date_created: string, posten?: AuftragPosten[] | null }
 
 /** Online-Banking-Zugang laut Bank-Dienst (wessen S-pushTAN-App freigibt) */
 export interface BankZugang { schluessel: string, name: string, eingerichtet: boolean, /** zugehörige Vereinsheim-Logins (Benutzername/E-Mail) */ vereinsheim?: string[] }

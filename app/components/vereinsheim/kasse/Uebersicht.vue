@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Kassen-Übersicht (Kasse): Kontostand laut Bank und laut Kassenbuch, Barkasse, was zu tun ist,
 // Bankanbindung (Abruf, laufende Aufträge mit pushTAN-Hinweis) und die Freigabe-Grenze.
-import type { KasseUeberblick } from '#shared/types/kasse'
+import type { AuftragPosten, KasseUeberblick } from '#shared/types/kasse'
 
-const props = defineProps<{ stand: KasseUeberblick | null }>()
-const emit = defineEmits<{ geaendert: [], reiter: [reiter: 'auslagen' | 'umsaetze'] }>()
+const props = defineProps<{ stand: KasseUeberblick | null, darfUeberweisen?: boolean }>()
+const emit = defineEmits<{ geaendert: [], reiter: [reiter: 'auslagen' | 'umsaetze'], korrigieren: [posten: AuftragPosten] }>()
 const { zeige, fehler } = useVereinsheimMeldung()
 
 const k = computed(() => props.stand?.kasse)
@@ -132,8 +132,9 @@ async function grenzeSpeichern() {
         </p>
         <ul v-if="stand.auftraege.length" class="ueber__auftraege">
           <li v-for="a in stand.auftraege" :key="a.id" :class="{ 'ist-tan': a.status === 'tan', 'ist-fehler': a.status === 'fehler' }">
-            <strong>{{ a.art === 'abruf' ? 'Abruf' : `Überweisung ${euro(a.summe)}` }}</strong><template v-if="zugangName(a.zugang)"> ({{ zugangName(a.zugang) }})</template>: {{ AUFTRAG_STATUS[a.status] }}
+            <strong>{{ a.art === 'abruf' ? 'Abruf' : `Überweisung ${euro(a.summe)}${a.posten?.[0] ? ` an ${a.posten[0].name}` : ''}` }}</strong><template v-if="zugangName(a.zugang)"> ({{ zugangName(a.zugang) }})</template>: {{ AUFTRAG_STATUS[a.status] }}
             <span v-if="a.meldung" class="ueber__klein"> – {{ a.meldung }}</span>
+            <button v-if="a.status === 'fehler' && a.posten?.[0]?.frei && darfUeberweisen" type="button" class="ueber__korrigieren" @click="emit('korrigieren', a.posten[0])">Korrigieren und nochmal</button>
           </li>
         </ul>
         <p class="ueber__klein">Der Bank-Dienst ruft außerdem regelmäßig selbst ab. Verlangt die Sparkasse eine neue Freigabe (alle paar Monate), steht das hier – dann einmal „jetzt abrufen“ und in der S-pushTAN-App bestätigen.</p>
@@ -207,7 +208,8 @@ async function grenzeSpeichern() {
   padding-left: 1.2rem;
 }
 
-.ueber__todo button {
+.ueber__todo button,
+.ueber__korrigieren {
   padding: 0;
   border: 0;
   background: none;

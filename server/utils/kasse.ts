@@ -3,6 +3,7 @@
 // gebucht hat. Buchungen werden nie geändert, nur storniert (Gegenbuchung, siehe DIRECTUS.md).
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
+import type { AuftragPosten } from '#shared/types/kasse'
 import type { PushAbo, PushNachricht } from './push'
 import { belegnummer, erstattung, ibanNormal, istRechnung, spendeTeil, KATEGORIEN, KONTEN, BEREICHE, projektFuerUmsatz, projektKategorie, stichwoerterAus, type Bereich, type Konto } from '#shared/utils/kasse'
 
@@ -134,6 +135,12 @@ export function pruefeAuszahlRecht(kasse: KasseStand, p: { benutzername?: string
   if (!bankInBetrieb(kasse)) return
   const eigener = kasse.bank_zugaenge.find(z => gehoertZu(z, p))
   if (!eigener?.eingerichtet) throw fail(403, 'zugang', 'Auszahlen und Bezahlen geht nur mit eigenem pushTAN-Zugang zur Vereinsbank. Bitte jemanden mit Bank-Zugang fragen.')
+}
+
+/** Immer nur eine Überweisung (bzw. ein Schwung) zur Zeit – sonst weiß niemand, welche pushTAN wozu gehört */
+export async function pruefeKeineLaufende(event: H3Event) {
+  const laufend = await directusPerson<{ id: number }[]>(event, '/items/bank_auftraege', { query: { fields: 'id', filter: { art: { _eq: 'ueberweisung' }, status: { _in: ['offen', 'laeuft', 'tan'] } }, limit: 1 } })
+  if (laufend.length) throw fail(409, 'laeuft', 'Es läuft schon eine Überweisung – bitte erst in der S-pushTAN-App freigeben.')
 }
 
 export async function ladeKasse(event: H3Event): Promise<KasseStand> {
@@ -307,9 +314,28 @@ export async function pushAn(userId: string | null, nachricht: PushNachricht) {
   }
 }
 
+// Vermerk an der Buchung einer freien Überweisung – daran findet ordneAuslagenZu() den Auftrag (und die IBAN) wieder
+const FREI_VERMERK = 'Überweisung per pushTAN, Bank-Auftrag '
+
+/** Freie Überweisung (ohne Auslage) buchen – je Auftrag genau einmal */
+async function bucheFreieUeberweisung(event: H3Event, kasse: KasseStand, auftrag: number, p: AuftragPosten, datum: string) {
+  const notiz = `${FREI_VERMERK}${auftrag}`
+  const gebucht = () => directusPerson<{ id: number }[]>(event, '/items/buchungen', { query: { fields: 'id', filter: { notiz: { _eq: notiz } }, sort: 'id', limit: 1 } })
+  if ((await gebucht()).length) return
+  const f = p.frei!
+  const kategorie = KATEGORIEN[f.kategorie] ? f.kategorie : 'sonstige_ausgabe'
+  const neu = await bucheBuchung(event, kasse, {
+    datum, betrag: -p.betrag, konto: 'bank', kategorie, bereich: f.bereich in BEREICHE ? f.bereich as Bereich : KATEGORIEN[kategorie]!.bereich,
+    text: f.text, gegenpartei: p.name, projekt: f.projekt, termin: f.termin, belege: f.belege, notiz,
+  })
+  // Haben zwei Leute die Kasse im selben Moment offen, buchen beide – die spätere Buchung geht wieder weg
+  const [erste] = await gebucht()
+  if (erste && erste.id !== neu.id) await directusPerson(event, `/items/buchungen/${neu.id}`, { method: 'DELETE' })
+}
+
 /** Überweisungs-Aufträge, die der Bank-Dienst erledigt hat, ins Kassenbuch übernehmen */
 export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: KasseStand, von: string) {
-  const auftraege = await directusPerson<{ id: number, posten: { auslage?: number }[] | null, erledigt_am: string | null, meldung: string | null }[]>(event, '/items/bank_auftraege', {
+  const auftraege = await directusPerson<{ id: number, posten: AuftragPosten[] | null, erledigt_am: string | null, meldung: string | null }[]>(event, '/items/bank_auftraege', {
     query: { fields: 'id,posten,erledigt_am,meldung', filter: JSON.stringify({ art: { _eq: 'ueberweisung' }, status: { _eq: 'erledigt' }, verbucht: { _neq: true } }), limit: 20 },
   })
   for (const auftrag of auftraege) {
@@ -320,11 +346,13 @@ export async function uebernimmErledigteUeberweisungen(event: H3Event, kasse: Ka
       continue
     }
     const datum = auftrag.erledigt_am ? new Date(auftrag.erledigt_am).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }) : heute()
+    const buchungsdatum = datum > (kasse.gesperrt_bis ?? '') ? datum : heute()
     for (const p of auftrag.posten ?? []) {
+      if (p.frei) await bucheFreieUeberweisung(event, kasse, auftrag.id, p, buchungsdatum)
       if (!p.auslage) continue
       const a = await directusPerson<AuslageRoh>(event, `/items/auslagen/${p.auslage}`, { query: { fields: AUSLAGE_FELDER } }).catch(() => null)
       if (!a || a.status !== 'genehmigt') continue
-      await verbucheAuslage(event, kasse, a, { konto: 'bank', datum: datum > (kasse.gesperrt_bis ?? '') ? datum : heute(), von })
+      await verbucheAuslage(event, kasse, a, { konto: 'bank', datum: buchungsdatum, von })
       if (istRechnung(a)) await meldeAuslage(a, 'Rechnung bezahlt', `„${a.titel}“ (${euroText(a.betrag)}) ist an ${a.kontoinhaber_in ?? 'die Rechnungsstellerin'} überwiesen.`)
       else await meldeAuslage(a, 'Geld ist unterwegs', `„${a.titel}“ (${euroText(erstattung(a))}) wurde dir überwiesen.`)
       // Projekt-Auslagen mit Konto (Vereinsheim) melden sich zusätzlich beim Projekt
@@ -370,9 +398,9 @@ export async function loescheBuchung(event: H3Event, kasse: KasseStand, b: Buchu
  * Kommt ein Abgang mit genau dieser Summe an genau diese IBAN (bis 3 Tage vor, 21 Tage nach der
  * Buchung) und passt kein anderer, hängen die Buchungen daran – auch wenn der Umsatz von Hand auf
  * „erledigt ohne Buchung“ stand. Mehrdeutiges bleibt für Menschen.
+ * Freie Überweisungen („Neue Überweisung“) laufen genauso, IBAN aus ihrem Bank-Auftrag.
  */
 export async function ordneAuslagenZu(event: H3Event) {
-  type Kandidat = { id: number, datum: string, betrag: string, auslage: { id: number, bank_auftrag: number | null, iban: string | null } | null }
   const buchungen = await directusPerson<Kandidat[]>(event, '/items/buchungen', {
     query: {
       fields: 'id,datum,betrag,auslage.id,auslage.bank_auftrag,auslage.iban',
@@ -380,6 +408,7 @@ export async function ordneAuslagenZu(event: H3Event) {
       sort: 'datum', limit: 300,
     },
   })
+  buchungen.push(...await freieOhneUmsatz(event))
   if (!buchungen.length) return 0
   const umsaetze = await directusPerson<UmsatzRoh[]>(event, '/items/bank_umsaetze', {
     query: { fields: UMSATZ_FELDER, filter: JSON.stringify({ _and: [{ buchung: { _null: true } }, { betrag: { _lt: 0 } }] }), sort: '-datum', limit: 500 },
@@ -420,6 +449,27 @@ export async function ordneAuslagenZu(event: H3Event) {
     n++
   }
   return n
+}
+
+interface Kandidat { id: number, datum: string, betrag: string, auslage: { id: number, bank_auftrag: number | null, iban: string | null } | null }
+
+/** Buchungen freier Überweisungen, die noch an keinem Kontoumsatz hängen – in derselben Form wie Auslagen */
+async function freieOhneUmsatz(event: H3Event): Promise<Kandidat[]> {
+  const buchungen = await directusPerson<{ id: number, datum: string, betrag: string, notiz: string }[]>(event, '/items/buchungen', {
+    query: {
+      fields: 'id,datum,betrag,notiz',
+      filter: JSON.stringify({ _and: [{ notiz: { _starts_with: FREI_VERMERK } }, { auslage: { _null: true } }, { konto: { _eq: 'bank' } }, { bank_umsatz: { _null: true } }, { storniert: { _neq: true } }, { storno_von: { _null: true } }, { betrag: { _lt: 0 } }] }),
+      sort: 'datum', limit: 100,
+    },
+  })
+  const auftragVon = (notiz: string) => Number.parseInt(notiz.slice(FREI_VERMERK.length), 10) || 0
+  const ids = buchungen.map(b => auftragVon(b.notiz)).filter(Boolean)
+  if (!ids.length) return []
+  const auftraege = await directusPerson<{ id: number, posten: AuftragPosten[] | null }[]>(event, '/items/bank_auftraege', { query: { fields: 'id,posten', filter: { id: { _in: ids } }, limit: -1 } })
+  return buchungen.map(({ notiz, ...b }) => {
+    const id = auftragVon(notiz)
+    return { ...b, auslage: { id: 0, bank_auftrag: id, iban: auftraege.find(a => a.id === id)?.posten?.[0]?.iban ?? null } }
+  })
 }
 
 export const euroText = (wert: number | string | null | undefined) => `${Number(wert ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`

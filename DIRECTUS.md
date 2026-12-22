@@ -570,7 +570,10 @@ E-Mails; wer im Vereinsheim abruft oder überweist, gibt über den eigenen Zugan
 
 ### `bank_auftraege`
 `art` (`abruf` · `ueberweisung`), `status` (`offen` · `laeuft` · `tan` · `erledigt` · `fehler`),
-`posten` (JSON: `[{ auslage, name, iban, betrag, zweck }]`), `summe`, `zugang` (wessen
+`posten` (JSON: `[{ auslage, name, iban, betrag, zweck }]`; freie Überweisung ohne Auslage: statt `auslage`
+`frei: { kategorie, bereich, text, projekt, termin, belege }`, angelegt über `/api/vereinsheim/kasse/ueberweisung`,
+daraus entsteht die Buchung mit der Notiz „Überweisung per pushTAN, Bank-Auftrag <id>“ – über die wird sie auch ihrem
+Kontoumsatz zugeordnet, also nicht ändern), `summe`, `zugang` (wessen
 Online-Banking-Zugang bzw. S-pushTAN-App, leer = erster), `meldung`, `erledigt_am`,
 `verbucht` (Überweisung ins Kassenbuch übernommen – macht `/api/vereinsheim/kasse/stand`).
 

@@ -3,7 +3,7 @@
 // Vorstand: zusätzlich der Kontostand. Kasse (Policy `Kasse`, beim User zusätzlich zur Rolle): Übersicht (Kontostand, Bankanbindung), alle Auslagen (genehmigen, auszahlen),
 // Kassenbuch (Buchungen, Storno), Kontoumsätze (CSV/Bank → buchen) und Jahresabschluss.
 // Rechte setzt Directus: Mitglieder können Buchungen, Umsätze und Kontostand gar nicht lesen.
-import type { KasseAuslage, KasseProjekt, KasseUeberblick } from '#shared/types/kasse'
+import type { AuftragPosten, KasseAuslage, KasseProjekt, KasseUeberblick } from '#shared/types/kasse'
 
 definePageMeta({ layout: 'vereinsheim', middleware: 'vereinsheim' })
 useSeoMeta({ title: 'Kasse · Vereinsheim', robots: 'noindex, nofollow' })
@@ -55,6 +55,29 @@ const { data: kontostand } = useAsyncData('vh-kasse-kontostand', () => (ich.valu
   : Promise.resolve(null), { server: false, default: () => null })
 const bankBereit = computed(() => !!stand.value?.kasse.bank_status && stand.value.kasse.bank_status !== 'nicht_eingerichtet')
 
+
+// Neue Überweisung: nur mit eigenem eingerichteten pushTAN-Zugang (wie beim Auszahlen, Server: zugangFuer())
+const darfUeberweisen = computed(() => {
+  if (!ich.value?.kasse || !bankBereit.value) return false
+  const zugeordnet = (stand.value?.kasse.bank_zugaenge ?? []).some(z => (z.vereinsheim ?? []).length)
+  return !!ich.value.bank_zugang?.eingerichtet || !zugeordnet
+})
+const ueberweisung = ref<{ vorlage: AuftragPosten | null, nr: number } | null>(null)
+function ueberweisungOeffnen(vorlage: AuftragPosten | null = null) {
+  offenesFormular.value = false
+  ueberweisung.value = { vorlage, nr: Date.now() } // nr: anderer Auftrag → Formular neu ausfüllen
+  if (vorlage) window.scrollTo({ top: 0, behavior: 'instant' })
+}
+function auslageUmschalten() {
+  ueberweisung.value = null
+  offenesFormular.value = !offenesFormular.value
+}
+async function ueberweisungFertig() {
+  ueberweisung.value = null
+  reiter.value = 'uebersicht' // dort steht, wie weit die Überweisung ist
+  await standNeu()
+}
+
 async function alles() {
   await Promise.all([refresh(), standNeu()])
 }
@@ -63,10 +86,12 @@ async function alles() {
 <template>
   <div class="kasse">
     <VereinsheimKopf titel="Die" hervorhebung="Kasse" :zusatz="ich?.kasse ? 'Auslagen, Rechnungen, Kassenbuch und Konto' : 'Deine Auslagen und Rechnungen'">
-      <BasisKnopf @click="offenesFormular = !offenesFormular">{{ offenesFormular ? 'Doch nicht' : '+ Auslage oder Rechnung' }}</BasisKnopf>
+      <BasisKnopf v-if="darfUeberweisen" variante="outline" @click="ueberweisung ? ueberweisung = null : ueberweisungOeffnen()">{{ ueberweisung ? 'Doch nicht' : '+ Überweisung' }}</BasisKnopf>
+      <BasisKnopf @click="auslageUmschalten">{{ offenesFormular ? 'Doch nicht' : '+ Auslage oder Rechnung' }}</BasisKnopf>
     </VereinsheimKopf>
 
     <VereinsheimKasseAuslageFormular v-if="offenesFormular" class="kasse__formular" :termine="data.termine" :projekte="data.aktiveProjekte" @fertig="offenesFormular = false; alles()" @abbrechen="offenesFormular = false" />
+    <VereinsheimKasseUeberweisungFormular v-if="ueberweisung" :key="ueberweisung.nr" class="kasse__formular" :vorlage="ueberweisung.vorlage" :termine="data.termine" :projekte="data.aktiveProjekte" @fertig="ueberweisungFertig" @abbrechen="ueberweisung = null" />
 
     <div v-if="kontostand" class="vh-karte kasse__stand">
       <p class="kasse__stand-titel">Kontostand Vereinskonto</p>
@@ -82,7 +107,7 @@ async function alles() {
       </button>
     </nav>
 
-    <VereinsheimKasseUebersicht v-if="ich?.kasse && reiter === 'uebersicht'" :stand="stand" @geaendert="standNeu" @reiter="reiter = $event" />
+    <VereinsheimKasseUebersicht v-if="ich?.kasse && reiter === 'uebersicht'" :stand="stand" :darf-ueberweisen="darfUeberweisen" @geaendert="standNeu" @reiter="reiter = $event" @korrigieren="ueberweisungOeffnen" />
     <VereinsheimKasseAuslagen v-else-if="reiter === 'auslagen'" :auslagen="data.auslagen" :kasse="!!ich?.kasse" :bank-bereit="bankBereit" :projekte="data.projektNamen" :bank-zugaenge="stand?.kasse.bank_zugaenge ?? []" @geaendert="alles" />
     <VereinsheimKasseBuchungen v-else-if="reiter === 'buchungen'" :termine="data.termine" :mitglieder="data.mitglieder" :projekte="data.projektNamen" :aktive-projekte="data.aktiveProjekte" @geaendert="standNeu" />
     <VereinsheimKasseUmsaetze v-else-if="reiter === 'umsaetze'" :termine="data.termine" :mitglieder="data.mitglieder" :projekte="data.aktiveProjekte" :regeln="data.projekte" @geaendert="standNeu" />

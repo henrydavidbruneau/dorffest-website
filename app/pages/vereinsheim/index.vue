@@ -27,7 +27,7 @@ const { data } = useAsyncData('vh-dashboard', async () => {
   const neu = (c: string, f: object) => vh.anzahl(c, f as Record<string, unknown>).catch(() => 0)
 
 
-  const [naechster, neuIn, planung] = await Promise.all([
+  const [naechster, neuIn] = await Promise.all([
     // alle veröffentlichten mit Datum; regelmäßige haben ihr erstes Datum gespeichert → nächstes ausrechnen
     vh.liste<Termin & { ende: string | null, wiederholung?: string | null, wiederholung_bis?: string | null }>('termine', { fields: '*', filter: { status: { _eq: 'published' }, beginn: { _nnull: true } } }).catch(() => []),
     Promise.all([
@@ -40,11 +40,6 @@ const { data } = useAsyncData('vh-dashboard', async () => {
       ich.value?.vorstand ? neu('mitgliedsantraege', { status: { _eq: 'eingereicht' } }) : Promise.resolve(0),
       // Kasse: offene Rechnungen, die in höchstens 3 Tagen fällig oder schon überfällig sind
       ich.value?.kasse ? neu('auslagen', { _and: [{ art: { _eq: 'rechnung' } }, { status: { _in: ['eingereicht', 'genehmigt'] } }, { faellig_am: { _lte: '$NOW(+3 days)' } }] }) : Promise.resolve(0),
-    ]),
-    // Planung: meine offenen Aufgaben + die nächste Veranstaltung in Planung
-    Promise.all([
-      neu('planung_punkte', { _and: [{ zustaendige: { directus_users_id: { _eq: '$CURRENT_USER' } } }, { erledigt: { _eq: false } }, { ausgeblendet: { _eq: false } }, { art: { _eq: 'aufgabe' } }, { planung: { status: { _eq: 'aktiv' } } }] }),
-      vh.liste<{ id: number, titel: string, datum: string | null }>('planungen', { fields: 'id,titel,datum', filter: { status: { _eq: 'aktiv' } }, sort: 'datum', limit: 1 }).catch(() => []),
     ]),
   ])
 
@@ -64,7 +59,7 @@ const { data } = useAsyncData('vh-dashboard', async () => {
     .map(t => ({ ...t, beginn: naechstesVorkommen(t, jetzt)?.beginn ?? t.beginn }))
     .filter(t => Date.parse(t.beginn) >= jetzt)
     .sort((a, b) => Date.parse(a.beginn) - Date.parse(b.beginn))
-  return { naechster: kommend[0] ?? null, planung: { meine: planung[0], naechste: planung[1][0] ?? null }, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege, faellig } }
+  return { naechster: kommend[0] ?? null, auslagen, neu: { anmeldungen, gastbeitraege, leserbriefe, vorschlaege, ideen, kasse, antraege, faellig } }
 }, { server: false })
 
 // Begrüßung je nach Tageszeit: Spruch als Überschrift, Name hervorgehoben
@@ -90,18 +85,13 @@ function seit(iso: string) {
   return datumLang(iso)
 }
 
-interface Kachel { titel: string, text: string, to: string, link: string, icon: 'termine' | 'planung' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder', neu: boolean, tape: 'links' | 'mitte' | 'rechts', farbe: 'gelb' | 'flieder' }
+interface Kachel { titel: string, text: string, to: string, link: string, icon: 'termine' | 'dorfanzeiger' | 'ideen' | 'ueber' | 'kasse' | 'mitglieder', neu: boolean, tape: 'links' | 'mitte' | 'rechts', farbe: 'gelb' | 'flieder' }
 
 const kacheln = computed<Kachel[]>(() => {
   const n = data.value?.neu
   const t = data.value?.naechster
-  const pl = data.value?.planung
-  const planText = pl?.meine
-    ? `${pl.meine === 1 ? 'Eine Aufgabe wartet' : `${pl.meine} Aufgaben warten`} auf dich.`
-    : pl?.naechste ? `${pl.naechste.titel}: ${countdownText(pl.naechste.datum)}.` : 'ToDos, Material und Kontakte für Veranstaltungen.'
   return [
     { titel: 'Termine', text: t ? `Als Nächstes: ${t.titel} am ${tagMonat(t.beginn)}.` : 'Gerade ist nichts geplant.', to: '/vereinsheim/termine', link: 'Zum Klemmbrett', icon: 'termine', neu: !!n?.anmeldungen, tape: 'links', farbe: 'gelb' },
-    { titel: 'Planung', text: planText, to: pl?.naechste ? `/vereinsheim/planung/${pl.naechste.id}` : '/vereinsheim/termine', link: pl?.meine ? 'Meine Aufgaben' : 'Zur Planung', icon: 'planung', neu: !!pl?.meine, tape: 'rechts', farbe: 'flieder' },
     { titel: 'Dorfanzeiger', text: 'Artikel schreiben, Leserbriefe lesen, Gastbeiträge prüfen.', to: '/vereinsheim/dorfanzeiger', link: 'Zum Redaktionstisch', icon: 'dorfanzeiger', neu: !!(n?.gastbeitraege || n?.leserbriefe), tape: 'mitte', farbe: 'flieder' },
     { titel: 'Ideensammlung', text: 'Vorschläge von außen, die Ideenwand und das Plenum.', to: '/vereinsheim/ideensammlung', link: 'Ideen sortieren', icon: 'ideen', neu: !!(n?.vorschlaege || n?.ideen), tape: 'rechts', farbe: 'gelb' },
     { titel: 'Über uns', text: 'Stimmen aus dem Verein und die Fragen auf der Startseite.', to: '/vereinsheim/ueber-uns', link: 'Stimmen & Fragen', icon: 'ueber', neu: false, tape: 'links', farbe: 'flieder' },
@@ -146,7 +136,7 @@ const STEMPEL: Record<string, string> = { eingereicht: 'eingereicht', genehmigt:
             <template v-if="postReiter === 'fuermich'">
               <ul v-if="fuerMich.length" class="dash__post">
                 <li v-for="m in fuerMich.slice(0, 5)" :key="m.id">
-                  <NuxtLink to="/vereinsheim/post?reiter=fuermich" class="dash__post-link" :class="{ 'dash__post-link--neu': ungelesen(m.message_id) }">
+                  <NuxtLink :to="{ path: '/vereinsheim/post', query: { reiter: 'fuermich', markierung: m.id } }" class="dash__post-link" :class="{ 'dash__post-link--neu': ungelesen(m.message_id) }">
                     <span class="dash__post-icon dash__post-pin" aria-hidden="true">📌</span>
                     <span class="dash__post-text"><strong>{{ m.von }}</strong> · {{ m.betreff }} <small>– von {{ personName(m.user_created) }}</small></span>
                     <span class="dash__post-zeit">{{ seit(m.date_created) }}</span>
@@ -157,7 +147,7 @@ const STEMPEL: Record<string, string> = { eingereicht: 'eingereicht', genehmigt:
             </template>
             <ul v-else-if="mails.length" class="dash__post">
               <li v-for="m in mails" :key="m.uid">
-                <NuxtLink to="/vereinsheim/post" class="dash__post-link" :class="{ 'dash__post-link--neu': !m.gelesen }">
+                <NuxtLink :to="{ path: '/vereinsheim/post', query: { uid: m.uid } }" class="dash__post-link" :class="{ 'dash__post-link--neu': !m.gelesen }">
                   <VereinsheimIcon name="post" class="dash__post-icon" />
                   <span class="dash__post-text"><strong>{{ m.von }}</strong> · {{ m.betreff }}</span>
                   <span class="dash__post-zeit">{{ seit(m.datum) }}</span>

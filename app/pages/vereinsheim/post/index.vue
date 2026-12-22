@@ -16,7 +16,7 @@ const route = useRoute()
 const router = useRouter()
 
 type Reiter = PostOrdner | 'fuermich'
-const reiter = ref<Reiter>('eingang')
+const reiter = ref<Reiter>(route.query.reiter === 'fuermich' ? 'fuermich' : 'eingang')
 // Ordner der Liste (bei „Für mich“ bleibt der Eingang die Grundlage für Kopf und Webmail-Link)
 const listenOrdner = computed<PostOrdner>(() => (reiter.value === 'gesendet' ? 'gesendet' : 'eingang'))
 const data = computed(() => post.listen.value[listenOrdner.value] ?? null)
@@ -28,7 +28,20 @@ function markierungenLaden() {
 
 // Gemerkte Liste sofort zeigen, im Hintergrund nachschauen; danach jede Minute
 onMounted(async () => {
-  markierungenLaden()
+  const markierungen = markierungenLaden()
+  // aus dem Dashboard: die angeklickte Mail (uid) bzw. Markierung gleich öffnen
+  const uid = Number(route.query.uid)
+  const markierungId = Number(route.query.markierung)
+  if (uid > 0 || markierungId > 0) {
+    router.replace({ query: {} })
+    const liste = post.aktualisieren('eingang')
+    // ohne gemerkte Liste (Seite neu geladen) erst warten – daran hängt das „gelesen“
+    if (!post.listen.value.eingang) await liste
+    if (uid > 0) return oeffnen('eingang', uid)
+    if (!mk.markierungen.value) await markierungen
+    const m = mk.markierungen.value?.find(x => x.id === markierungId)
+    return m ? markierungOeffnen(m) : undefined
+  }
   const ziel = typeof route.query.mail === 'string' ? route.query.mail : ''
   if (!ziel) return post.aktualisieren(listenOrdner.value)
   // aus einer Push-Benachrichtigung: frisch holen und die Mail gleich öffnen

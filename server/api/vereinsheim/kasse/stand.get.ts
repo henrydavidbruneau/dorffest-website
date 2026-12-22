@@ -4,6 +4,8 @@
 // bucht erkannte Einzahlungen von Projekten mit „automatisch buchen“, verbindet ausgezahlte Auslagen
 // mit ihren Kontoumsätzen (ordneAuslagenZu) und rechnet aus, wie viel vom
 // Geld welchem Topf gehört (Verein allgemein / je Projekt).
+import type { KasseAuftrag } from '#shared/types/kasse'
+
 export default defineEventHandler(async (event) => {
   const person = await nurKasse(event)
   const kasse = await ladeKasse(event)
@@ -20,8 +22,8 @@ export default defineEventHandler(async (event) => {
     directusPerson<{ betrag: string, konto: string, projekt: number | null }[]>(event, '/items/buchungen', { query: { fields: 'betrag,konto,projekt', limit: -1 } }),
     directusPerson<{ betrag: string, status: string, art: string | null, faellig_am: string | null }[]>(event, '/items/auslagen', { query: { fields: 'betrag,status,art,faellig_am', filter: { status: { _in: ['eingereicht', 'genehmigt'] } }, limit: -1 } }),
     directusPerson<{ id: number }[]>(event, '/items/bank_umsaetze', { query: { fields: 'id', filter: { _and: [{ buchung: { _null: true } }, { ignoriert: { _neq: true } }] }, limit: -1 } }),
-    directusPerson<{ id: number, art: string, status: string, meldung: string | null, summe: string | null, date_created: string }[]>(event, '/items/bank_auftraege', {
-      query: { fields: 'id,art,status,meldung,summe,zugang,date_created', filter: { _or: [{ status: { _in: ['offen', 'laeuft', 'tan'] } }, { _and: [{ status: { _eq: 'fehler' } }, { date_created: { _gte: '$NOW(-1 day)' } }] }] }, sort: '-date_created', limit: 10 },
+    directusPerson<KasseAuftrag[]>(event, '/items/bank_auftraege', {
+      query: { fields: 'id,art,status,meldung,summe,zugang,posten,date_created', filter: { _or: [{ status: { _in: ['offen', 'laeuft', 'tan'] } }, { _and: [{ status: { _eq: 'fehler' } }, { date_created: { _gte: '$NOW(-1 day)' } }] }] }, sort: '-date_created', limit: 10 },
     }),
     directusPerson<{ id: number, name: string, status: string }[]>(event, '/items/projekte', { query: { fields: 'id,name,status', sort: 'name', limit: -1 } }).catch(() => []),
   ])
