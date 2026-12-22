@@ -178,10 +178,10 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
     <section v-for="g in gruppen" v-else :key="g.titel" class="monat">
       <h2 class="monat__titel">{{ g.titel }}</h2>
       <ul class="monat__liste">
-        <li v-for="t in g.termine" :key="t.id" class="termin-zeile" :class="{ 'termin-zeile--nextup': nextupMoeglich }">
+        <li v-for="t in g.termine" :key="t.id" class="termin-zeile" :class="{ 'termin-zeile--nextup': nextupMoeglich && ansicht !== 'vergangen' }">
           <!-- Nextup (Stern) steht links neben der Karte, nicht darin -->
           <button
-            v-if="nextupMoeglich && t.status === 'published'"
+            v-if="nextupMoeglich && t.status === 'published' && !istVorbei(t)"
             type="button"
             class="termin__nextup"
             :class="{ 'termin__nextup--an': t.im_fokus }"
@@ -193,7 +193,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
             <span aria-hidden="true" class="termin__stern">{{ t.im_fokus ? '★' : '☆' }}</span>
             <span class="termin__nextup-text">Nextup</span>
           </button>
-          <span v-else-if="nextupMoeglich" class="termin__nextup-platz" aria-hidden="true" />
+          <span v-else-if="nextupMoeglich && ansicht !== 'vergangen'" class="termin__nextup-platz" aria-hidden="true" />
           <div class="termin vh-karte">
           <NuxtLink :to="`/vereinsheim/termine/${t.id}`" class="termin__datum" :aria-label="`${t.titel} bearbeiten`">
             <template v-if="t.beginn">
@@ -212,11 +212,15 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <span>{{ zeit(t) }}</span>
               <span>{{ t.ort || 'Ort folgt' }}</span>
               <span v-if="t.rhythmus" class="termin__rhythmus">↻ {{ t.rhythmus }}</span>
-              <span v-if="t.im_fokus" class="termin__fokus">★ Nextup</span>
+              <span v-if="t.im_fokus && !istVorbei(t)" class="termin__fokus">★ Nextup</span>
               <VereinsheimStempel v-if="t.status !== 'published'" :status="t.status" />
             </p>
             <div class="termin__leiste">
-              <NuxtLink v-if="planungZu(t.id)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`" class="termin__planung" :aria-label="`Planung von ${t.titel}`">
+              <!-- nach dem Termin zählt nur noch die Nachbesprechung (das Brett bleibt im ⋯-Menü) -->
+              <NuxtLink v-if="planungZu(t.id) && istVorbei(t)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}?reiter=nachbesprechung`" class="termin__nach">
+                Nachbesprechung <span aria-hidden="true">→</span>
+              </NuxtLink>
+              <NuxtLink v-else-if="planungZu(t.id)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`" class="termin__planung" :aria-label="`Planung von ${t.titel}`">
                 <VereinsheimPlanungWimpelkette :stand="planungZu(t.id)!.stand" klein class="termin__kette" />
                 <span class="termin__planung-text">
                   <strong>Planung</strong>
@@ -227,10 +231,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
                   <span aria-hidden="true">→</span>
                 </span>
               </NuxtLink>
-              <NuxtLink v-if="planungZu(t.id) && istVorbei(t)" :to="`/vereinsheim/planung/${planungZu(t.id)!.id}?reiter=nachbesprechung`" class="termin__nach">
-                🎉 Nachbesprechung →
-              </NuxtLink>
-              <button v-else-if="!planungZu(t.id) && ansicht !== 'vergangen'" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
+              <button v-else-if="!istVorbei(t)" type="button" class="termin__planen" :disabled="startet === t.id" @click="planungStarten(t)">
                 {{ startet === t.id ? 'Legt an …' : '+ Planung starten' }}
               </button>
             </div>
@@ -250,7 +251,7 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
               <button type="button" class="termin__mehr-knopf" :aria-expanded="menue === t.id" :aria-label="`Mehr zu ${t.titel}`" @click="menue = menue === t.id ? null : t.id">⋯</button>
               <ul v-if="menue === t.id" class="termin__menue">
                 <li v-if="planungZu(t.id)"><NuxtLink :to="`/vereinsheim/planung/${planungZu(t.id)!.id}`">Planung</NuxtLink></li>
-                <li v-if="nextupMoeglich && t.status === 'published'" class="termin__menue-nextup">
+                <li v-if="nextupMoeglich && t.status === 'published' && !istVorbei(t)" class="termin__menue-nextup">
                   <button type="button" @click="menue = null; nextup(t)">{{ t.im_fokus ? '★ Aus dem Nextup nehmen' : '☆ Ins Nextup (Startseite)' }}</button>
                 </li>
                 <li><NuxtLink :to="`/vereinsheim/termine/${t.id}/anmeldungen`">Anmeldungen &amp; Rundmail</NuxtLink></li>
@@ -352,12 +353,12 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
 
 .termin__nach {
   display: inline-block;
-  margin: 0.4rem 0 0 0.5rem;
   padding: 0.25rem 0.7rem;
   border-radius: 999px;
   background: color-mix(in srgb, var(--farbe-gelb) 55%, #fff);
   color: var(--farbe-schwarz);
   font-size: var(--groesse-xs);
+  white-space: nowrap;
   text-decoration: none;
 }
 

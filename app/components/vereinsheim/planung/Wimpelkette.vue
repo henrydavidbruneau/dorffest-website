@@ -4,7 +4,7 @@
 // (und einmal Konfetti, wenn es gerade passiert – nicht bei prefers-reduced-motion).
 const props = withDefaults(defineProps<{
   stand: PlanungStand
-  /** klein für Listen und Dashboard: ohne Beschriftung, nicht klickbar */
+  /** klein für Listen: ohne Beschriftung und Stempel, nicht klickbar */
   klein?: boolean
 }>(), { klein: false })
 // eigene IDs je Kette (mehrere Ketten auf einer Seite, z.B. in der Terminliste)
@@ -90,7 +90,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
       </li>
     </ul>
 
-    <p v-if="stand.startklar" class="wk__stempel" :class="{ 'wk__stempel--klein': klein }" aria-hidden="true">Startklar!</p>
+    <p v-if="stand.startklar && !klein" class="wk__stempel" aria-hidden="true">Startklar!</p>
 
     <div v-if="konfetti" class="wk__konfetti" aria-hidden="true">
       <span v-for="(s, i) in schnipsel" :key="i" :style="{ left: s.links, background: s.farbe, animationDelay: s.verzoegerung, rotate: s.drehung }" />
@@ -211,12 +211,6 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
   transform: translate(-50%, -50%) rotate(-8deg);
   animation: stempeln 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: none;
-}
-
-.wk__stempel--klein {
-  top: 40%;
-  font-size: 1.1rem;
-  animation: none;
 }
 
 @keyframes stempeln {
