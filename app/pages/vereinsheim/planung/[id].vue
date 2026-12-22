@@ -2,7 +2,7 @@
 // Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown + nächstes Treffen,
 // darunter Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Meine Tasks“ (was mir
 // zugewiesen und offen ist, nach Fälligkeit), „Treffen“ (Terminumfrage + TO), „Aufgaben vor Ort“ (mit Link),
-// „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
+// „Ablaufplan“ (Skript für den Tag), „Logistik“ (Fuhrpark, Fahrten), „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
 // ?punkt=ID öffnet eine Karte direkt (Push-Benachrichtigungen verlinken so).
 import type { PlanungPunkt } from '#shared/types/planung'
 
@@ -21,11 +21,14 @@ const { laden: inventarLaden } = useInventar()
 const { zeige, fehler } = useVereinsheimMeldung()
 const tr = usePlanungTreffen(id)
 const hf = usePlanungHelfende(id)
+provide(PLANUNG_HELFENDE_KEY, hf)
+const listen = usePlanungListen(id)
+provide(PLANUNG_LISTEN_KEY, listen)
 
 useSeoMeta({ title: () => `${planung.value?.titel ?? 'Planung'} · Vereinsheim`, robots: 'noindex, nofollow' })
 
 onMounted(async () => {
-  await Promise.all([pl.laden(), tr.laden(), hf.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
+  await Promise.all([pl.laden(), tr.laden(), hf.laden(), listen.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
   // Bereiche mit Offenem aufklappen, fertige zu. Am Handy alle zu – sonst scrollt man ewig
   const handy = window.matchMedia('(max-width: 40rem)').matches
   for (const b of stand.value.bereiche) offen[b.bereich] = !handy && (!b.fertig || b.gesamt === 0)
@@ -76,6 +79,19 @@ function zumReiterAnfang(nurHoch: boolean) {
   window.scrollBy({ top: unten + 8, behavior: ruhig ? 'instant' : 'smooth' })
 }
 provide(PLANUNG_REITER_KEY, async (r: string) => {
+  // aus einer Karte heraus: erst die Karte zu (Zurück im Verlauf), dann umschalten
+  if (offenerPunkt.value) {
+    offenerPunkt.value = null
+    await new Promise<void>((fertig) => {
+      const halt = watch(() => route.query.punkt, p => !p && ende())
+      const notfalls = setTimeout(() => ende(), 1000)
+      function ende() {
+        halt()
+        clearTimeout(notfalls)
+        fertig()
+      }
+    })
+  }
   reiter.value = r
   await nextTick()
   zumReiterAnfang(false)
@@ -90,8 +106,10 @@ const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
   { key: 'dran', text: 'Meine Tasks', anzahl: meineOffen.value.length || undefined },
   { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
+  { key: 'ablauf', text: 'Ablaufplan' },
   { key: 'helfende', text: 'Aufgaben vor Ort', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
+  { key: 'logistik', text: 'Logistik', anzahl: listen.fahrten.liste.value.length || undefined },
   { key: 'raumplan', text: 'Raumplan' },
   { key: 'notizen', text: 'Notizen' },
   ...(istVorbei.value || nachPunkte.value.length ? [{ key: 'nachbesprechung', text: 'Nachbesprechung' }] : []),
@@ -276,6 +294,8 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
       <VereinsheimPlanungTreffen v-else-if="reiter === 'treffen'" :tr="tr" />
 
       <VereinsheimPlanungHelfende v-else-if="reiter === 'helfende'" :hf="hf" />
+      <VereinsheimPlanungAblauf v-else-if="reiter === 'ablauf'" />
+      <VereinsheimPlanungLogistik v-else-if="reiter === 'logistik'" />
       <VereinsheimPlanungRaumplan v-else-if="reiter === 'raumplan'" />
 
       <div v-else-if="reiter === 'nachbesprechung'" class="pb__bereiche">
@@ -301,7 +321,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
       </div>
 
       <div v-else class="vh-karte pb__notizen">
-        <VereinsheimMarkdownFeld v-model="notiz" label="Notizen zur Veranstaltung" hinweis="Ablaufplan, Absprachen, Ideen – alles, was keine Aufgabe ist." />
+        <VereinsheimMarkdownFeld v-model="notiz" label="Notizen zur Veranstaltung" hinweis="Absprachen, Ideen, Links – alles, was keine Aufgabe ist." />
         <BasisKnopf groesse="klein" :disabled="!notizGeaendert" @click="notizSpeichern">Speichern</BasisKnopf>
       </div>
 
@@ -529,5 +549,14 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
 .pb__notizen > :first-child {
   width: 100%;
+}
+
+/* Ablaufplan und Raumplan drucken: nur den Reiter selbst */
+@media print {
+  .pb__fortschritt,
+  .pb__notiz,
+  .pb__reiter {
+    display: none;
+  }
 }
 </style>

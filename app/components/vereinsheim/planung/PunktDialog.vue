@@ -35,9 +35,18 @@ function speichereTexte() {
   if (!p) return
   const daten: Record<string, string | null> = {}
   if (entwurf.titel.trim() && entwurf.titel.trim() !== p.titel) daten.titel = entwurf.titel.trim()
-  if (entwurf.antwort.trim() !== (p.antwort ?? '') && !p.janein) daten.antwort = entwurf.antwort.trim() || null
+  if (p.art === 'frage' && !p.janein && entwurf.antwort.trim() !== (p.antwort ?? '')) daten.antwort = entwurf.antwort.trim() || null
   if (entwurf.notiz.trim() !== (p.notiz ?? '')) daten.notiz = entwurf.notiz.trim() || null
   if (Object.keys(daten).length) pl.punktAendern(p.id, daten)
+}
+
+// Aufgaben mit eigenem Reiter (Ablaufplan, Logistikplan …) – der Reiter wartet, bis die Karte zu ist
+const zuReiter = inject(PLANUNG_REITER_KEY, null)
+const sprung = computed(() => (punkt.value?.vorlage ? AUFGABE_ZU_REITER[punkt.value.vorlage] ?? null : null))
+function springen() {
+  if (!sprung.value || !zuReiter) return
+  speichereTexte()
+  zuReiter(sprung.value.reiter)
 }
 
 // ---------- Zuständige ----------
@@ -267,7 +276,7 @@ function zeigen() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="pd" tabindex="-1" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
+  <dialog ref="dialog" class="pd" :class="{ 'pd--breit': punkt?.vorlage === MITWIRKENDE_VORLAGE }" tabindex="-1" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
     <div v-if="punkt" class="pd__innen">
       <header class="pd__kopf">
         <div class="pd__leiste">
@@ -290,11 +299,22 @@ function zeigen() {
         </div>
         <textarea v-else v-model="entwurf.antwort" v-mitwachsen class="pd__feld" rows="3" placeholder="Was wissen wir schon?" @blur="speichereTexte" />
       </section>
-      <section v-else class="pd__block">
+      <section v-else-if="istAnfrage(punkt)" class="pd__block">
+        <h3 class="vh-label">Status</h3>
+        <VereinsheimPlanungAnfrage :punkt="punkt" />
+      </section>
+      <section v-else class="pd__block pd__stand">
         <label class="pd__erledigt">
           <input type="checkbox" :checked="punkt.erledigt" @change="pl.punktAendern(punkt.id, { erledigt: !punkt.erledigt })">
           <span>{{ punkt.erledigt ? 'Erledigt!' : 'Erledigt?' }}</span>
         </label>
+        <BasisKnopf v-if="sprung && zuReiter" groesse="klein" variante="outline" @click="springen">{{ sprung.text }} →</BasisKnopf>
+      </section>
+
+      <!-- Redner*innen, Musik, Kulturacts -->
+      <section v-if="punkt.vorlage === MITWIRKENDE_VORLAGE" class="pd__block">
+        <h3 class="vh-label">Redner*innen, Musik, Kulturacts</h3>
+        <VereinsheimPlanungMitwirkende />
       </section>
 
       <!-- Wer + wann -->
@@ -477,6 +497,18 @@ function zeigen() {
   background: var(--farbe-creme);
   box-shadow: 0 20px 60px rgb(40 20 10 / 0.3);
   color: inherit;
+}
+
+.pd--breit {
+  width: min(64rem, calc(100vw - 2rem));
+}
+
+.pd__stand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
 }
 
 .pd:focus {

@@ -101,7 +101,7 @@ export function usePlanung(id: number) {
         }
       }
       planung.value = p
-      punkte.value = pk
+      punkte.value = await abgleichen(p, pk)
       material.value = m
       kommentarAnzahl.value = Object.fromEntries(k.map(z => [z.punkt, Number(z.count.id)]))
     }
@@ -110,6 +110,26 @@ export function usePlanung(id: number) {
       else fehler(e)
     }
     laedt.value = false
+  }
+
+  /** Schema F hat sich geändert, seit die Planung angelegt wurde? Einmalig nachziehen (nur laufende, vor dem Fest) */
+  async function abgleichen(p: Planung, alle: PlanungPunkt[]) {
+    if (p.status !== 'aktiv' || (p.datum && p.datum < heuteIso())) return alle
+    const { aendern, anlegen } = vorlageAbgleich(alle)
+    if (!aendern.length && !anlegen.length) return alle
+    const lesen = () => vh.liste<PlanungPunkt>('planung_punkte', { fields: PUNKT_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' })
+    try {
+      await Promise.all(aendern.map(a => vh.aendern('planung_punkte', a.id, a.daten as Record<string, unknown>)))
+      if (anlegen.length) await vh.anlegenViele('planung_punkte', anlegen.map(x => ({ ...x, planung: id })))
+      const neu = await lesen()
+      const zuviel = doppelteNeue(neu)
+      await Promise.all(zuviel.map(x => vh.loeschen('planung_punkte', x).catch(() => {})))
+      return neu.filter(x => !zuviel.includes(x.id))
+    }
+    catch {
+      // beim nächsten Öffnen nochmal
+      return lesen().catch(() => alle)
+    }
   }
 
   const datum = computed(() => planung.value?.datum ?? null)
@@ -135,7 +155,18 @@ export function usePlanung(id: number) {
     }
   }
 
-  const punktAendern = (punktId: number, daten: Partial<PlanungPunkt>) => speichere(punkte, 'planung_punkte', punktId, daten, PUNKT_FELDER)
+  async function punktAendern(punktId: number, daten: Partial<PlanungPunkt>) {
+    const p = punkte.value.find(x => x.id === punktId)
+    const ok = await speichere(punkte, 'planung_punkte', punktId, daten, PUNKT_FELDER)
+    // nach einer Absage ein anderer Ort: die Anfrage fängt von vorn an
+    if (ok && p?.vorlage === 'ort_wo' && daten.antwort && daten.antwort !== p.antwort) {
+      const anfrage = punkte.value.find(istAnfrage)
+      if (anfrage && anfrageStatus(anfrage) === 'absage') await speichere(punkte, 'planung_punkte', anfrage.id, { antwort: null }, PUNKT_FELDER)
+    }
+    return ok
+  }
+  /** Status einer Anfrage („Ort anfragen“); „Zusage“ = erledigt */
+  const anfrageSetzen = (punktId: number, status: AnfrageStatus | null) => punktAendern(punktId, { antwort: status, erledigt: status === 'zusage' })
   const materialAendern = (materialId: number, daten: Partial<PlanungMaterial>) => speichere(material, 'planung_material', materialId, daten, MATERIAL_FELDER)
 
   async function punktAnlegen(daten: Partial<PlanungPunkt>) {
@@ -240,7 +271,7 @@ export function usePlanung(id: number) {
   return {
     nachbesprechungStarten,
     planung, punkte, material, kommentarAnzahl, laedt, nichtGefunden, datum, stand,
-    laden, punktAendern, punktAnlegen, punktLoeschen, zustaendigeSetzen,
+    laden, punktAendern, anfrageSetzen, punktAnlegen, punktLoeschen, zustaendigeSetzen,
     materialAendern, materialAnlegen, materialLoeschen, planungAendern,
     kommentareLaden, kommentieren, kommentarGezaehlt,
   }
@@ -260,6 +291,11 @@ export const PLANUNG_REITER_KEY: InjectionKey<(reiter: string) => void> = Symbol
 /** Aufgaben aus Schema F, die eine eigene Funktion im Brett haben */
 export const AUFGABE_ZU_REITER: Record<string, { reiter: string, text: string }> = {
   orga_helfer_plan: { reiter: 'helfende', text: 'Zu den Aufgaben vor Ort' },
+  auf_helfer: { reiter: 'helfende', text: 'Zu den Aufgaben vor Ort' },
+  prog_ablauf: { reiter: 'ablauf', text: 'Zum Ablaufplan' },
+  auf_fuhrpark: { reiter: 'logistik', text: 'Zum Logistikplan' },
+  auf_fahrten: { reiter: 'logistik', text: 'Zum Logistikplan' },
+  verp_einkauf: { reiter: 'logistik', text: 'Einkaufsfahrt planen' },
 }
 
 /** im Brett: den Planungs-Stand der Seite holen */

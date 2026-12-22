@@ -19,11 +19,13 @@ const unter = computed(() => props.punkt.unterpunkte ?? [])
 
 // Aufgaben mit eigener Funktion im Brett (z.B. Helfer*innen-Plan) springen direkt dorthin
 const zuReiter = inject(PLANUNG_REITER_KEY, null)
+const { mitwirkende } = inject(PLANUNG_LISTEN_KEY, null) ?? {}
 const sprung = computed(() => (props.punkt.vorlage ? AUFGABE_ZU_REITER[props.punkt.vorlage] ?? null : null))
 
 function abhaken() {
   const jetzt = !erledigt.value
-  pl.punktAendern(props.punkt.id, { erledigt: jetzt })
+  if (istAnfrage(props.punkt)) pl.anfrageSetzen(props.punkt.id, jetzt ? 'zusage' : null)
+  else pl.punktAendern(props.punkt.id, { erledigt: jetzt })
   if (jetzt) zeige('Erledigt! 🎉')
 }
 function uebernehmen() {
@@ -49,6 +51,10 @@ function uebernehmen() {
       {{ punkt.titel }}
     </button>
     <button v-if="sprung && zuReiter" type="button" class="af__sprung" @click="zuReiter(sprung.reiter)">{{ sprung.text }} →</button>
+    <button v-else-if="punkt.vorlage === MITWIRKENDE_VORLAGE" type="button" class="af__sprung" @click="emit('oeffnen')">
+      Zur Tabelle<template v-if="mitwirkende?.liste.value.length"> ({{ mitwirkende.liste.value.filter(m => m.status === 'zusage').length }}/{{ mitwirkende.liste.value.length }} zugesagt)</template> →
+    </button>
+    <VereinsheimPlanungAnfrage v-else-if="istAnfrage(punkt)" :punkt="punkt" class="af__anfrage" />
     <span class="af__meta">
       <VereinsheimPlanungFaellig v-if="punkt.art === 'aufgabe' || faellig" :punkt="punkt" />
       <span v-if="punkt.kontakt" class="af__symbol" title="mit Kontakt">☎</span>
@@ -203,6 +209,11 @@ function uebernehmen() {
   .af__bereich {
     display: table;
     margin-bottom: 0.15rem;
+  }
+
+  .af__anfrage {
+    grid-column: 2;
+    justify-self: start;
   }
 
   .af__sprung {

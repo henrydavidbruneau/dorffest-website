@@ -205,11 +205,16 @@ Titel und Datum kommen vom Termin (beim Öffnen des Bretts nachgezogen). `/verei
 auf die Termine um, das Brett ist `/vereinsheim/planung/:id`. Alle Mitglieder dürfen Planungen anlegen,
 Aufgaben verteilen und abhaken.
 - **Feste Bereiche** und **Schema F** stehen im Code (`shared/utils/planung.ts`: `PLANUNG_BEREICHE`,
-  `PLANUNG_VORLAGE`): Ort, Programm, Material & Technik, Deko, Verpflegung, Rechtliches, Presse &
-  Öffentlichkeit, Orga. Eine neue Planung bekommt alle Vorlage-Punkte (`vorlage` = Schlüssel).
+  `PLANUNG_VORLAGE`): Ort, Programm, Technik und Bühne (Schlüssel `material`), Gestaltung
+  (`deko`), Verpflegung, Auf- und Abbau (`aufbau`), Rechtliches, Presse & Öffentlichkeit, Orga. Eine neue
+  Planung bekommt alle Vorlage-Punkte (`vorlage` = Schlüssel). Ändert sich Schema F, zieht
+  `vorlageAbgleich()` laufende Planungen beim Öffnen nach: Bereich, Bedingung, Hinweis und nicht selbst
+  geänderte Titel; Entfallenes wird ausgeblendet, mit Inhalt bleibt es als eigener Punkt stehen.
 - `planung_punkte`: `art` = `frage` („zu klären“, erledigt = `antwort` gefüllt) oder `aufgabe` („zu
   organisieren“, `erledigt`). Ja/Nein-Fragen (`janein`) schalten Aufgaben frei: `bedingung` = Schlüssel
-  der Frage, die Aufgabe zählt erst bei Antwort „ja“ (z.B. Ausschank → Schankgenehmigung).
+  der Frage, die Aufgabe zählt erst bei Antwort „ja“ (z.B. Ausschank → Schankgenehmigung), bei offenen Fragen
+  („Wo findet es statt?“ → „Ort anfragen“, „Schlüssel …“) bei jeder Antwort. „Ort anfragen“ hat einen Status in
+  `antwort` (`angefragt`/`absage`/`zusage`; Zusage = `erledigt`), ein neuer Ort nach einer Absage setzt ihn zurück.
   `ausgeblendet` = zählt nicht mit (statt „betrifft uns nicht“). Fälligkeit: `tage_vorher` relativ zu
   `planungen.datum` (wandert mit) oder festes `faellig`; neue Punkte aus Schema F haben keine – die
   `tage` der Vorlage sind nur der Vorschlag im Knopf „+ Fällig“ (`vorschlagTage()`). Zuständige: M2M `zustaendige` über
@@ -218,7 +223,7 @@ Aufgaben verteilen und abhaken.
   „Startklar!“ erst, wenn keins mehr offen ist); Zuordnen setzt einfach `bereich`. `nachbesprechung` = Nachbesprechung.
   `links` und `dateien` sind JSON-Listen (Dateien im Ordner `planung`), `unterpunkte` die Unteraufgaben
   (`[{ text, erledigt, faellig }]`, an der Aufgabe als „☑ 1/2“).
-- **Material = Antwort auf „Was brauchen wir?“:** In Material & Technik, Deko und Verpflegung ist je eine
+- **Material = Antwort auf „Was brauchen wir?“:** In Technik und Bühne, Gestaltung und Verpflegung ist je eine
   Frage (`MATERIAL_FRAGEN`: `mat_technik`, `deko_material`, `verp_material`) selbst die Materialliste:
   eintippen + Enter legt `planung_material` mit `art = offen` („woher?“) an, Treffer aus dem Lager werden
   vorgeschlagen (→ `art = haben`, `inventar`). Geklärt, sobald Material da ist oder „Brauchen wir nicht“
@@ -227,6 +232,15 @@ Aufgaben verteilen und abhaken.
   zurückgegeben (Zurück nur bei leihen/mieten), `quelle` = Kontakt, `konditionen` (Gegenleistung, nach der
   Veranstaltung abzuhaken: `gegenleistung_erledigt`), `kosten`, `zustaendig` (eine Person). Gekauftes →
   „Auslage einreichen“ (Kasse, über `?neu=1&titel=…&betrag=…&termin=…` vorausgefüllt).
+- **Mitwirkende** (`planung_mitwirkende`): Tabelle in der Karte „Mitwirkende anfragen“: `name`, `art`
+  (rede/musik/kultur/sonstiges), `kontaktdaten`, `kontaktiert` (User), `status` (leer = noch offen).
+- **Logistikplan** (Reiter „Logistik“): Fuhrpark `planung_fahrzeuge` und Fahrten `planung_fahrten`
+  (`art` abholen/einkauf/zurueck, von/nach, Tag, Uhrzeit, Fahrzeug, `material` = JSON-Liste von IDs aus
+  `planung_material`). Einkauf: Was gekauft wird, steht in der Materialliste, wer es wann holt, als
+  Einkaufsfahrt. Fahrt abgehakt → Material „da“ bzw. „gekauft“/„zurückgegeben“ (`statusNachFahrt()`).
+  Helfende für Auf- und Abbau kommen aus den „Aufgaben vor Ort“ (Aufgaben „Aufbau“ und „Abbau“).
+- **Ablaufplan** (`planung_ablauf`): Abschnitte mit Uhrzeit, Überschrift und Fließtext; Leitfragen aus
+  `ABLAUF_VORLAGE`; „Am Stück lesen“ zum Drucken und Kopieren.
 - **Rückgabe:** Die Aufgabe `mat_rueckgabe` (steht in der Nachbesprechung, weil sie erst nach dem Fest geht) („Alles zurückgeben, Gegenleistungen erledigen“) zeigt als
   Checkliste alle geliehenen/gemieteten Dinge (Haken = `status = zurueck`) und alle Gegenleistungen
   (`gegenleistung_erledigt`) – nur Material, das zugesagt/da ist (`rueckgabeListe()`). Alles abgehakt = Aufgabe erledigt.

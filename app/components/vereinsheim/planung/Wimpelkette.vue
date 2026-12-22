@@ -155,7 +155,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
 
 .wk__namen {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   margin: 0.25rem 0 0;
   padding: 0;
   list-style: none;
@@ -253,7 +253,7 @@ const beschreibung = computed(() => `${props.stand.erledigt} von ${props.stand.g
    je mit einem kleinen Wimpel in der Farbe davor */
 @media (max-width: 40rem) {
   .wk__namen {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.15rem 0.1rem;
     margin-top: 0.5rem;
   }

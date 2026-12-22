@@ -1,5 +1,5 @@
 import type { Raumplan } from '../utils/raumplan'
-import type { InventarKategorie, MaterialArt, MaterialStatus, PlanungBereich, HelferZeit, PunktBereich, TreffenAntwort } from '../utils/planung'
+import type { AnfrageStatus, FahrtArt, FahrzeugArt, InventarKategorie, MitwirkendeArt, MaterialArt, MaterialStatus, PlanungBereich, HelferZeit, PunktBereich, TreffenAntwort } from '../utils/planung'
 
 /** Person im Vereinsheim (Auswahl für Zuständige) */
 export interface PlanungPerson {
@@ -69,10 +69,10 @@ export interface PlanungPunkt {
   notiz: string | null
   /** Hinweis aus der Vorlage */
   hinweis: string | null
-  /** Antwort auf eine Frage (bei Ja/Nein: „ja“/„nein“) */
+  /** Antwort auf eine Frage (bei Ja/Nein: „ja“/„nein“); bei „Ort anfragen“ der Status (`anfrageStatus()`) */
   antwort: string | null
   janein: boolean
-  /** Vorlage-Schlüssel einer Ja/Nein-Frage: zählt erst, wenn die mit „ja“ beantwortet ist */
+  /** Vorlage-Schlüssel einer Frage: zählt erst, wenn die beantwortet ist (Ja/Nein-Frage: mit „ja“) */
   bedingung: string | null
   /** Schlüssel aus PLANUNG_VORLAGE (null = selbst angelegt) */
   vorlage: string | null
@@ -244,4 +244,67 @@ export interface HelfenOeffentlich {
     helfende: { id: number, name: string, meine: boolean, zeit: string | null }[]
   }[]
   ichName: string | null
+}
+
+/** Directus-Collection `planung_mitwirkende`: Redner*innen, Musik, Kulturacts (Tabelle bei „Mitwirkende anfragen“) */
+export interface PlanungMitwirkende {
+  id: number
+  planung: number
+  name: string
+  art: MitwirkendeArt
+  /** Telefon, Mail … */
+  kontaktdaten: string | null
+  /** wer aus dem Verein kontaktiert (User-ID) */
+  kontaktiert: string | null
+  /** null = noch nicht angefragt */
+  status: AnfrageStatus | null
+  sort: number | null
+}
+
+/** Directus-Collection `planung_fahrzeuge`: Fuhrpark im Logistikplan */
+export interface PlanungFahrzeug {
+  id: number
+  planung: number
+  name: string
+  art: FahrzeugArt
+  /** steht fest (zugesagt bzw. gebucht) */
+  geklaert: boolean
+  fahrer: string | null
+  kosten: string | number | null
+  notiz: string | null
+  sort: number | null
+}
+
+/** Directus-Collection `planung_fahrten`: eine Fahrt im Logistikplan */
+export interface PlanungFahrt {
+  id: number
+  planung: number
+  art: FahrtArt
+  von: string | null
+  nach: string | null
+  /** YYYY-MM-DD */
+  datum: string | null
+  /** HH:MM */
+  zeit: string | null
+  fahrzeug: number | null
+  /** leer = wer das Fahrzeug fährt */
+  fahrer: string | null
+  /** IDs aus `planung_material` */
+  material: number[] | null
+  notiz: string | null
+  erledigt: boolean
+  sort: number | null
+}
+
+/** Directus-Collection `planung_ablauf`: Abschnitt im Ablaufplan */
+export interface PlanungAblauf {
+  id: number
+  planung: number
+  /** HH:MM */
+  zeit: string | null
+  titel: string | null
+  text: string | null
+  /** Schlüssel aus ABLAUF_VORLAGE (für die Leitfrage) */
+  vorlage: string | null
+  sort: number | null
 }

@@ -16,7 +16,7 @@ const idVon = (w: string | { id: string } | number | { id: number } | null | und
 const form = reactive({
   was: m?.was ?? '',
   menge: m?.menge ?? '',
-  art: (m?.art ?? 'leihen') as MaterialArt,
+  art: (m?.art ?? 'offen') as MaterialArt,
   status: (m?.status ?? 'idee') as MaterialStatus,
   quelle: String(idVon(m?.quelle)),
   inventar: String(idVon(m?.inventar)),
@@ -75,13 +75,13 @@ async function absenden() {
     </div>
     <fieldset class="mf__arten">
       <legend class="vh-label">Woher?</legend>
-      <label v-for="a in MATERIAL_ARTEN" :key="a.schluessel" class="mf__art">
+      <label v-for="a in MATERIAL_ARTEN_WAHL" :key="a.schluessel" class="mf__art">
         <input v-model="form.art" type="radio" :name="`${id}-art`" :value="a.schluessel">
         <span>{{ a.name }}</span>
       </label>
     </fieldset>
     <div class="mf__reihe">
-      <label class="mf__feld">
+      <label v-if="form.art !== 'offen'" class="mf__feld">
         <span class="vh-label">Stand</span>
         <select v-model="form.status">
           <option v-for="s in materialStatusFuer(form.art)" :key="s" :value="s">{{ materialStatusName(s, form.art) }}</option>

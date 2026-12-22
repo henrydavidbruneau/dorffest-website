@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Materialliste einer Planung: haben / leihen / mieten / kaufen, mit Quelle (Kontakt), Konditionen,
 // Kosten und wer sich kümmert. Ohne `bereich` = alles, mit Filter (Reiter „Material“).
-// `schnell` (in der Frage „Was brauchen wir?“): eintippen + Enter legt an, Treffer aus dem Lager
+// `schnell` (in der Frage „Was brauchen wir?“): jedes Enter legt einen Eintrag an, Treffer aus dem Lager
 // werden vorgeschlagen („haben wir“, mit Lagerort).
 // Gekauft → „Auslage einreichen“ (Kasse, vorausgefüllt). Nach der Veranstaltung: Zurückgeben und
 // Gegenleistungen zählen erst, wenn sie erledigt sind.
@@ -101,7 +101,7 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
         <span class="vh-label">Art</span>
         <select v-model="filterArt" class="ml__auswahl">
           <option value="">alle</option>
-          <option v-for="a in MATERIAL_ARTEN" :key="a.schluessel" :value="a.schluessel">{{ a.schluessel === 'kaufen' ? 'kaufen (Einkaufsliste)' : a.name }}</option>
+          <option v-for="a in MATERIAL_ARTEN" :key="a.schluessel" :value="a.schluessel">{{ a.schluessel === 'kaufen' ? 'kaufen (Einkaufsliste)' : a.schluessel === 'offen' ? 'noch offen, woher' : a.name }}</option>
         </select>
       </label>
     </div>
@@ -160,7 +160,11 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
 
     <form v-if="schnell" class="ml__schnell" @submit.prevent="schnellAnlegen()">
       <label :for="`schnell-${bereich}`" class="nur-screenreader">Was brauchen wir noch?</label>
-      <input :id="`schnell-${bereich}`" ref="schnellFeld" v-model="schnellText" maxlength="160" autocomplete="off" :placeholder="liste.length ? '+ noch etwas …' : 'Eintippen und Enter, z.B. Mikrofone'">
+      <div class="ml__eingabe">
+        <input :id="`schnell-${bereich}`" ref="schnellFeld" v-model="schnellText" maxlength="160" autocomplete="off" enterkeyhint="done" :aria-describedby="`schnell-${bereich}-hilfe`" :placeholder="liste.length ? 'Noch etwas?' : 'Was brauchen wir?'">
+        <BasisKnopf type="submit" groesse="klein" variante="outline" :disabled="!schnellText.trim()">+ Hinzufügen</BasisKnopf>
+      </div>
+      <p :id="`schnell-${bereich}-hilfe`" class="ml__hilfe">Immer nur eine Sache: Jedes <kbd>Enter</kbd> fügt einen Materialpunkt hinzu.</p>
       <ul v-if="vorschlaege.length" class="ml__vorschlaege" aria-label="Haben wir im Lager">
         <li v-for="i in vorschlaege" :key="i.id">
           <button type="button" @click="schnellAnlegen(i)">
@@ -299,8 +303,30 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
   margin-top: 0.5rem;
 }
 
+.ml__eingabe {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ml__hilfe {
+  margin: 0.3rem 0 0;
+  font-size: var(--groesse-xs);
+  color: var(--vh-gedaempft);
+}
+
+.ml__hilfe kbd {
+  padding: 0 0.35rem;
+  border: 1px solid var(--vh-rand-stark);
+  border-radius: 0.3rem;
+  background: var(--farbe-weiss);
+  font: inherit;
+  font-size: 0.9em;
+}
+
 .ml__schnell input {
+  flex: 1;
   width: 100%;
+  min-width: 0;
   min-height: 2.5rem;
   padding: 0.4rem 0.7rem;
   border: 1.5px dashed var(--vh-rand-stark);

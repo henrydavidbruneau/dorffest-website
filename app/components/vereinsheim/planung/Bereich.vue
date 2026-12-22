@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Ein Bereich des Planungsbretts (Ort, Programm, …): „Zu klären“ (Fragen, direkt beantworten),
-// „Zu organisieren“ (Aufgaben abhaken, öffnen). Bei Material & Technik, Deko und Verpflegung ist die
+// „Zu organisieren“ (Aufgaben abhaken, öffnen). Bei Technik und Bühne, Gestaltung und Verpflegung ist die
 // Frage „Was brauchen wir?“ selbst die Materialliste (eintippen + Enter, Vorschläge aus dem Lager).
-// Aufgaben mit Bedingung erscheinen erst, wenn die Ja/Nein-Frage mit „ja“ beantwortet ist.
+// Aufgaben mit Bedingung erscheinen erst, wenn die Frage dazu beantwortet ist (Ja/Nein: mit „ja“).
+// Auf- und Abbau zeigt zusätzlich, ob genug Leute dabei sind, und den Stand des Logistikplans.
 import type { PlanungPunkt } from '#shared/types/planung'
 
 const props = defineProps<{ bereich: PunktBereich, offen: boolean }>()
@@ -48,6 +49,17 @@ async function konzeptSpeichern() {
     setTimeout(() => (konzeptGespeichert.value = false), 2000)
   }
 }
+
+// Auf- und Abbau: Kurzstand des Logistikplans
+const listen = inject(PLANUNG_LISTEN_KEY, null)
+const logistik = computed(() => {
+  if (!listen) return ''
+  const wagen = listen.fahrzeuge.liste.value.length
+  const fahrten = listen.fahrten.liste.value.length
+  const uebrig = ohneFahrt(pl.material.value, listen.fahrten.liste.value).length
+  if (!wagen && !fahrten) return 'Fuhrpark, Fahrten und welches Material wann abgeholt wird.'
+  return [`${wagen} ${wagen === 1 ? 'Fahrzeug' : 'Fahrzeuge'}`, `${fahrten} ${fahrten === 1 ? 'Fahrt' : 'Fahrten'}`, uebrig ? `${uebrig}× Material noch in keiner Fahrt` : 'alles Material verteilt'].join(' · ')
+})
 
 const antworten = reactive<Record<number, string>>({})
 watchEffect(() => {
@@ -120,6 +132,14 @@ async function neuSpeichern() {
           </button>
         </div>
       </div>
+      <template v-if="bereich === 'aufbau'">
+        <VereinsheimPlanungAufbauHelfende />
+        <div class="br__gruppe">
+          <h3 class="br__unter">Logistikplan</h3>
+          <p class="br__logistik">{{ logistik }}</p>
+          <button v-if="zuReiter" type="button" class="vh-aktion" @click="zuReiter('logistik')">Logistikplan öffnen →</button>
+        </div>
+      </template>
       <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
         <ul class="br__liste">
@@ -516,6 +536,11 @@ async function neuSpeichern() {
   font: inherit;
   font-size: var(--groesse-s);
   resize: vertical;
+}
+
+.br__logistik {
+  margin: 0 0 0.35rem;
+  font-size: var(--groesse-s);
 }
 
 .br__raum {
