@@ -322,6 +322,10 @@ const zustand = (a: Anmeldung) => {
 
 .ein__suche input {
   flex: 1 1 16rem;
+  min-width: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  appearance: none;
   min-height: 3.25rem;
   padding: 0 1rem;
   border: 2px solid var(--vh-rand-stark);

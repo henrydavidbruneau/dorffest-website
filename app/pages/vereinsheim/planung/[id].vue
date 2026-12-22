@@ -244,7 +244,10 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
         <BasisKnopf type="submit" groesse="klein" :disabled="!schnell.trim()">Notieren</BasisKnopf>
       </form>
 
-      <VereinsheimReiter v-model="reiter" :reiter="reiterListe" class="pb__reiter" />
+      <!-- deckende Unterlage: die Leiste blendet am Rand aus, dahinter soll nichts durchscheinen -->
+      <div class="pb__reiter">
+        <VereinsheimReiter v-model="reiter" :reiter="reiterListe" class="pb__reiterleiste" />
+      </div>
 
       <div v-if="reiter === 'bereiche'" class="pb__bereiche">
         <VereinsheimPlanungEingang @oeffnen="offenerPunkt = $event" />
@@ -308,8 +311,10 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 </template>
 
 <style scoped>
+/* minmax(0, …): sonst drückt die Reiterleiste die Seite in Safari auf ihre volle Länge auf */
 .pb {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-m);
 }
 
@@ -346,6 +351,12 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 }
 
 .pb__reiter {
+  justify-self: start;
+  max-width: 100%;
+  border-radius: 999px;
+}
+
+.pb__reiterleiste {
   max-width: 100%;
   margin-bottom: 0;
 }
@@ -373,6 +384,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
     position: sticky;
     top: 0.5rem;
     z-index: 15;
+    background: var(--farbe-weiss);
     box-shadow: var(--vh-schatten);
   }
 }
@@ -403,6 +415,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
 .pb__fortschritt {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-s);
   overflow: hidden;
 }
@@ -481,6 +494,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 .pb__bereiche,
 .pb__dran {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-s);
 }
 
@@ -499,6 +513,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
 .pb__liste {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   margin: 0;
   padding: 0;
@@ -507,6 +522,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
 .pb__notizen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-s);
   justify-items: start;
 }

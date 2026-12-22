@@ -223,6 +223,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', draussen))
 
 .fl__option--datum input {
   padding: 0.15rem 0.3rem;
+  background-color: var(--farbe-weiss);
+  color: inherit;
   border: 1px solid var(--vh-rand);
   border-radius: 0.3rem;
   font: inherit;
@@ -269,6 +271,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', draussen))
   }
 
   .fl__option--datum input {
+    min-width: 9.5rem;
     min-height: 2.5rem;
     font-size: var(--groesse-s);
   }

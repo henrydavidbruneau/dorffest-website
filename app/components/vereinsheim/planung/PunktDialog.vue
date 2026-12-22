@@ -250,17 +250,24 @@ watch(() => props.punktId, async (id) => {
   linkNeu.offen = false
   kommentare.value = []
   await nextTick()
-  if (!dialog.value?.open) dialog.value?.showModal()
+  zeigen()
   kommentare.value = await pl.kommentareLaden(id).catch(() => [])
 }, { immediate: true })
 
 onMounted(() => {
-  if (props.punktId && punkt.value && !dialog.value?.open) dialog.value?.showModal()
+  if (props.punktId && punkt.value) zeigen()
 })
+
+// Fokus auf die Karte selbst: sonst bekommt das ✕ beim Öffnen sofort einen dicken Rahmen (iPhone)
+function zeigen() {
+  if (!dialog.value || dialog.value.open) return
+  dialog.value.showModal()
+  dialog.value.focus({ preventScroll: true })
+}
 </script>
 
 <template>
-  <dialog ref="dialog" class="pd" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
+  <dialog ref="dialog" class="pd" tabindex="-1" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
     <div v-if="punkt" class="pd__innen">
       <header class="pd__kopf">
         <div class="pd__leiste">
@@ -470,6 +477,10 @@ onMounted(() => {
   background: var(--farbe-creme);
   box-shadow: 0 20px 60px rgb(40 20 10 / 0.3);
   color: inherit;
+}
+
+.pd:focus {
+  outline: none;
 }
 
 /* dahinter nicht mitscrollen (iPhone) */
