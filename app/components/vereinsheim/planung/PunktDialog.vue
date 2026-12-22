@@ -35,7 +35,7 @@ function speichereTexte() {
   if (!p) return
   const daten: Record<string, string | null> = {}
   if (entwurf.titel.trim() && entwurf.titel.trim() !== p.titel) daten.titel = entwurf.titel.trim()
-  if (p.art === 'frage' && !p.janein && entwurf.antwort.trim() !== (p.antwort ?? '')) daten.antwort = entwurf.antwort.trim() || null
+  if (p.art === 'frage' && !p.janein && p.vorlage !== AUFBAU_ZEITEN_VORLAGE && entwurf.antwort.trim() !== (p.antwort ?? '')) daten.antwort = entwurf.antwort.trim() || null
   if (entwurf.notiz.trim() !== (p.notiz ?? '')) daten.notiz = entwurf.notiz.trim() || null
   if (Object.keys(daten).length) pl.punktAendern(p.id, daten)
 }
@@ -297,6 +297,7 @@ function zeigen() {
         <div v-if="punkt.janein" class="pd__janein" role="group" aria-label="Antwort">
           <button v-for="w in ['ja', 'nein']" :key="w" type="button" :aria-pressed="punkt.antwort === w" @click="pl.punktAendern(punkt.id, { antwort: punkt.antwort === w ? null : w })">{{ w === 'ja' ? 'Ja' : 'Nein' }}</button>
         </div>
+        <VereinsheimPlanungAufbauZeiten v-else-if="punkt.vorlage === AUFBAU_ZEITEN_VORLAGE" :punkt="punkt" />
         <textarea v-else v-model="entwurf.antwort" v-mitwachsen class="pd__feld" rows="3" placeholder="Was wissen wir schon?" @blur="speichereTexte" />
       </section>
       <section v-else-if="istAnfrage(punkt)" class="pd__block">

@@ -617,6 +617,26 @@ const COLLECTIONS = [
     ],
   },
   {
+    collection: 'planung_programm',
+    meta: { icon: 'view_agenda', note: 'Programmplan einer Planung: Programmpunkte und Pausen mit Dauer.', display_template: '{{titel}}', sort_field: 'sort' },
+    fields: [
+      idField(),
+      m2o('planung', 'planungen', { required: true, template: '{{titel}}' }),
+      select('art', [['punkt', 'Programmpunkt'], ['pause', 'Pause']], { def: 'punkt' }),
+      str('titel', { required: true, max: 160 }),
+      str('zeit', { width: 'half', max: 5, note: 'feste Uhrzeit HH:MM (leer = direkt nach dem Punkt davor)' }),
+      int('dauer', { note: 'Minuten' }),
+      m2o('mitwirkende', 'planung_mitwirkende', { note: 'wer dran ist', template: '{{name}}' }),
+      text('notiz'),
+      sort(),
+      ...systemFields(),
+    ],
+    relations: [
+      { field: 'planung', related_collection: 'planungen', schema: { on_delete: 'CASCADE' } },
+      { field: 'mitwirkende', related_collection: 'planung_mitwirkende', schema: { on_delete: 'SET NULL' } },
+    ],
+  },
+  {
     collection: 'planung_ablauf',
     meta: { icon: 'history_edu', note: 'Ablaufplan einer Planung: Abschnitte mit Uhrzeit und Fließtext. Leitfragen: ABLAUF_VORLAGE in shared/utils/planung.ts.', display_template: '{{zeit}} {{titel}}', sort_field: 'sort' },
     fields: [
@@ -1490,6 +1510,7 @@ const PERMISSIONS = {
     ...all('planung_fahrzeuge'),
     ...all('planung_fahrten'),
     ...all('planung_ablauf'),
+    ...all('planung_programm'),
     ...all('planung_kommentare', ['create', 'read']),
     ...all('planung_kommentare', ['update', 'delete']).map((r) => ({ ...r, permissions: OWN })),
     { collection: 'projekte', action: 'read', fields: ['id', 'name', 'slug', 'status'] },

@@ -296,6 +296,22 @@ export interface PlanungFahrt {
   sort: number | null
 }
 
+/** Directus-Collection `planung_programm`: Zeile im Programmplan (Uhrzeiten rechnet programmZeiten()) */
+export interface PlanungProgramm {
+  id: number
+  planung: number
+  art: 'punkt' | 'pause'
+  titel: string
+  /** feste Uhrzeit HH:MM (null = direkt nach dem Punkt davor) */
+  zeit: string | null
+  /** Minuten */
+  dauer: number | null
+  /** wer dran ist (ID aus `planung_mitwirkende`) */
+  mitwirkende: number | null
+  notiz: string | null
+  sort: number | null
+}
+
 /** Directus-Collection `planung_ablauf`: Abschnitt im Ablaufplan */
 export interface PlanungAblauf {
   id: number

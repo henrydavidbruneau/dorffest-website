@@ -149,6 +149,7 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
   { schluessel: 'prog_anliegen', bereich: 'programm', art: 'frage', titel: 'Gibt es ein Anliegen, z.B. Spenden sammeln?', janein: true },
   { schluessel: 'prog_anliegen_text', bereich: 'programm', art: 'aufgabe', titel: 'Ansprache zum Spendenanliegen vorbereiten', bedingung: 'prog_anliegen', tage: 7 },
   { schluessel: 'prog_mitwirkende', bereich: 'programm', art: 'aufgabe', titel: 'Mitwirkende anfragen', tage: 35 },
+  { schluessel: 'prog_plan', bereich: 'programm', art: 'aufgabe', titel: 'Programmplan erstellen', tage: 14 },
   { schluessel: 'prog_ablauf', bereich: 'programm', art: 'aufgabe', titel: 'Ablaufplan erstellen', tage: 14 },
   { schluessel: 'prog_moderationstext', bereich: 'programm', art: 'aufgabe', titel: 'Moderation vorbereiten', tage: 5 },
 
@@ -168,9 +169,8 @@ export const PLANUNG_VORLAGE: VorlagePunkt[] = [
 
   // Auf- und Abbau (Helfer*innen und Logistikplan zeigt der Bereich zusätzlich selbst an)
   { schluessel: 'ort_aufbau', bereich: 'aufbau', art: 'frage', titel: 'Ab wann aufbauen, bis wann abbauen?' },
-  { schluessel: 'auf_parken', bereich: 'aufbau', art: 'frage', titel: 'Wo können wir ausladen und parken?' },
   { schluessel: 'auf_lagern', bereich: 'aufbau', art: 'frage', titel: 'Wo lagern wir Material vorher und über Nacht?' },
-  { schluessel: 'auf_muell', bereich: 'aufbau', art: 'frage', titel: 'Wohin mit dem Müll, und wer putzt?' },
+  { schluessel: 'auf_muell', bereich: 'aufbau', art: 'frage', titel: 'Wohin mit dem Müll?' },
   { schluessel: 'auf_helfer', bereich: 'aufbau', art: 'aufgabe', titel: 'Genug Helfer*innen für Auf- und Abbau finden', tage: 10 },
   { schluessel: 'auf_fuhrpark', bereich: 'aufbau', art: 'aufgabe', titel: 'Fuhrpark klären: Autos, Transporter, Fahrer*innen', tage: 21 },
   { schluessel: 'auf_fahrten', bereich: 'aufbau', art: 'aufgabe', titel: 'Fahrten planen', tage: 7 },
@@ -215,16 +215,17 @@ export const NACHBESPRECHUNG_VORLAGE: VorlagePunkt[] = [
 // ---------- laufende Planungen an ein geändertes Schema F anpassen ----------
 
 /** früher im Schema F, inzwischen raus */
-const ENTFALLEN = ['prog_kern', 'mat_transport', 'orga_leitung']
+const ENTFALLEN = ['prog_kern', 'mat_transport', 'orga_leitung', 'auf_parken']
 /** frühere Titel: nur die werden umbenannt, selbst geänderte bleiben */
 const FRUEHERE_TITEL: Record<string, string> = {
   ort_zusage: 'Ort verbindlich zusagen lassen',
   prog_anliegen_text: 'Ansprache zum Anliegen vorbereiten',
   mat_technik: 'Welche Technik und Möbel brauchen wir?',
   deko_material: 'Welche Deko brauchen wir?',
+  auf_muell: 'Wohin mit dem Müll, und wer putzt?',
 }
 /** nachträglich dazugekommene Punkte (alle zusammen, nur wenn noch keiner davon da ist) */
-const istNeu = (schluessel: string) => schluessel.startsWith('auf_')
+const istNeu = (schluessel: string) => schluessel.startsWith('auf_') || schluessel === 'prog_plan'
 
 /** Steht an dem Punkt schon etwas, das nicht verschwinden darf? */
 const hatInhalt = (p: PlanungPunkt) => !!(p.antwort?.trim() || p.notiz?.trim() || p.kontakt || p.zustaendige?.length || p.links?.length || p.dateien?.length || p.unterpunkte?.length)
@@ -314,6 +315,51 @@ export function statusNachFahrt(art: FahrtArt, m: Pick<PlanungMaterial, 'art' | 
   if (m.art === 'offen' || m.status === 'zurueck') return null
   if (art === 'zurueck') return m.art === 'leihen' || m.art === 'mieten' ? 'zurueck' : null
   return m.status === 'da' ? null : 'da'
+}
+
+/** Frage mit Uhrzeiten statt Textfeld: von/bis der Aufgaben vor Ort „Aufbau“ und „Abbau“ */
+export const AUFBAU_ZEITEN_VORLAGE = 'ort_aufbau'
+/** Text für `antwort`; null = noch nicht geklärt (es braucht Aufbau ab und Abbau bis) */
+export function aufbauZeitenText(aufbau: { von: string | null, bis: string | null } | null, abbau: { von: string | null, bis: string | null } | null) {
+  if (!aufbau?.von || !abbau?.bis) return null
+  return `Aufbau ${aufbau.bis ? `${aufbau.von}–${aufbau.bis}` : `ab ${aufbau.von}`} Uhr, Abbau ${abbau.von ? `${abbau.von}–${abbau.bis}` : `bis ${abbau.bis}`} Uhr`
+}
+/** von aufbauZeitenText() geschrieben (sonst eine frühere Freitext-Antwort) */
+export const istAufbauZeitenText = (t: string | null) => !!t && /^Aufbau (ab )?\d\d:\d\d.*Uhr, Abbau .*\d\d:\d\d Uhr$/.test(t)
+
+// ---------- Programmplan ----------
+
+export const PROGRAMM_DAUER: Record<MitwirkendeArt | 'pause' | 'punkt', number> = { rede: 10, musik: 20, kultur: 15, sonstiges: 10, pause: 15, punkt: 5 }
+
+type ProgrammZeile = { zeit: string | null, dauer: number | null }
+/**
+ * Uhrzeiten im Programmplan: Jeder Punkt fängt an, wenn der davor zu Ende ist – außer er hat eine
+ * feste Uhrzeit (`zeit`). `luft` = Minuten zwischen dem Ende davor und dem Anfang (negativ = überschneidet sich).
+ * Vor der ersten festen Uhrzeit bleiben Anfang und Ende leer. Über Mitternacht geht.
+ */
+export function programmZeiten<T extends ProgrammZeile>(zeilen: T[]) {
+  let t: number | null = null
+  return zeilen.map((zeile) => {
+    let luft = 0
+    let start = t
+    if (zeile.zeit) {
+      start = minuten(zeile.zeit)
+      if (t !== null) {
+        // nächstliegender Tag: 00:15 nach 23:50 ist später, nicht früher
+        start += Math.round((t - start) / 1440) * 1440
+        luft = start - t
+      }
+    }
+    const ende: number | null = start === null ? null : start + (zeile.dauer ?? 0)
+    t = ende
+    return { zeile, start, von: start === null ? null : uhrzeit(start), bis: ende === null ? null : uhrzeit(ende), ende, luft }
+  })
+}
+/** „1 Std. 20 Min.“ */
+export function dauerText(min: number) {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} Std.`, (m || !h) && `${m} Min.`].filter(Boolean).join(' ')
 }
 
 // ---------- Ablaufplan ----------

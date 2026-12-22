@@ -292,6 +292,7 @@ export const PLANUNG_REITER_KEY: InjectionKey<(reiter: string) => void> = Symbol
 export const AUFGABE_ZU_REITER: Record<string, { reiter: string, text: string }> = {
   orga_helfer_plan: { reiter: 'helfende', text: 'Zu den Aufgaben vor Ort' },
   auf_helfer: { reiter: 'helfende', text: 'Zu den Aufgaben vor Ort' },
+  prog_plan: { reiter: 'programm', text: 'Zum Programmplan' },
   prog_ablauf: { reiter: 'ablauf', text: 'Zum Ablaufplan' },
   auf_fuhrpark: { reiter: 'logistik', text: 'Zum Logistikplan' },
   auf_fahrten: { reiter: 'logistik', text: 'Zum Logistikplan' },

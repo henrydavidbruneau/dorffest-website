@@ -2,7 +2,7 @@
 // Planungsbrett einer Veranstaltung: Wimpelkette (Fortschritt je Bereich) + Countdown + nächstes Treffen,
 // darunter Reiter „Bereiche“ (Schema F: zu klären / zu organisieren / Material), „Meine Tasks“ (was mir
 // zugewiesen und offen ist, nach Fälligkeit), „Treffen“ (Terminumfrage + TO), „Aufgaben vor Ort“ (mit Link),
-// „Ablaufplan“ (Skript für den Tag), „Logistik“ (Fuhrpark, Fahrten), „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
+// „Programmplan“ (wer wann wie lange), „Ablaufplan“ (Skript für den Tag), „Logistik“ (Fuhrpark, Fahrten), „Material“ (ganze Liste, Einkaufsliste), „Notizen“ und – nach dem Termin – „Nachbesprechung“.
 // ?punkt=ID öffnet eine Karte direkt (Push-Benachrichtigungen verlinken so).
 import type { PlanungPunkt } from '#shared/types/planung'
 
@@ -106,6 +106,7 @@ const reiterListe = computed(() => [
   { key: 'bereiche', text: 'Bereiche' },
   { key: 'dran', text: 'Meine Tasks', anzahl: meineOffen.value.length || undefined },
   { key: 'treffen', text: 'Treffen', anzahl: tr.naechstes.value?.to.length || undefined },
+  { key: 'programm', text: 'Programmplan' },
   { key: 'ablauf', text: 'Ablaufplan' },
   { key: 'helfende', text: 'Aufgaben vor Ort', anzahl: hf.anzahl.value || undefined },
   { key: 'material', text: 'Material', anzahl: pl.material.value.length || undefined },
@@ -294,6 +295,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
       <VereinsheimPlanungTreffen v-else-if="reiter === 'treffen'" :tr="tr" />
 
       <VereinsheimPlanungHelfende v-else-if="reiter === 'helfende'" :hf="hf" />
+      <VereinsheimPlanungProgramm v-else-if="reiter === 'programm'" />
       <VereinsheimPlanungAblauf v-else-if="reiter === 'ablauf'" />
       <VereinsheimPlanungLogistik v-else-if="reiter === 'logistik'" />
       <VereinsheimPlanungRaumplan v-else-if="reiter === 'raumplan'" />

@@ -140,6 +140,14 @@ async function neuSpeichern() {
           <button v-if="zuReiter" type="button" class="vh-aktion" @click="zuReiter('logistik')">Logistikplan öffnen →</button>
         </div>
       </template>
+      <div v-if="bereich === 'programm'" class="br__gruppe">
+        <h3 class="br__unter">Programmplan</h3>
+        <VereinsheimPlanungProgrammListe v-if="listen?.programm.liste.value.length" :programm="listen.programm.liste.value" :mitwirkende="listen.mitwirkende.liste.value" class="br__programm" />
+        <span class="br__knoepfe">
+          <button v-if="zuReiter" type="button" class="vh-aktion" @click="zuReiter('programm')">{{ listen?.programm.liste.value.length ? 'Bearbeiten' : 'Programmplan erstellen →' }}</button>
+          <NuxtLink v-if="listen?.programm.liste.value.length" :to="`/vereinsheim/planung/${pl.planung.value?.id}/programm`" target="_blank" class="vh-aktion">Ansicht für Druck und iPad ↗</NuxtLink>
+        </span>
+      </div>
       <div v-if="fragen.length" class="br__gruppe">
         <h3 class="br__unter">Zu klären</h3>
         <ul class="br__liste">
@@ -162,6 +170,7 @@ async function neuSpeichern() {
                 <button v-if="!materialDa" type="button" class="vh-aktion br__nichts-knopf" @click="brauchenNicht(f)">Brauchen wir nicht</button>
               </template>
             </div>
+            <VereinsheimPlanungAufbauZeiten v-else-if="f.vorlage === AUFBAU_ZEITEN_VORLAGE" :punkt="f" />
             <div v-else-if="f.janein" class="br__janein" role="group" :aria-label="f.titel">
               <button v-for="w in (['ja', 'nein'] as const)" :key="w" type="button" :aria-pressed="f.antwort === w" @click="janein(f, w)">{{ w === 'ja' ? 'Ja' : 'Nein' }}</button>
             </div>
@@ -536,6 +545,10 @@ async function neuSpeichern() {
   font: inherit;
   font-size: var(--groesse-s);
   resize: vertical;
+}
+
+.br__programm {
+  margin-bottom: 0.6rem;
 }
 
 .br__logistik {

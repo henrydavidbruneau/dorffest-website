@@ -1,7 +1,7 @@
 // Weitere Listen einer Planung: Mitwirkende (Tabelle bei „Mitwirkende anfragen“), Fuhrpark und Fahrten
-// (Logistikplan) und der Ablaufplan. Jede Zeile ist ein eigener Eintrag in Directus, damit mehrere
+// (Logistikplan), Programmplan und Ablaufplan. Jede Zeile ist ein eigener Eintrag in Directus, damit mehrere
 // Leute gleichzeitig arbeiten können. Änderungen gelten sofort lokal, bei einem Fehler wird neu geladen.
-import type { PlanungAblauf, PlanungFahrt, PlanungFahrzeug, PlanungMitwirkende } from '#shared/types/planung'
+import type { PlanungAblauf, PlanungFahrt, PlanungFahrzeug, PlanungMitwirkende, PlanungProgramm } from '#shared/types/planung'
 import type { InjectionKey } from 'vue'
 
 function usePlanungListe<T extends { id: number, sort: number | null }>(planungId: number, collection: string, felder: string) {
@@ -83,8 +83,9 @@ export function usePlanungListen(planungId: number) {
   const fahrzeuge = usePlanungListe<PlanungFahrzeug>(planungId, 'planung_fahrzeuge', 'name,art,geklaert,fahrer,kosten,notiz')
   const fahrten = usePlanungListe<PlanungFahrt>(planungId, 'planung_fahrten', 'art,von,nach,datum,zeit,fahrzeug,fahrer,material,notiz,erledigt')
   const ablauf = usePlanungListe<PlanungAblauf>(planungId, 'planung_ablauf', 'zeit,titel,text,vorlage')
-  const laden = () => Promise.all([mitwirkende.laden(), fahrzeuge.laden(), fahrten.laden(), ablauf.laden()])
-  return { mitwirkende, fahrzeuge, fahrten, ablauf, laden }
+  const programm = usePlanungListe<PlanungProgramm>(planungId, 'planung_programm', 'art,titel,zeit,dauer,mitwirkende,notiz')
+  const laden = () => Promise.all([programm.laden(), mitwirkende.laden(), fahrzeuge.laden(), fahrten.laden(), ablauf.laden()])
+  return { mitwirkende, programm, fahrzeuge, fahrten, ablauf, laden }
 }
 
 export type PlanungListen = ReturnType<typeof usePlanungListen>

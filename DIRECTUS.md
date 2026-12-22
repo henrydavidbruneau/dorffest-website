@@ -239,6 +239,11 @@ Aufgaben verteilen und abhaken.
   `planung_material`). Einkauf: Was gekauft wird, steht in der Materialliste, wer es wann holt, als
   Einkaufsfahrt. Fahrt abgehakt → Material „da“ bzw. „gekauft“/„zurückgegeben“ (`statusNachFahrt()`).
   Helfende für Auf- und Abbau kommen aus den „Aufgaben vor Ort“ (Aufgaben „Aufbau“ und „Abbau“).
+  „Ab wann aufbauen, bis wann abbauen?“ setzt dort direkt `von`/`bis` (`<VereinsheimPlanungAufbauZeiten>`).
+- **Programmplan** (`planung_programm`, Reiter „Programmplan“, Übersicht im Bereich Programm): Punkte und Pausen
+  mit `dauer`; jeder beginnt nach dem davor, außer er hat eine feste `zeit` (`programmZeiten()`). `mitwirkende`
+  = aus der Tabelle der Mitwirkenden. Ansicht für Druck und iPad: `/vereinsheim/planung/:id/programm`
+  (Login nötig, gleicht sich alle 20 s ab, hebt am Tag hervor, wer dran ist).
 - **Ablaufplan** (`planung_ablauf`): Abschnitte mit Uhrzeit, Überschrift und Fließtext; Leitfragen aus
   `ABLAUF_VORLAGE`; „Am Stück lesen“ zum Drucken und Kopieren.
 - **Rückgabe:** Die Aufgabe `mat_rueckgabe` (steht in der Nachbesprechung, weil sie erst nach dem Fest geht) („Alles zurückgeben, Gegenleistungen erledigen“) zeigt als
