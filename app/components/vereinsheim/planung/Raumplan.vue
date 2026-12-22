@@ -462,4 +462,22 @@ function drucken() {
     display: none !important;
   }
 }
+
+/* Handy: erst der Plan, darunter das Bearbeiten – sonst rutscht der Plan beim Antippen weg */
+@media (max-width: 40rem) {
+  .rp__auswahl,
+  .rp > .rp__klein {
+    order: 1;
+  }
+
+  .rp__typ,
+  .rp__klein-knopf {
+    min-height: 2.5rem;
+  }
+
+  .rp__feld--text,
+  .rp__feld--text input {
+    width: 100%;
+  }
+}
 </style>

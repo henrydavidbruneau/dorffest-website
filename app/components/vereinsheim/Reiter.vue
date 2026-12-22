@@ -16,7 +16,19 @@ function aktivZeigen() {
   if (!el || !knopf || el.scrollWidth <= el.clientWidth) return
   el.scrollLeft = Math.max(0, knopf.offsetLeft - (el.clientWidth - knopf.offsetWidth) / 2)
 }
+// an den Rändern ausblenden, wo es noch weitergeht
+const mehr = reactive({ links: false, rechts: false })
+function raenderPruefen() {
+  const el = leiste.value
+  if (!el) return
+  mehr.links = el.scrollLeft > 4
+  mehr.rechts = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+}
+let groesse: ResizeObserver | undefined
+onBeforeUnmount(() => groesse?.disconnect())
 onMounted(() => {
+  groesse = new ResizeObserver(raenderPruefen)
+  if (leiste.value) for (const el of [leiste.value, ...leiste.value.children]) groesse.observe(el)
   const ausAdresse = String(route.query.reiter ?? '')
   if (props.reiter.some(r => r.key === ausAdresse)) aktiv.value = ausAdresse
   nextTick(aktivZeigen)
@@ -28,7 +40,7 @@ watch(aktiv, (key) => {
 </script>
 
 <template>
-  <div ref="leiste" class="unterreiter" :class="{ 'unterreiter--zeitung': stil === 'zeitung' }" role="tablist">
+  <div ref="leiste" class="unterreiter" :class="{ 'unterreiter--zeitung': stil === 'zeitung', 'unterreiter--links': mehr.links, 'unterreiter--rechts': mehr.rechts }" role="tablist" @scroll.passive="raenderPruefen">
     <button
       v-for="r in reiter"
       :key="r.key"
@@ -49,13 +61,26 @@ watch(aktiv, (key) => {
   overflow-x: auto;
   gap: 0.25rem;
   width: fit-content;
-  max-width: var(--inhaltsbreite);
+  max-width: min(100%, var(--inhaltsbreite));
   margin: 0 0 var(--abstand-l);
   padding: 0.25rem;
   border: 1px solid var(--vh-rand, #e4dccf);
   border-radius: 999px;
   background: var(--farbe-weiss);
   scrollbar-width: none;
+}
+
+.unterreiter--links,
+.unterreiter--rechts {
+  mask-image: linear-gradient(90deg, transparent, #000 var(--links, 0rem) calc(100% - var(--rechts, 0rem)), transparent);
+}
+
+.unterreiter--links {
+  --links: 2.5rem;
+}
+
+.unterreiter--rechts {
+  --rechts: 2.5rem;
 }
 
 .unterreiter::-webkit-scrollbar {
@@ -132,5 +157,11 @@ watch(aktiv, (key) => {
   background: none;
   border-bottom-color: var(--farbe-orange);
   color: var(--farbe-lila);
+}
+
+@media (max-width: 40rem) {
+  .unterreiter:not(.unterreiter--zeitung) .unterreiter__knopf {
+    min-height: 2.5rem;
+  }
 }
 </style>

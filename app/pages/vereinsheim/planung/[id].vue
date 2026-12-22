@@ -26,8 +26,9 @@ useSeoMeta({ title: () => `${planung.value?.titel ?? 'Planung'} · Vereinsheim`,
 
 onMounted(async () => {
   await Promise.all([pl.laden(), tr.laden(), hf.laden(), personenLaden().catch(() => []), kontakteLaden().catch(() => []), inventarLaden().catch(() => [])])
-  // Bereiche mit Offenem aufklappen, fertige zu
-  for (const b of stand.value.bereiche) offen[b.bereich] = !b.fertig || b.gesamt === 0
+  // Bereiche mit Offenem aufklappen, fertige zu. Am Handy alle zu – sonst scrollt man ewig
+  const handy = window.matchMedia('(max-width: 40rem)').matches
+  for (const b of stand.value.bereiche) offen[b.bereich] = !handy && (!b.fertig || b.gesamt === 0)
 })
 
 // ---------- Automatische Helfer-Aufgaben ----------
@@ -67,11 +68,20 @@ function zumKorb() {
 
 // ---------- Reiter ----------
 const reiter = ref('bereiche')
+/** zum Anfang des Reiters (die Leiste selbst läuft am Handy mit, deshalb zählt das Element davor) */
+function zumReiterAnfang(nurHoch: boolean) {
+  const unten = document.querySelector('.pb__reiter')?.previousElementSibling?.getBoundingClientRect().bottom ?? 0
+  if (nurHoch && unten >= 0) return
+  const ruhig = nurHoch || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollBy({ top: unten + 8, behavior: ruhig ? 'instant' : 'smooth' })
+}
 provide(PLANUNG_REITER_KEY, async (r: string) => {
   reiter.value = r
   await nextTick()
-  document.querySelector('.pb__reiter')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  zumReiterAnfang(false)
 })
+// weiter unten umgeschaltet: neuer Reiter fängt oben an
+watch(reiter, () => zumReiterAnfang(true), { flush: 'post' })
 const offenePunkte = computed(() => punkte.value.filter(p => punktSichtbar(p, punkte.value) && !punktErledigt(p, pl.material.value)))
 // Nachbesprechung: ab dem Tag der Veranstaltung (oder wenn sie schon angelegt ist)
 const nachPunkte = computed(() => punkte.value.filter(p => p.bereich === 'nachbesprechung'))
@@ -101,13 +111,28 @@ async function zuBereich(b: PlanungBereich) {
 }
 
 // ---------- Karte öffnen ----------
+// Öffnen ist ein eigener Schritt im Verlauf: Zurück (am iPhone vom Rand wischen, Android-Taste) schließt
+// die Karte, statt die Planung zu verlassen.
+let schliesst = false
 const offenerPunkt = computed<number | null>({
   get: () => (route.query.punkt ? Number(route.query.punkt) : null),
   set: (wert) => {
-    const { punkt: _weg, ...rest } = route.query
-    router.replace({ query: wert ? { ...rest, punkt: String(wert) } : rest })
+    const { punkt: vorher, ...rest } = route.query
+    if (wert) {
+      const ziel = { query: { ...rest, punkt: String(wert) }, state: { karte: true } }
+      if (vorher) router.replace(ziel)
+      else router.push(ziel)
+    }
+    else if (vorher && !schliesst) {
+      if (window.history.state?.karte) {
+        schliesst = true
+        router.back()
+      }
+      else router.replace({ query: rest })
+    }
   },
 })
+watch(() => route.query.punkt, () => (schliesst = false))
 
 // ---------- Meine Tasks: nur was mir zugewiesen und noch offen ist ----------
 const meineOffen = computed(() => offenePunkte.value.filter(p => !!ich.value && zustaendigeIds(p).includes(ich.value.id)))
@@ -215,7 +240,7 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
       <form v-if="planung.status === 'aktiv'" class="pb__notiz" @submit.prevent="schnellNotieren">
         <label class="nur-screenreader" for="pb-notiz">Freies ToDo notieren</label>
-        <input id="pb-notiz" v-model="schnell" type="text" maxlength="200" placeholder="+ Schnell notieren … (Enter) – zuordnen kannst du später" enterkeyhint="done" autocomplete="off">
+        <input id="pb-notiz" v-model="schnell" type="text" maxlength="200" placeholder="+ Schnell notieren …" enterkeyhint="done" autocomplete="off">
         <BasisKnopf type="submit" groesse="klein" :disabled="!schnell.trim()">Notieren</BasisKnopf>
       </form>
 
@@ -332,6 +357,23 @@ const datumText = computed(() => (planung.value?.datum ? datumAusgeschrieben(`${
 
   .pb :deep(.vh-kopf__aktionen .knopf) {
     padding-inline: 0.9rem;
+  }
+
+  /* kompakter Kopf: die Aufgaben sollen schnell zu sehen sein */
+  .pb > :deep(.vh-kopf) {
+    padding-block: var(--abstand-s) var(--abstand-m);
+  }
+
+  .pb__notiz input {
+    min-height: 2.75rem;
+  }
+
+  /* Reiter laufen beim Scrollen mit */
+  .pb__reiter {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 15;
+    box-shadow: var(--vh-schatten);
   }
 }
 

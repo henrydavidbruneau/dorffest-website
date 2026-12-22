@@ -66,12 +66,30 @@ a {
   color: inherit;
 }
 
+.vh-koerper {
+  background: var(--farbe-lila);
+}
+
 button,
 input,
 select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+/* iPhone: Datum- und Zeitfelder sind sonst breiter als ihr Platz und leer nur halb so hoch */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='month'] {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.4em;
+}
+
+input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 /* ---------- Hilfsklassen ---------- */

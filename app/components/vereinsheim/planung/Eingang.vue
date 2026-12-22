@@ -133,4 +133,15 @@ async function zuordnen(id: number, bereich: PlanungBereich) {
   background: var(--farbe-lila);
   color: var(--farbe-creme);
 }
+
+@media (max-width: 40rem) {
+  .ek {
+    padding-inline: 0.75rem;
+    scroll-margin-top: 4.5rem;
+  }
+
+  .ek__ziel {
+    min-height: 2.25rem;
+  }
+}
 </style>

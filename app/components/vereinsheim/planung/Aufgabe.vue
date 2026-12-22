@@ -177,4 +177,69 @@ function uebernehmen() {
 .af__wer:hover {
   border-style: solid;
 }
+
+/* Handy: Kästchen | Titel, darunter die Angaben bündig zum Titel, Personen rechts */
+@media (max-width: 40rem) {
+  .af {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.35rem 0.75rem;
+    padding: 0.65rem 0.75rem;
+  }
+
+  .af__haken,
+  .af__frage {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0;
+  }
+
+  .af__titel {
+    min-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .af__bereich {
+    display: table;
+    margin-bottom: 0.15rem;
+  }
+
+  .af__sprung {
+    grid-column: 2;
+    justify-self: start;
+    padding-block: 0.35rem;
+  }
+
+  .af__meta {
+    grid-column: 2;
+    display: flex;
+    gap: 0.4rem 0.6rem;
+    min-height: 2rem;
+    margin-left: 0;
+  }
+
+  .af__meta > :deep(.av),
+  .af__wer {
+    margin-left: auto;
+  }
+
+  .af__wer {
+    min-height: 2rem;
+  }
+
+  .af__meta :deep(.fl__neu),
+  .af__meta :deep(.fl__datum) {
+    min-height: 2rem;
+  }
+
+  .af__meta :deep(.fl__datum) {
+    padding-left: 0;
+  }
+
+  /* gelöscht wird am Handy in der Karte (zu leicht aus Versehen getroffen) */
+  .af__meta > :deep(.mu) {
+    display: none;
+  }
+}
 </style>

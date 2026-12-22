@@ -43,8 +43,9 @@ function speichereTexte() {
 // ---------- Zuständige ----------
 function ichUebernehme() {
   if (!punkt.value || !ich.value) return
-  pl.zustaendigeSetzen(punkt.value, binDabei.value ? ids.value.filter(i => i !== ich.value!.id) : [...ids.value, ich.value.id])
-  zeige(binDabei.value ? 'Okay, du bist raus.' : 'Super, danke dir! ✋')
+  const warDabei = binDabei.value // vorher merken: die Änderung gilt lokal sofort
+  pl.zustaendigeSetzen(punkt.value, warDabei ? ids.value.filter(i => i !== ich.value!.id) : [...ids.value, ich.value.id])
+  zeige(warDabei ? 'Okay, du bist raus.' : 'Super, danke dir! ✋')
 }
 function umschalten(id: string) {
   if (!punkt.value) return
@@ -262,13 +263,15 @@ onMounted(() => {
   <dialog ref="dialog" class="pd" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
     <div v-if="punkt" class="pd__innen">
       <header class="pd__kopf">
-        <p class="pd__art">
-          {{ bereichName(punkt.bereich) }} · {{ punkt.art === 'frage' ? 'Zu klären' : 'Zu organisieren' }}
-          <span v-if="punkt.ausgeblendet" class="pd__marke">ausgeblendet</span>
-        </p>
-        <button type="button" class="pd__zu" aria-label="Schließen" @click="schliessen">✕</button>
+        <div class="pd__leiste">
+          <p class="pd__art">
+            {{ bereichName(punkt.bereich) }} · {{ punkt.art === 'frage' ? 'Zu klären' : 'Zu organisieren' }}
+            <span v-if="punkt.ausgeblendet" class="pd__marke">ausgeblendet</span>
+          </p>
+          <button type="button" class="pd__zu" aria-label="Schließen" @click="schliessen">✕</button>
+        </div>
         <label class="nur-screenreader" for="pd-titel">Titel</label>
-        <textarea id="pd-titel" v-model="entwurf.titel" class="pd__titel" rows="1" maxlength="200" @blur="speichereTexte" @keydown.enter.prevent="($event.target as HTMLElement).blur()" />
+        <textarea id="pd-titel" v-model="entwurf.titel" v-mitwachsen class="pd__titel" rows="1" maxlength="200" @blur="speichereTexte" @keydown.enter.prevent="($event.target as HTMLElement).blur()" />
         <p v-if="punkt.hinweis" class="pd__hinweis">{{ punkt.hinweis }}</p>
       </header>
 
@@ -278,7 +281,7 @@ onMounted(() => {
         <div v-if="punkt.janein" class="pd__janein" role="group" aria-label="Antwort">
           <button v-for="w in ['ja', 'nein']" :key="w" type="button" :aria-pressed="punkt.antwort === w" @click="pl.punktAendern(punkt.id, { antwort: punkt.antwort === w ? null : w })">{{ w === 'ja' ? 'Ja' : 'Nein' }}</button>
         </div>
-        <textarea v-else v-model="entwurf.antwort" class="pd__feld" rows="3" placeholder="Was wissen wir schon?" @blur="speichereTexte" />
+        <textarea v-else v-model="entwurf.antwort" v-mitwachsen class="pd__feld" rows="3" placeholder="Was wissen wir schon?" @blur="speichereTexte" />
       </section>
       <section v-else class="pd__block">
         <label class="pd__erledigt">
@@ -352,7 +355,7 @@ onMounted(() => {
           <label class="vh-label" for="pd-mail-betreff">Betreff</label>
           <input id="pd-mail-betreff" v-model="mail.betreff" class="pd__feld" required maxlength="200">
           <label class="vh-label" for="pd-mail-text">Text</label>
-          <textarea id="pd-mail-text" v-model="mail.text" class="pd__feld" rows="9" required />
+          <textarea id="pd-mail-text" v-model="mail.text" v-mitwachsen class="pd__feld" rows="9" required />
           <div class="pd__knoepfe">
             <BasisKnopf type="submit" groesse="klein" :disabled="mail.sendet">{{ mail.sendet ? 'Sendet …' : 'Abschicken' }}</BasisKnopf>
             <button type="button" class="vh-aktion" @click="mail.offen = false">Abbrechen</button>
@@ -363,7 +366,7 @@ onMounted(() => {
       <!-- Beschreibung -->
       <section class="pd__block">
         <label class="vh-label" for="pd-notiz">Beschreibung</label>
-        <textarea id="pd-notiz" v-model="entwurf.notiz" class="pd__feld" rows="3" placeholder="Was ist zu tun, was ist abgesprochen?" @blur="speichereTexte" />
+        <textarea id="pd-notiz" v-model="entwurf.notiz" v-mitwachsen class="pd__feld" rows="3" placeholder="Was ist zu tun, was ist abgesprochen?" @blur="speichereTexte" />
       </section>
 
       <!-- Rückgabe: Dinge und Gegenleistungen aus der Materialliste -->
@@ -442,7 +445,7 @@ onMounted(() => {
         </ol>
         <form class="pd__kommentar" @submit.prevent="kommentieren">
           <label class="nur-screenreader" for="pd-kommentar">Kommentar</label>
-          <textarea id="pd-kommentar" v-model="neuerKommentar" class="pd__feld" rows="2" placeholder="Kommentar, Absprache, Zwischenstand …" @keydown.meta.enter="kommentieren" @keydown.ctrl.enter="kommentieren" />
+          <textarea id="pd-kommentar" v-model="neuerKommentar" v-mitwachsen class="pd__feld" rows="2" placeholder="Kommentar, Absprache, Zwischenstand …" @keydown.meta.enter="kommentieren" @keydown.ctrl.enter="kommentieren" />
           <BasisKnopf type="submit" groesse="klein" :disabled="sendetKommentar || !neuerKommentar.trim()">Senden</BasisKnopf>
         </form>
         <p v-if="ids.length" class="pd__klein">Zuständige bekommen eine Benachrichtigung (wenn sie Push eingeschaltet haben).</p>
@@ -469,6 +472,11 @@ onMounted(() => {
   color: inherit;
 }
 
+/* dahinter nicht mitscrollen (iPhone) */
+:global(html:has(dialog.pd[open])) {
+  overflow: hidden;
+}
+
 .pd::backdrop {
   background: rgb(40 20 50 / 0.45);
 }
@@ -479,12 +487,15 @@ onMounted(() => {
   padding: clamp(1rem, 3vw, 1.75rem);
 }
 
-.pd__kopf {
-  position: relative;
+.pd__leiste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .pd__art {
-  margin: 0 2.5rem 0.25rem 0;
+  margin: 0;
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
 }
@@ -497,9 +508,7 @@ onMounted(() => {
 }
 
 .pd__zu {
-  position: absolute;
-  top: -0.4rem;
-  right: -0.4rem;
+  flex: none;
   width: 2.5rem;
   height: 2.5rem;
   border: 0;
@@ -874,6 +883,60 @@ textarea.pd__feld {
     max-height: none;
     margin: 0;
     border-radius: 0;
+    overscroll-behavior: contain;
+  }
+
+  .pd__innen {
+    align-content: start;
+    padding-top: 0;
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* Bereich und ✕ bleiben beim Scrollen oben stehen */
+  .pd__kopf {
+    display: contents;
+  }
+
+  .pd__leiste {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin-inline: -1rem;
+    padding: 0.4rem 0.5rem 0.4rem 1rem;
+    border-bottom: 1px solid var(--vh-rand);
+    background: var(--farbe-creme);
+  }
+
+  .pd__zu {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .pd__personen label,
+  .pd__unter label {
+    min-height: 2.5rem;
+  }
+
+  .pd__unter label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pd__unter input,
+  .pd__personen input {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+
+  .pd__weg {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
+  .pd__kommentar {
+    grid-template-columns: 1fr;
+    justify-items: end;
   }
 }
 </style>

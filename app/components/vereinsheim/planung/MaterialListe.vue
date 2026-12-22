@@ -420,4 +420,33 @@ const kontaktName = (m: PlanungMaterial) => kontaktVon(m.quelle as number | null
   margin-top: 0.6rem;
   font-size: var(--groesse-xs);
 }
+
+@media (max-width: 40rem) {
+  .ml__filter {
+    flex-wrap: nowrap;
+  }
+
+  .ml__filter label {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .ml__filter .ml__auswahl {
+    width: 100%;
+  }
+
+  .ml__auswahl,
+  .ml__woher {
+    min-height: 2.5rem;
+  }
+
+  .ml__haupt,
+  .ml__seite {
+    flex-basis: 100%;
+  }
+
+  .ml__aktionen {
+    margin-left: auto;
+  }
+}
 </style>

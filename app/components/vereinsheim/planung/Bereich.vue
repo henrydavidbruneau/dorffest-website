@@ -126,10 +126,10 @@ async function neuSpeichern() {
           <li v-for="f in fragen" :key="f.id" class="br__frage" :class="{ 'br__frage--klar': erledigt(f), 'br__frage--rot': ueberfaellig(f), 'br__frage--material': istMaterialFrage(f) }">
             <div class="br__frage-kopf">
               <span class="br__marke" aria-hidden="true">{{ erledigt(f) ? '✓' : '?' }}</span>
-              <span class="br__titeltext">{{ f.titel }}</span>
+              <button type="button" class="br__titeltext" @click="emit('oeffnen', f.id)">{{ f.titel }}</button>
               <span v-if="pl.kommentarAnzahl.value[f.id]" class="br__zahl" :title="`${pl.kommentarAnzahl.value[f.id]} Kommentare`">💬 {{ pl.kommentarAnzahl.value[f.id] }}</span>
               <VereinsheimPlanungAvatare v-if="zustaendigeIds(f).length" :ids="zustaendigeIds(f)" :groesse="22" />
-              <button type="button" class="br__details" :aria-label="`Details zu „${f.titel}“: Zuständige, Kommentare, Links`" title="Zuständige, Kommentare, Links …" @click="emit('oeffnen', f.id)">Details ›</button>
+              <button type="button" class="br__details" :aria-label="`Details zu „${f.titel}“: Zuständige, Kommentare, Links`" title="Zuständige, Kommentare, Links …" @click="emit('oeffnen', f.id)"><span class="br__details-wort">Details </span>›</button>
               <VereinsheimPlanungMuell v-if="!istMaterialFrage(f)" :punkt="f" />
             </div>
             <div v-if="istMaterialFrage(f)" class="br__material">
@@ -147,7 +147,7 @@ async function neuSpeichern() {
             </div>
             <template v-else>
               <label :for="`antwort-${f.id}`" class="nur-screenreader">Antwort: {{ f.titel }}</label>
-              <textarea :id="`antwort-${f.id}`" v-model="antworten[f.id]" class="br__antwort" rows="1" placeholder="Antwort …" @blur="antwortSpeichern(f)" />
+              <textarea :id="`antwort-${f.id}`" v-model="antworten[f.id]" v-mitwachsen class="br__antwort" rows="1" placeholder="Antwort …" @blur="antwortSpeichern(f)" />
             </template>
           </li>
         </ul>
@@ -390,7 +390,19 @@ async function neuSpeichern() {
 
 .br__titeltext {
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: var(--groesse-s);
+  text-align: left;
+  cursor: pointer;
+}
+
+.br__titeltext:hover {
+  color: var(--farbe-lila);
+  text-decoration: underline;
 }
 
 .br__zahl {
@@ -524,5 +536,58 @@ async function neuSpeichern() {
   margin: 0.25rem 0 0;
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
+}
+
+@media (max-width: 40rem) {
+  /* Platz für die mitlaufenden Reiter */
+  .br {
+    scroll-margin-top: 4.5rem;
+  }
+
+  .br__frage {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .br__frage-kopf {
+    align-items: flex-start;
+  }
+
+  .br__titeltext {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+
+  /* nur der Pfeil: der Titel daneben öffnet die Karte auch */
+  .br__details-wort {
+    display: none;
+  }
+
+  .br__details {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    margin-block: -0.25rem;
+    padding: 0;
+    font-size: 1.1rem;
+  }
+
+  .br__frage-kopf > :deep(.mu) {
+    display: none;
+  }
+
+  .br__antwort {
+    min-height: 2.75rem;
+    font-size: var(--groesse-s);
+  }
+
+  .br__janein button {
+    min-height: 2.5rem;
+  }
+
+  .br__knoepfe .vh-aktion,
+  .br__aus {
+    min-height: 2.5rem;
+  }
 }
 </style>

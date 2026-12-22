@@ -97,6 +97,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', draussen))
     </button>
     <span v-if="gross && hinweis" class="fl__hinweis">{{ hinweis }}</span>
 
+    <span v-if="offen" class="fl__schleier" aria-hidden="true" @click="offen = false" />
     <span v-if="offen" class="fl__menue" role="group" aria-label="Fälligkeit wählen">
       <button v-for="v in vorschlaege" :key="v.datum + v.text" type="button" class="fl__option" @click="setzen(v.daten)">
         <span>{{ v.text }}</span><span class="fl__klein">{{ kurz(v.datum) }}</span>
@@ -235,5 +236,41 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', draussen))
 .fl__klein {
   font-size: var(--groesse-xs);
   color: var(--vh-gedaempft);
+}
+
+.fl__schleier {
+  display: none;
+}
+
+/* Handy: Auswahl als Blatt am unteren Rand (neben dem Knopf ragte sie aus dem Bild) */
+@media (max-width: 40rem) {
+  .fl__schleier {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: rgb(40 20 50 / 0.45);
+  }
+
+  .fl__menue,
+  .fl--gross .fl__menue {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 41;
+    max-height: 80dvh;
+    padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    overflow-y: auto;
+  }
+
+  .fl__option {
+    min-height: 3rem;
+  }
+
+  .fl__option--datum input {
+    min-height: 2.5rem;
+    font-size: var(--groesse-s);
+  }
 }
 </style>

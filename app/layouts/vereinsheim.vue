@@ -3,6 +3,15 @@
 // Seiten mit `vollbreit: true` (Dashboard, Dorfanzeiger) bringen ihren eigenen Hintergrund mit.
 const { ich } = useVereinsheimIch()
 const { meldung } = useVereinsheimMeldung()
+// Meldungen als Popover: sonst lägen sie unsichtbar hinter einer offenen Karte (<dialog>)
+const meldungOrt = ref<HTMLElement | null>(null)
+watch(() => meldung.value?.nr, async (nr) => {
+  await nextTick()
+  const el = meldungOrt.value
+  if (!el?.showPopover) return
+  if (el.matches(':popover-open')) el.hidePopover()
+  if (nr) el.showPopover()
+})
 const route = useRoute()
 useVereinsheimAppKopf()
 
@@ -140,7 +149,7 @@ onBeforeUnmount(() => {
 
     <VereinsheimTour />
 
-    <div class="vh__meldung-ort" aria-live="polite">
+    <div ref="meldungOrt" class="vh__meldung-ort" popover="manual" aria-live="polite">
       <p v-if="meldung" :key="meldung.nr" class="vh__meldung" :class="`vh__meldung--${meldung.art}`" :role="meldung.art === 'fehler' ? 'alert' : 'status'">
         {{ meldung.text }}
       </p>
@@ -385,10 +394,16 @@ onBeforeUnmount(() => {
 /* ---------- Rückmeldung ---------- */
 .vh__meldung-ort {
   position: fixed;
-  bottom: var(--abstand-m);
-  left: 50%;
-  z-index: 30;
-  translate: -50% 0;
+  inset: auto 0 calc(var(--abstand-m) + env(safe-area-inset-bottom));
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  padding: 0 var(--seitenrand);
+  border: 0;
+  background: none;
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -563,6 +578,13 @@ onBeforeUnmount(() => {
 :where(.vh__inhalt:not(.vh__inhalt--vollbreit)) > * {
   max-width: var(--inhaltsbreite);
   margin-inline: auto;
+}
+
+/* Handy: Knöpfe schmaler, damit zwei nebeneinander passen */
+@media (max-width: 40rem) {
+  .vh .knopf.knopf--klein {
+    padding-inline: 1.1rem;
+  }
 }
 
 /* Karte: weiße Fläche mit hellem Rahmen – Grundbaustein der Unterseiten */

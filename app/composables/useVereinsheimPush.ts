@@ -7,6 +7,8 @@ export type PushZustand = 'pruefe' | 'nicht-moeglich' | 'nicht-eingerichtet' | '
 /** Manifest und App-Icons fürs Handy (Layout `vereinsheim` und die Tür) */
 export function useVereinsheimAppKopf() {
   useHead({
+    // Grund hinter der Seite (Statusleiste, Überscrollen am iPhone) passend zum lila Kopf
+    bodyAttrs: { class: 'vh-koerper' },
     link: [
       { rel: 'manifest', href: '/app/manifest.webmanifest' },
       { rel: 'apple-touch-icon', href: '/app/apple-touch-icon.png' },

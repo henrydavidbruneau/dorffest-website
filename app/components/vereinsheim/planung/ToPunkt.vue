@@ -276,4 +276,35 @@ function entfernen() {
   flex: 1;
   min-width: 0;
 }
+
+@media (max-width: 40rem) {
+  .tp__panel {
+    margin-left: -1.1rem;
+  }
+
+  .tp__titelzeile {
+    flex-wrap: wrap;
+  }
+
+  .tp__titelzeile .tp__eingabe {
+    flex-basis: 100%;
+  }
+
+  .tp__unter input[type='checkbox'],
+  .tp__zeile > input {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+
+  .tp__unter li,
+  .tp__zeile {
+    min-height: 2.25rem;
+  }
+
+  .tp__zeile > .vh-aktion:last-child {
+    min-width: 2rem;
+    min-height: 2rem;
+  }
+}
 </style>

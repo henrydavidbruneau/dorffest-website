@@ -473,4 +473,24 @@ const zeigeFruehere = ref(false)
   margin: 0 0 0.4rem;
   font-size: var(--groesse-s);
 }
+
+@media (max-width: 40rem) {
+  .tf__feld,
+  .tf__feld input {
+    width: 100%;
+  }
+
+  .tf__oaktion {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  .tf__oaktion .vh-aktion {
+    min-height: 2.25rem;
+  }
+
+  .tf__toliste {
+    padding-left: 1.1rem;
+  }
+}
 </style>
