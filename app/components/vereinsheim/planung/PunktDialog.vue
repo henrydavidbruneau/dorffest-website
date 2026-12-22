@@ -17,8 +17,6 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const punkt = computed(() => pl.punkte.value.find(p => p.id === props.punktId) ?? null)
 const ids = computed(() => (punkt.value ? zustaendigeIds(punkt.value) : []))
 const binDabei = computed(() => !!ich.value && ids.value.includes(ich.value.id))
-/** große Aufgabe: „Wer hat den Hut auf?“ */
-const hut = computed(() => !!punkt.value && mitHut(punkt.value))
 /** Karte „Mitwirkende anfragen“: aufs Anfragen reduziert (Kontakt, Beschreibung, Links nur, wenn schon etwas drinsteht) */
 const istMitwirkende = computed(() => punkt.value?.vorlage === MITWIRKENDE_VORLAGE)
 const kontakt = computed(() => kontaktVon(punkt.value?.kontakt as number | null))
@@ -58,7 +56,7 @@ function ichUebernehme() {
   if (!punkt.value || !ich.value) return
   const warDabei = binDabei.value // vorher merken: die Änderung gilt lokal sofort
   pl.zustaendigeSetzen(punkt.value, warDabei ? ids.value.filter(i => i !== ich.value!.id) : [...ids.value, ich.value.id])
-  zeige(warDabei ? 'Okay, du bist raus.' : hut.value ? 'Super, du hast den Hut auf! 🎩' : 'Super, danke dir! ✋')
+  zeige(warDabei ? 'Okay, du bist raus.' : 'Super, danke dir! ✋')
 }
 function umschalten(id: string) {
   if (!punkt.value) return
@@ -325,14 +323,14 @@ function zeigen() {
       <!-- Wer + wann -->
       <section class="pd__block pd__zwei" :class="{ 'pd__zwei--drei': istMitwirkende }">
         <div>
-          <h3 class="vh-label">{{ hut ? 'Wer hat den Hut auf?' : 'Zuständig' }}</h3>
+          <h3 class="vh-label">Zuständig</h3>
           <div class="pd__wer">
             <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="32" />
             <span v-if="ids.length" class="pd__namen">{{ ids.map(name).join(', ') }}</span>
             <span v-else class="pd__niemand">noch niemand</span>
           </div>
           <div class="pd__knoepfe">
-            <BasisKnopf groesse="klein" :variante="binDabei ? 'outline' : 'gefuellt'" @click="ichUebernehme">{{ hut ? (binDabei ? 'Hut abgeben' : 'Ich hab den Hut auf 🎩') : binDabei ? 'Ich doch nicht' : 'Ich übernehm das ✋' }}</BasisKnopf>
+            <BasisKnopf groesse="klein" :variante="binDabei ? 'outline' : 'gefuellt'" @click="ichUebernehme">{{ binDabei ? 'Ich doch nicht' : 'Ich übernehm das ✋' }}</BasisKnopf>
             <button type="button" class="vh-aktion" :aria-expanded="personenOffen" @click="personenOffen = !personenOffen">Andere eintragen</button>
           </div>
           <ul v-if="personenOffen" class="pd__personen">
@@ -489,7 +487,7 @@ function zeigen() {
           <textarea id="pd-kommentar" v-model="neuerKommentar" v-mitwachsen class="pd__feld" rows="2" placeholder="Kommentar, Absprache, Zwischenstand …" @keydown.meta.enter="kommentieren" @keydown.ctrl.enter="kommentieren" />
           <BasisKnopf type="submit" groesse="klein" :disabled="sendetKommentar || !neuerKommentar.trim()">Senden</BasisKnopf>
         </form>
-        <p v-if="ids.length" class="pd__klein">{{ hut ? 'Wer den Hut aufhat, bekommt' : 'Zuständige bekommen' }} eine Benachrichtigung (wenn sie Push eingeschaltet haben).</p>
+        <p v-if="ids.length" class="pd__klein">Zuständige bekommen eine Benachrichtigung (wenn sie Push eingeschaltet haben).</p>
       </section>
 
       <footer class="pd__fuss">

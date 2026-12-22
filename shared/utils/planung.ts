@@ -288,10 +288,6 @@ export const MITWIRKENDE_ARTEN = [
 ] as const
 export type MitwirkendeArt = typeof MITWIRKENDE_ARTEN[number]['schluessel']
 
-/** Große Aufgaben mit viel Koordination: „Wer hat den Hut auf?“ statt „Wer macht's?“ */
-const HUT_AUFGABEN = ['ort_zusage', 'prog_mitwirkende', 'prog_plan', 'prog_ablauf', 'verp_essen_orga', 'verp_einkauf', 'auf_helfer', 'auf_fuhrpark', 'auf_fahrten', 'orga_helfer_plan']
-export const mitHut = (p: Pick<PlanungPunkt, 'vorlage'>) => !!p.vorlage && HUT_AUFGABEN.includes(p.vorlage)
-
 // ---------- Logistikplan (Auf- und Abbau) ----------
 
 export const FAHRZEUG_ARTEN = [

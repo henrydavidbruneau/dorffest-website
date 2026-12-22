@@ -449,6 +449,7 @@ const COLLECTIONS = [
       str('helfer_schluessel', { max: 64, note: 'Link zum Helfer*innen-Plan: /helfen/<schluessel> (leer = kein Link)' }),
       text('dekokonzept', { note: 'Gestaltung: Konzept/Stimmung, sichtbar bei der Helfer-Aufgabe „Dekorieren“' }),
       { field: 'raumplan', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Raumplan: { breite, tiefe, elemente: [{ id, typ, text, x, y, b, h, drehung }] } in Metern' }, schema: {} },
+      { field: 'huete', type: 'json', meta: { interface: 'input-code', special: ['cast-json'], options: { language: 'JSON' }, note: 'Wer hat in welchem Bereich den Hut auf: { bereich: User-ID }' }, schema: {} },
       ...systemFields(),
     ],
     relations: [{ field: 'termin', related_collection: 'termine', schema: { on_delete: 'SET NULL' } }],

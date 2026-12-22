@@ -38,6 +38,8 @@ export interface Planung {
   dekokonzept?: string | null
   /** Gestaltung: Raumplan (Grundriss mit Elementen) */
   raumplan?: Raumplan | null
+  /** wer in welchem Bereich „den Hut aufhat“: { bereich: User-ID } */
+  huete?: Record<string, string> | null
   date_created?: string
 }
 

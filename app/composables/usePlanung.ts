@@ -82,13 +82,30 @@ export function usePlanung(id: number) {
   const laedt = ref(true)
   const nichtGefunden = ref(false)
 
+  const hueteLesen = async () => (await vh.eins<Pick<Planung, 'huete'>>('planungen', id, { fields: 'huete' })).huete ?? null
+  /** „Wer hat den Hut auf?“ je Bereich; liest vorher neu, damit gleichzeitige Änderungen an anderen Bereichen bleiben */
+  async function hutSetzen(bereich: string, person: string | null) {
+    if (!planung.value) return false
+    try {
+      const huete = Object.fromEntries(Object.entries({ ...await hueteLesen(), [bereich]: person }).filter(([, p]) => p)) as Record<string, string>
+      await vh.aendern('planungen', id, { huete })
+      planung.value.huete = huete
+      return true
+    }
+    catch (e) {
+      fehler(e)
+      return false
+    }
+  }
+
   async function laden() {
     try {
-      const [p, pk, m, k] = await Promise.all([
+      const [p, pk, m, k, h] = await Promise.all([
         vh.eins<Planung>('planungen', id, { fields: 'id,status,titel,datum,termin.id,termin.titel,termin.slug,termin.beginn,notiz,helfer_schluessel,dekokonzept,raumplan,date_created' }),
         vh.liste<PlanungPunkt>('planung_punkte', { fields: PUNKT_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<PlanungMaterial>('planung_material', { fields: MATERIAL_FELDER, filter: { planung: { _eq: id } }, sort: 'sort,id' }),
         vh.liste<{ punkt: number, count: { id: number } }>('planung_kommentare', { 'filter': { punkt: { planung: { _eq: id } } }, 'aggregate[count]': 'id', 'groupBy': 'punkt' }).catch(() => []),
+        hueteLesen().catch(() => null),
       ])
       // Titel und Datum kommen vom Termin, wenn es einen gibt (Fristen wandern so mit)
       const t = typeof p.termin === 'object' ? p.termin : null
@@ -100,6 +117,7 @@ export function usePlanung(id: number) {
           p.datum = tDatum
         }
       }
+      p.huete = h
       planung.value = p
       punkte.value = await abgleichen(p, pk)
       material.value = m
@@ -273,7 +291,7 @@ export function usePlanung(id: number) {
     planung, punkte, material, kommentarAnzahl, laedt, nichtGefunden, datum, stand,
     laden, punktAendern, anfrageSetzen, punktAnlegen, punktLoeschen, zustaendigeSetzen,
     materialAendern, materialAnlegen, materialLoeschen, planungAendern,
-    kommentareLaden, kommentieren, kommentarGezaehlt,
+    kommentareLaden, kommentieren, kommentarGezaehlt, hutSetzen,
   }
 }
 

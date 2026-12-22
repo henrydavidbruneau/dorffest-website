@@ -18,6 +18,24 @@ const stand = computed(() => pl.stand.value.bereiche.find(b => b.bereich === pro
   const erledigtZahl = s.filter(p => punktErledigt(p)).length
   return { bereich: props.bereich, gesamt: s.length, erledigt: erledigtZahl, ueberfaellig: 0, anteil: s.length ? erledigtZahl / s.length : 1, fertig: erledigtZahl >= s.length }
 })())
+// Wer hat für diesen Bereich den Hut auf?
+const { ich } = useVereinsheimIch()
+const { personen, name } = usePlanungPersonen()
+const { zeige } = useVereinsheimMeldung()
+const mitHut = computed(() => props.bereich !== 'nachbesprechung')
+const hut = computed(() => (mitHut.value ? pl.planung.value?.huete?.[props.bereich] ?? null : null))
+const hutLeute = computed(() => {
+  const leute = personen.value.map(p => ({ id: p.id, name: p.id === ich.value?.id ? 'ich' : [p.first_name, p.last_name].filter(Boolean).join(' ') }))
+  // wer kein Benutzerkonto mit Namen (mehr) hat, bleibt trotzdem sichtbar
+  if (hut.value && !leute.some(l => l.id === hut.value)) leute.push({ id: hut.value, name: name(hut.value) })
+  return leute
+})
+async function hutSetzen(person: string | null, e?: Event) {
+  if (await pl.hutSetzen(props.bereich, person)) {
+    if (person && person === ich.value?.id) zeige(`Super, du hast den Hut auf für „${info.value.name}“! 🎩`)
+  }
+  else if (e) (e.target as HTMLSelectElement).value = hut.value ?? ''
+}
 const eigene = computed(() => pl.punkte.value.filter(p => p.bereich === props.bereich))
 const sichtbar = computed(() => eigene.value.filter(p => punktSichtbar(p, pl.punkte.value)))
 const fragen = computed(() => sichtbar.value.filter(p => p.art === 'frage'))
@@ -105,6 +123,7 @@ async function neuSpeichern() {
     <button type="button" class="br__kopf" :aria-expanded="offen" :aria-controls="`br-inhalt-${bereich}`" @click="emit('umschalten')">
       <h2 :id="`br-titel-${bereich}`" class="br__titel">{{ info.name }}</h2>
       <span class="br__stand">
+        <span v-if="hut" class="br__hutkopf" :title="`${name(hut)} hat den Hut auf`"><span aria-hidden="true">🎩</span><span class="nur-screenreader">Hut auf: </span> {{ name(hut) }}</span>
         <span v-if="stand.ueberfaellig" class="br__rot">{{ stand.ueberfaellig }} überfällig</span>
         <span v-if="stand.gesamt">{{ stand.erledigt }}/{{ stand.gesamt }}</span>
         <span v-if="stand.fertig && stand.gesamt" class="br__haken" aria-label="fertig">✓</span>
@@ -114,6 +133,14 @@ async function neuSpeichern() {
     </button>
 
     <div v-show="offen" :id="`br-inhalt-${bereich}`" class="br__inhalt">
+      <div v-if="mitHut" class="br__hut">
+        <label :for="`br-hut-${bereich}`">🎩 Wer hat den Hut auf?</label>
+        <select :id="`br-hut-${bereich}`" :value="hut ?? ''" @change="hutSetzen(($event.target as HTMLSelectElement).value || null, $event)">
+          <option value="">noch niemand</option>
+          <option v-for="l in hutLeute" :key="l.id" :value="l.id">{{ l.name }}</option>
+        </select>
+        <button v-if="!hut && ich" type="button" class="vh-aktion" @click="hutSetzen(ich.id)">Ich mach das</button>
+      </div>
       <div v-if="bereich === 'deko'" class="br__gruppe">
         <h3 class="br__unter"><label for="br-konzept">Gestaltungskonzept</label></h3>
         <textarea
@@ -545,6 +572,39 @@ async function neuSpeichern() {
   font: inherit;
   font-size: var(--groesse-s);
   resize: vertical;
+}
+
+.br__hut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  font-size: var(--groesse-s);
+}
+
+.br__hut label {
+  font-weight: var(--gewicht-text-mittel);
+}
+
+.br__hut select {
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.5rem;
+  border: 1.5px solid var(--vh-rand-stark);
+  border-radius: 0.5rem;
+  background: var(--farbe-weiss);
+  color: inherit;
+  font: inherit;
+}
+
+.br__hut select:focus {
+  border-color: var(--farbe-lila);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(122 42 126 / 0.18);
+}
+
+.br__hutkopf {
+  white-space: nowrap;
 }
 
 .br__programm {
