@@ -278,7 +278,7 @@ export function anfrageStatus(p: Pick<PlanungPunkt, 'antwort' | 'erledigt'>): An
   return ANFRAGE_STATUS.find(s => s.schluessel === p.antwort && s.schluessel !== 'zusage')?.schluessel ?? null
 }
 
-/** Aufgabe, in deren Karte die Tabelle der Mitwirkenden steht */
+/** Aufgabe, in deren Karte die Liste der Mitwirkenden steht */
 export const MITWIRKENDE_VORLAGE = 'prog_mitwirkende'
 export const MITWIRKENDE_ARTEN = [
   { schluessel: 'rede', name: 'Rede' },
@@ -287,6 +287,10 @@ export const MITWIRKENDE_ARTEN = [
   { schluessel: 'sonstiges', name: 'Sonstiges' },
 ] as const
 export type MitwirkendeArt = typeof MITWIRKENDE_ARTEN[number]['schluessel']
+
+/** Große Aufgaben mit viel Koordination: „Wer hat den Hut auf?“ statt „Wer macht's?“ */
+const HUT_AUFGABEN = ['ort_zusage', 'prog_mitwirkende', 'prog_plan', 'prog_ablauf', 'verp_essen_orga', 'verp_einkauf', 'auf_helfer', 'auf_fuhrpark', 'auf_fahrten', 'orga_helfer_plan']
+export const mitHut = (p: Pick<PlanungPunkt, 'vorlage'>) => !!p.vorlage && HUT_AUFGABEN.includes(p.vorlage)
 
 // ---------- Logistikplan (Auf- und Abbau) ----------
 

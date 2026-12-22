@@ -17,6 +17,10 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const punkt = computed(() => pl.punkte.value.find(p => p.id === props.punktId) ?? null)
 const ids = computed(() => (punkt.value ? zustaendigeIds(punkt.value) : []))
 const binDabei = computed(() => !!ich.value && ids.value.includes(ich.value.id))
+/** große Aufgabe: „Wer hat den Hut auf?“ */
+const hut = computed(() => !!punkt.value && mitHut(punkt.value))
+/** Karte „Mitwirkende anfragen“: aufs Anfragen reduziert (Kontakt, Beschreibung, Links nur, wenn schon etwas drinsteht) */
+const istMitwirkende = computed(() => punkt.value?.vorlage === MITWIRKENDE_VORLAGE)
 const kontakt = computed(() => kontaktVon(punkt.value?.kontakt as number | null))
 
 // lokale Entwürfe der Textfelder (gespeichert beim Verlassen)
@@ -54,7 +58,7 @@ function ichUebernehme() {
   if (!punkt.value || !ich.value) return
   const warDabei = binDabei.value // vorher merken: die Änderung gilt lokal sofort
   pl.zustaendigeSetzen(punkt.value, warDabei ? ids.value.filter(i => i !== ich.value!.id) : [...ids.value, ich.value.id])
-  zeige(warDabei ? 'Okay, du bist raus.' : 'Super, danke dir! ✋')
+  zeige(warDabei ? 'Okay, du bist raus.' : hut.value ? 'Super, du hast den Hut auf! 🎩' : 'Super, danke dir! ✋')
 }
 function umschalten(id: string) {
   if (!punkt.value) return
@@ -103,6 +107,13 @@ function mailVorbereiten() {
     text: `${anrede}\n\n\n\nViele Grüße\n${ich.value?.first_name ?? ''}\nKönigsdorf rückt zusammen e.V.`,
   })
 }
+async function mailVermerkt() {
+  if (!punkt.value) return
+  const { id } = punkt.value
+  pl.kommentarGezaehlt(id, 1)
+  const neu = await pl.kommentareLaden(id).catch(() => null)
+  if (neu && punkt.value?.id === id) kommentare.value = neu
+}
 async function mailSenden() {
   if (!punkt.value) return
   mail.sendet = true
@@ -110,8 +121,7 @@ async function mailSenden() {
     await $fetch('/api/vereinsheim/planung/mail', { method: 'POST', body: { punkt: punkt.value.id, an: mail.an, betreff: mail.betreff, text: mail.text } })
     zeige('Mail ist raus. Antworten kommen ins Kontakt-Postfach.')
     mail.offen = false
-    kommentare.value = await pl.kommentareLaden(punkt.value.id)
-    pl.kommentarGezaehlt(punkt.value.id, 1)
+    await mailVermerkt()
   }
   catch (e) {
     fehler(e)
@@ -276,7 +286,7 @@ function zeigen() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="pd" :class="{ 'pd--breit': punkt?.vorlage === MITWIRKENDE_VORLAGE }" tabindex="-1" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
+  <dialog ref="dialog" class="pd" :class="{ 'pd--breit': istMitwirkende }" tabindex="-1" aria-labelledby="pd-titel" @close="emit('zu')" @cancel.prevent="schliessen">
     <div v-if="punkt" class="pd__innen">
       <header class="pd__kopf">
         <div class="pd__leiste">
@@ -304,7 +314,7 @@ function zeigen() {
         <h3 class="vh-label">Status</h3>
         <VereinsheimPlanungAnfrage :punkt="punkt" />
       </section>
-      <section v-else class="pd__block pd__stand">
+      <section v-else-if="!istMitwirkende" class="pd__block pd__stand">
         <label class="pd__erledigt">
           <input type="checkbox" :checked="punkt.erledigt" @change="pl.punktAendern(punkt.id, { erledigt: !punkt.erledigt })">
           <span>{{ punkt.erledigt ? 'Erledigt!' : 'Erledigt?' }}</span>
@@ -312,23 +322,17 @@ function zeigen() {
         <BasisKnopf v-if="sprung && zuReiter" groesse="klein" variante="outline" @click="springen">{{ sprung.text }} →</BasisKnopf>
       </section>
 
-      <!-- Redner*innen, Musik, Kulturacts -->
-      <section v-if="punkt.vorlage === MITWIRKENDE_VORLAGE" class="pd__block">
-        <h3 class="vh-label">Redner*innen, Musik, Kulturacts</h3>
-        <VereinsheimPlanungMitwirkende />
-      </section>
-
       <!-- Wer + wann -->
-      <section class="pd__block pd__zwei">
+      <section class="pd__block pd__zwei" :class="{ 'pd__zwei--drei': istMitwirkende }">
         <div>
-          <h3 class="vh-label">Zuständig</h3>
+          <h3 class="vh-label">{{ hut ? 'Wer hat den Hut auf?' : 'Zuständig' }}</h3>
           <div class="pd__wer">
             <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="32" />
             <span v-if="ids.length" class="pd__namen">{{ ids.map(name).join(', ') }}</span>
             <span v-else class="pd__niemand">noch niemand</span>
           </div>
           <div class="pd__knoepfe">
-            <BasisKnopf groesse="klein" :variante="binDabei ? 'outline' : 'gefuellt'" @click="ichUebernehme">{{ binDabei ? 'Ich doch nicht' : 'Ich übernehm das ✋' }}</BasisKnopf>
+            <BasisKnopf groesse="klein" :variante="binDabei ? 'outline' : 'gefuellt'" @click="ichUebernehme">{{ hut ? (binDabei ? 'Hut abgeben' : 'Ich hab den Hut auf 🎩') : binDabei ? 'Ich doch nicht' : 'Ich übernehm das ✋' }}</BasisKnopf>
             <button type="button" class="vh-aktion" :aria-expanded="personenOffen" @click="personenOffen = !personenOffen">Andere eintragen</button>
           </div>
           <ul v-if="personenOffen" class="pd__personen">
@@ -345,10 +349,19 @@ function zeigen() {
           <p class="vh-label">Fällig</p>
           <VereinsheimPlanungFaellig :punkt="punkt" gross />
         </div>
+        <label v-if="istMitwirkende" class="pd__erledigt">
+          <input type="checkbox" :checked="punkt.erledigt" @change="pl.punktAendern(punkt.id, { erledigt: !punkt.erledigt })">
+          <span>{{ punkt.erledigt ? 'Erledigt!' : 'Erledigt?' }}</span>
+        </label>
+      </section>
+
+      <!-- Redner*innen, Musik, Kulturacts -->
+      <section v-if="istMitwirkende" class="pd__block">
+        <VereinsheimPlanungMitwirkende :punkt-id="punkt.id" @mail="mailVermerkt" />
       </section>
 
       <!-- Kontakt -->
-      <section class="pd__block">
+      <section v-if="!istMitwirkende || punkt.kontakt" class="pd__block">
         <label class="vh-label" for="pd-kontakt">Kontakt</label>
         <select id="pd-kontakt" class="pd__feld" :value="kontaktNeu.offen ? 'neu' : String(kontakt?.id ?? '')" @change="kontaktWaehlen(($event.target as HTMLSelectElement).value)">
           <option v-for="o in kontaktOptionen" :key="o.wert" :value="o.wert">{{ o.text }}</option>
@@ -392,7 +405,7 @@ function zeigen() {
       </section>
 
       <!-- Beschreibung -->
-      <section class="pd__block">
+      <section v-if="!istMitwirkende || punkt.notiz" class="pd__block">
         <label class="vh-label" for="pd-notiz">Beschreibung</label>
         <textarea id="pd-notiz" v-model="entwurf.notiz" v-mitwachsen class="pd__feld" rows="3" placeholder="Was ist zu tun, was ist abgesprochen?" @blur="speichereTexte" />
       </section>
@@ -404,7 +417,7 @@ function zeigen() {
       </section>
 
       <!-- Unteraufgaben -->
-      <section v-if="punkt.art === 'aufgabe'" class="pd__block">
+      <section v-if="punkt.art === 'aufgabe' && (!istMitwirkende || punkt.unterpunkte?.length)" class="pd__block">
         <h3 class="vh-label">Unteraufgaben<span v-if="punkt.unterpunkte?.length" class="pd__klein"> · {{ punkt.unterpunkte.filter(u => u.erledigt).length }}/{{ punkt.unterpunkte.length }}</span></h3>
         <ul v-if="punkt.unterpunkte?.length" class="pd__unter">
           <li v-for="(u, i) in punkt.unterpunkte" :key="i" :class="{ 'pd__unter--fertig': u.erledigt }">
@@ -426,7 +439,7 @@ function zeigen() {
       </section>
 
       <!-- Links + Dateien -->
-      <section class="pd__block">
+      <section v-if="!istMitwirkende || punkt.links?.length || punkt.dateien?.length" class="pd__block">
         <h3 class="vh-label">Links & Dateien</h3>
         <ul v-if="punkt.links?.length || punkt.dateien?.length" class="pd__anhaenge">
           <li v-for="(l, i) in punkt.links ?? []" :key="`l${i}`">
@@ -476,7 +489,7 @@ function zeigen() {
           <textarea id="pd-kommentar" v-model="neuerKommentar" v-mitwachsen class="pd__feld" rows="2" placeholder="Kommentar, Absprache, Zwischenstand …" @keydown.meta.enter="kommentieren" @keydown.ctrl.enter="kommentieren" />
           <BasisKnopf type="submit" groesse="klein" :disabled="sendetKommentar || !neuerKommentar.trim()">Senden</BasisKnopf>
         </form>
-        <p v-if="ids.length" class="pd__klein">Zuständige bekommen eine Benachrichtigung (wenn sie Push eingeschaltet haben).</p>
+        <p v-if="ids.length" class="pd__klein">{{ hut ? 'Wer den Hut aufhat, bekommt' : 'Zuständige bekommen' }} eine Benachrichtigung (wenn sie Push eingeschaltet haben).</p>
       </section>
 
       <footer class="pd__fuss">
@@ -501,7 +514,7 @@ function zeigen() {
 }
 
 .pd--breit {
-  width: min(64rem, calc(100vw - 2rem));
+  width: min(56rem, calc(100vw - 2rem));
 }
 
 .pd__stand {
@@ -615,8 +628,17 @@ function zeigen() {
   gap: var(--abstand-s);
 }
 
+.pd__zwei--drei {
+  grid-template-columns: 1.6fr 1fr auto;
+}
+
+.pd__zwei--drei .pd__erledigt {
+  align-self: start;
+}
+
 @media (max-width: 36rem) {
-  .pd__zwei {
+  .pd__zwei,
+  .pd__zwei--drei {
     grid-template-columns: 1fr;
   }
 }

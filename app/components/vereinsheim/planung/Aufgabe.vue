@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Eine Zeile „Zu organisieren“ (bzw. offene Frage in „Meine Tasks“): Häkchen, Titel (öffnet die
-// Karte), Fälligkeit, Zuständige, Kommentare, Kontakt. Ohne Zuständige leuchtet „Wer macht's?“.
+// Karte), Fälligkeit, Zuständige, Kommentare, Kontakt. Ohne Zuständige leuchtet „Wer macht's?“ bzw. „Wer hat den Hut auf?“.
 import type { PlanungPunkt } from '#shared/types/planung'
 
 const props = defineProps<{ punkt: PlanungPunkt, mitBereich?: boolean }>()
@@ -31,7 +31,7 @@ function abhaken() {
 function uebernehmen() {
   if (!ich.value) return
   pl.zustaendigeSetzen(props.punkt, [...ids.value, ich.value.id])
-  zeige('Super, danke dir! ✋')
+  zeige(mitHut(props.punkt) ? 'Super, du hast den Hut auf! 🎩' : 'Super, danke dir! ✋')
 }
 </script>
 
@@ -52,7 +52,7 @@ function uebernehmen() {
     </button>
     <button v-if="sprung && zuReiter" type="button" class="af__sprung" @click="zuReiter(sprung.reiter)">{{ sprung.text }} →</button>
     <button v-else-if="punkt.vorlage === MITWIRKENDE_VORLAGE" type="button" class="af__sprung" @click="emit('oeffnen')">
-      Zur Tabelle<template v-if="mitwirkende?.liste.value.length"> ({{ mitwirkende.liste.value.filter(m => m.status === 'zusage').length }}/{{ mitwirkende.liste.value.length }} zugesagt)</template> →
+      Zu den Anfragen<template v-if="mitwirkende?.liste.value.length"> ({{ mitwirkende.liste.value.filter(m => m.status === 'zusage').length }}/{{ mitwirkende.liste.value.length }} zugesagt)</template> →
     </button>
     <VereinsheimPlanungAnfrage v-else-if="istAnfrage(punkt)" :punkt="punkt" class="af__anfrage" />
     <span class="af__meta">
@@ -62,7 +62,7 @@ function uebernehmen() {
       <span v-if="punkt.links?.length || punkt.dateien?.length" class="af__symbol" title="Links/Dateien">📎</span>
       <span v-if="kommentare" class="af__symbol" :title="`${kommentare} Einträge im Verlauf`">💬 {{ kommentare }}</span>
       <VereinsheimPlanungAvatare v-if="ids.length" :ids="ids" :groesse="26" />
-      <button v-else-if="!erledigt" type="button" class="af__wer" @click="uebernehmen">Wer macht’s? <span aria-hidden="true">✋</span></button>
+      <button v-else-if="!erledigt" type="button" class="af__wer" @click="uebernehmen"><template v-if="mitHut(punkt)">Wer hat den Hut auf? <span aria-hidden="true">🎩</span></template><template v-else>Wer macht’s? <span aria-hidden="true">✋</span></template></button>
       <VereinsheimPlanungMuell :punkt="punkt" />
     </span>
   </div>

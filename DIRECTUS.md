@@ -232,7 +232,8 @@ Aufgaben verteilen und abhaken.
   zurückgegeben (Zurück nur bei leihen/mieten), `quelle` = Kontakt, `konditionen` (Gegenleistung, nach der
   Veranstaltung abzuhaken: `gegenleistung_erledigt`), `kosten`, `zustaendig` (eine Person). Gekauftes →
   „Auslage einreichen“ (Kasse, über `?neu=1&titel=…&betrag=…&termin=…` vorausgefüllt).
-- **Mitwirkende** (`planung_mitwirkende`): Tabelle in der Karte „Mitwirkende anfragen“: `name`, `art`
+- **Mitwirkende** (`planung_mitwirkende`): Liste in der Karte „Mitwirkende anfragen“, sortiert nach
+  dem nächsten Schritt; „✉ Anfragen“ verschickt eine vorgeschriebene Mail über kontakt@ und setzt „angefragt“: `name`, `art`
   (rede/musik/kultur/sonstiges), `kontaktdaten`, `kontaktiert` (User), `status` (leer = noch offen).
 - **Logistikplan** (Reiter „Logistik“): Fuhrpark `planung_fahrzeuge` und Fahrten `planung_fahrten`
   (`art` abholen/einkauf/zurueck, von/nach, Tag, Uhrzeit, Fahrzeug, `material` = JSON-Liste von IDs aus
@@ -242,7 +243,7 @@ Aufgaben verteilen und abhaken.
   „Ab wann aufbauen, bis wann abbauen?“ setzt dort direkt `von`/`bis` (`<VereinsheimPlanungAufbauZeiten>`).
 - **Programmplan** (`planung_programm`, Reiter „Programmplan“, Übersicht im Bereich Programm): Punkte und Pausen
   mit `dauer`; jeder beginnt nach dem davor, außer er hat eine feste `zeit` (`programmZeiten()`). `mitwirkende`
-  = aus der Tabelle der Mitwirkenden. Ansicht für Druck und iPad: `/vereinsheim/planung/:id/programm`
+  = aus der Liste der Mitwirkenden. Ansicht für Druck und iPad: `/vereinsheim/planung/:id/programm`
   (Login nötig, gleicht sich alle 20 s ab, hebt am Tag hervor, wer dran ist).
 - **Ablaufplan** (`planung_ablauf`): Abschnitte mit Uhrzeit, Überschrift und Fließtext; Leitfragen aus
   `ABLAUF_VORLAGE`; „Am Stück lesen“ zum Drucken und Kopieren.
