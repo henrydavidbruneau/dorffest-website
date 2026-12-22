@@ -148,4 +148,18 @@ async function loeschen(z: Zeile) {
 .sortier__aktionen .sortier__weg {
   color: #a1260d;
 }
+
+/* Handy: Stand unter den Text statt daneben (ragte aus der Karte) */
+@media (max-width: 40rem) {
+  .sortier__zeile {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--abstand-xs) var(--abstand-s);
+    padding: var(--abstand-s);
+  }
+
+  .sortier__zeile > :deep(.stempel) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
 </style>

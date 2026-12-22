@@ -128,6 +128,7 @@ async function austragen(id: number) {
 <style scoped>
 .hf {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: start center;
   padding: var(--abstand-l) var(--abstand-m) var(--abstand-xl);
 }
@@ -328,5 +329,24 @@ async function austragen(id: number) {
   background: none;
   font: inherit;
   cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .hf {
+    padding-inline: 1rem;
+  }
+
+  .hf__schicht {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 1rem;
+  }
+
+  .hf__fenster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hf__fenster :deep(.knopf--klein) {
+    padding-inline: 1.1rem;
+  }
 }
 </style>

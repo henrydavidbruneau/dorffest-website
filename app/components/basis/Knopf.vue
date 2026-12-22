@@ -106,4 +106,13 @@ const klassen = computed(() => ['knopf', `knopf--${props.variante}`, `knopf--${p
   background: var(--farbe-pfirsich);
   color: var(--farbe-lila);
 }
+
+/* schmal: lange Beschriftungen umbrechen statt über den Rand laufen */
+@media (max-width: 40rem) {
+  .knopf {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
 </style>

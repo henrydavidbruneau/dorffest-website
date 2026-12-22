@@ -196,4 +196,14 @@ const drehungen = [-1.3, 0.8, -0.5]
     text-align: justify;
   }
 }
+
+/* Handy: Platz für die Disco-Figur, „Terminkalender“ rutscht unter den Titel */
+@media (max-width: 40rem) {
+  .was-kommt__kopf {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--abstand-xs);
+    padding-right: 5.5rem;
+  }
+}
 </style>

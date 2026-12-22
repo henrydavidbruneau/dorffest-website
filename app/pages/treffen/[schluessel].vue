@@ -140,6 +140,8 @@ async function absenden() {
 <style scoped>
 .tr {
   display: grid;
+  /* minmax: sonst macht die breite Tabelle am Handy die ganze Karte breiter als den Bildschirm */
+  grid-template-columns: minmax(0, 1fr);
   place-items: start center;
   padding: var(--abstand-l) var(--abstand-m) var(--abstand-xl);
 }
@@ -309,5 +311,36 @@ async function absenden() {
   background: none;
   font: inherit;
   cursor: pointer;
+}
+
+/* Handy: Namen bleiben beim seitlichen Wischen durch die Termine stehen */
+@media (max-width: 40rem) {
+  .tr {
+    padding-inline: 1rem;
+  }
+
+  .tr__tabelle tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 7.5rem;
+    background: var(--farbe-creme);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .tr__tabelle th,
+  .tr__tabelle td {
+    padding-inline: 0.35rem;
+  }
+
+  .tr__name {
+    width: 7rem;
+  }
+
+  .tr__knopf {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
 }
 </style>

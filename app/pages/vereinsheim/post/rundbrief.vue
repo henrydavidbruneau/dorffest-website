@@ -205,6 +205,7 @@ function zahlen(k: Kampagne | null) {
 
 .rb__raster {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--abstand-l);
   align-items: start;
 }

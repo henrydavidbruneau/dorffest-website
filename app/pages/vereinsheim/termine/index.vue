@@ -453,6 +453,13 @@ onBeforeUnmount(() => document.removeEventListener('click', schliessen))
   margin-right: 0.5rem;
 }
 
+/* Handy: Ort rutscht oft in die nächste Zeile – ohne Punkt davor */
+@media (max-width: 40rem) {
+  .termin__meta > span:not(.stempel, .termin__fokus) + span:not(.stempel, .termin__fokus)::before {
+    content: none;
+  }
+}
+
 .termin__rhythmus {
   color: var(--farbe-lila);
   font-weight: var(--gewicht-text-mittel);

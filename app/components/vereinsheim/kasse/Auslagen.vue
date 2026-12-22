@@ -477,12 +477,37 @@ const eigene = (a: KasseAuslage) => a.user_created?.id === ich.value?.id
 
 @media (max-width: 760px) {
   .auslage__zeile {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .auslage__wahl-zelle {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .auslage__text {
+    grid-column: 2;
+    grid-row: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .auslage__betrag {
+    grid-column: 3;
+    grid-row: 2;
   }
 
   .auslage__datum {
     grid-column: 2 / -1;
     grid-row: 1;
+  }
+
+  /* ohne Auswahl-Kästchen ganz nach links */
+  .auslage__zeile:not(:has(.auslage__wahl)) > .auslage__datum {
+    grid-column: 1 / -1;
+  }
+
+  .auslage__zeile:not(:has(.auslage__wahl)) > .auslage__text {
+    grid-column: 1 / 3;
   }
 
   .auslage__status {

@@ -363,6 +363,8 @@ watch(() => data.value?.termin, (t) => {
 
 .anm__fuenf {
   position: relative;
+  display: inline-block; /* bricht zwischen den Bündeln um */
+  line-height: 1.2;
   margin-right: 0.4rem;
 }
 
